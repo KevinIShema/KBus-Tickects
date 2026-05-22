@@ -2,6 +2,7 @@
 import { ConfigModule } from "@nestjs/config";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { BusesModule } from "./modules/buses/buses.module";
+import { CheckoutModule } from "./modules/checkout/checkout.module";
 import { HealthModule } from "./modules/health/health.module";
 import { OperatorsModule } from "./modules/operators/operators.module";
 import { PrismaModule } from "./modules/prisma/prisma.module";
@@ -30,7 +31,8 @@ import { TripsModule } from "./modules/trips/trips.module";
     RoutesModule,
     TripsModule,
     SearchModule,
-    SeatHoldsModule
+    SeatHoldsModule,
+    CheckoutModule
   ],
   controllers: [],
   providers: []
