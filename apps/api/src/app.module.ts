@@ -8,6 +8,7 @@ import { PrismaModule } from "./modules/prisma/prisma.module";
 import { RootModule } from "./modules/root/root.module";
 import { RoutesModule } from "./modules/routes/routes.module";
 import { SearchModule } from "./modules/search/search.module";
+import { SeatHoldsModule } from "./modules/seat-holds/seat-holds.module";
 import { TripsModule } from "./modules/trips/trips.module";
 
 @Module({
@@ -28,7 +29,8 @@ import { TripsModule } from "./modules/trips/trips.module";
     BusesModule,
     RoutesModule,
     TripsModule,
-    SearchModule
+    SearchModule,
+    SeatHoldsModule
   ],
   controllers: [],
   providers: []

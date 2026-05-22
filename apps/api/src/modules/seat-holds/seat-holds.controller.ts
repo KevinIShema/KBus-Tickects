@@ -1,0 +1,13 @@
+﻿import { Body, Controller, Post } from "@nestjs/common";
+import { CreateSeatHoldDto } from "./dto/create-seat-hold.dto";
+import { SeatHoldsService } from "./seat-holds.service";
+
+@Controller("seat-holds")
+export class SeatHoldsController {
+  constructor(private readonly seatHoldsService: SeatHoldsService) {}
+
+  @Post()
+  create(@Body() dto: CreateSeatHoldDto) {
+    return this.seatHoldsService.create(dto);
+  }
+}
