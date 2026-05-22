@@ -1,0 +1,33 @@
+﻿{
+  "name": "kbus",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rwanda bus ticketing platform",
+  "scripts": {
+    "dev": "turbo dev",
+    "dev:api": "pnpm --filter api start:dev",
+    "dev:operator": "pnpm --filter operator-portal dev",
+    "dev:admin": "pnpm --filter admin-panel dev",
+    "dev:passenger": "pnpm --filter passenger-app start",
+    "dev:driver": "pnpm --filter driver-app start",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yml,yaml}\"",
+    "db:migrate": "pnpm --filter @kbus/database db:migrate",
+    "db:generate": "pnpm --filter @kbus/database db:generate",
+    "db:studio": "pnpm --filter @kbus/database db:studio"
+  },
+  "devDependencies": {
+    "eslint": "latest",
+    "prettier": "latest",
+    "turbo": "latest",
+    "typescript": "latest"
+  },
+  "packageManager": "pnpm@11.2.2"
+
+
+
+
+  
+}

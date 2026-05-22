@@ -1,0 +1,328 @@
+﻿generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PASSENGER
+  DRIVER
+  OPERATOR_ADMIN
+  PLATFORM_ADMIN
+}
+
+enum OperatorStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+  REJECTED
+}
+
+enum TripStatus {
+  DRAFT
+  PUBLISHED
+  OPEN
+  FULL
+  CLOSED
+  DEPARTED
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  REFUNDED
+  USED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESSFUL
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+  REFUNDED
+  EXPIRED
+}
+
+enum EbmStatus {
+  PENDING
+  SUBMITTED
+  FAILED
+  OFFLINE_QUEUED
+}
+
+model User {
+  id          String   @id @default(cuid())
+  fullName    String?
+  phoneNumber String   @unique
+  email       String?
+  role        UserRole @default(PASSENGER)
+  isActive    Boolean  @default(true)
+
+  operatorId  String?
+  operator    Operator? @relation(fields: [operatorId], references: [id])
+
+  bookings    Booking[]
+  ticketScans TicketScan[] @relation("ScannedByUser")
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Operator {
+  id              String         @id @default(cuid())
+  legalName       String
+  tradingName     String
+  tin             String
+  ruraLicenseNo   String?
+  phoneNumber     String?
+  email           String?
+  status          OperatorStatus @default(PENDING)
+  commissionRate  Decimal?       @db.Decimal(5, 2)
+
+  users           User[]
+  buses           Bus[]
+  routes          Route[]
+  trips           Trip[]
+  bookings        Booking[]
+  payouts         Payout[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Bus {
+  id              String   @id @default(cuid())
+  operatorId      String
+  operator        Operator @relation(fields: [operatorId], references: [id])
+
+  plateNumber     String
+  capacity        Int
+  busType         String?
+  amenities       String[]
+  isActive        Boolean  @default(true)
+
+  trips           Trip[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([operatorId, plateNumber])
+}
+
+model Route {
+  id              String   @id @default(cuid())
+  operatorId      String
+  operator        Operator @relation(fields: [operatorId], references: [id])
+
+  origin          String
+  destination     String
+  boardingPoint   String
+  dropoffPoint    String
+  estimatedMinutes Int?
+  basePriceRwf    Int
+
+  trips           Trip[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Trip {
+  id              String     @id @default(cuid())
+  operatorId      String
+  operator        Operator   @relation(fields: [operatorId], references: [id])
+
+  routeId         String
+  route           Route      @relation(fields: [routeId], references: [id])
+
+  busId           String
+  bus             Bus        @relation(fields: [busId], references: [id])
+
+  departureTime   DateTime
+  bookingClosesAt DateTime
+  priceRwf        Int
+  capacity        Int
+  reservedCount   Int        @default(0)
+  confirmedCount  Int        @default(0)
+  status          TripStatus @default(DRAFT)
+
+  reservations    Reservation[]
+  bookings        Booking[]
+  tickets         Ticket[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([departureTime])
+  @@index([operatorId])
+  @@index([routeId])
+}
+
+model Reservation {
+  id              String   @id @default(cuid())
+  tripId          String
+  trip            Trip     @relation(fields: [tripId], references: [id])
+
+  phoneNumber     String
+  passengerCount  Int
+  expiresAt       DateTime
+  isConfirmed     Boolean  @default(false)
+
+  booking         Booking?
+
+  createdAt       DateTime @default(now())
+
+  @@index([tripId])
+  @@index([expiresAt])
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  bookingRef      String        @unique
+
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+
+  operatorId      String
+  operator        Operator      @relation(fields: [operatorId], references: [id])
+
+  tripId          String
+  trip            Trip          @relation(fields: [tripId], references: [id])
+
+  reservationId   String?       @unique
+  reservation     Reservation?  @relation(fields: [reservationId], references: [id])
+
+  passengerName   String
+  phoneNumber     String
+  email           String?
+  passengerCount  Int
+  totalAmountRwf  Int
+  status          BookingStatus @default(PENDING_PAYMENT)
+
+  payment         Payment?
+  ticket          Ticket?
+  ebmReceipt      EbmReceipt?
+  refund          Refund?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([phoneNumber])
+  @@index([tripId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  bookingId       String        @unique
+  booking         Booking       @relation(fields: [bookingId], references: [id])
+
+  provider        String
+  providerRef     String?
+  phoneNumber     String
+  amountRwf       Int
+  status          PaymentStatus @default(PENDING)
+  rawResponse     Json?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Ticket {
+  id              String       @id @default(cuid())
+  bookingId       String       @unique
+  booking         Booking      @relation(fields: [bookingId], references: [id])
+
+  tripId          String
+  trip            Trip         @relation(fields: [tripId], references: [id])
+
+  ticketRef       String       @unique
+  qrPayload       String
+  status          TicketStatus @default(VALID)
+  usedAt          DateTime?
+
+  scans           TicketScan[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model TicketScan {
+  id              String   @id @default(cuid())
+  ticketId        String
+  ticket          Ticket   @relation(fields: [ticketId], references: [id])
+
+  scannedByUserId String?
+  scannedBy       User?    @relation("ScannedByUser", fields: [scannedByUserId], references: [id])
+
+  result          String
+  reason          String?
+  scannedAt       DateTime @default(now())
+}
+
+model EbmReceipt {
+  id              String    @id @default(cuid())
+  bookingId       String    @unique
+  booking         Booking   @relation(fields: [bookingId], references: [id])
+
+  status          EbmStatus @default(PENDING)
+  invoiceNumber   String?
+  verificationCode String?
+  receiptSignature String?
+  submittedAt     DateTime?
+  rawRequest       Json?
+  rawResponse      Json?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Refund {
+  id              String   @id @default(cuid())
+  bookingId       String   @unique
+  booking         Booking  @relation(fields: [bookingId], references: [id])
+
+  amountRwf       Int
+  reason          String
+  providerRef     String?
+  status          String   @default("PENDING")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Payout {
+  id              String   @id @default(cuid())
+  operatorId      String
+  operator        Operator @relation(fields: [operatorId], references: [id])
+
+  amountRwf       Int
+  provider        String?
+  providerRef     String?
+  status          String   @default("PENDING")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model AuditLog {
+  id              String   @id @default(cuid())
+  actorUserId     String?
+  action          String
+  entityType      String
+  entityId        String?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+}
