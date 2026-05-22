@@ -2,6 +2,7 @@
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -11,6 +12,7 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
 
 type VerifyResponse =
   | {
@@ -49,14 +51,54 @@ type VerifyResponse =
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
+function extractTicketRef(scannedData: string) {
+  const trimmed = scannedData.trim();
+
+  try {
+    const parsed = JSON.parse(trimmed);
+
+    if (parsed.ticketRef && typeof parsed.ticketRef === "string") {
+      return parsed.ticketRef;
+    }
+
+    if (parsed.ticket?.ticketRef && typeof parsed.ticket.ticketRef === "string") {
+      return parsed.ticket.ticketRef;
+    }
+  } catch {
+    // Not JSON. Treat it as a direct ticket reference.
+  }
+
+  return trimmed;
+}
+
 export default function App() {
   const [ticketRef, setTicketRef] = useState("");
   const [loading, setLoading] = useState(false);
   const [markingUsed, setMarkingUsed] = useState(false);
   const [result, setResult] = useState<VerifyResponse | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const [hasScanned, setHasScanned] = useState(false);
 
-  async function verifyTicket() {
-    const cleanedTicketRef = ticketRef.trim();
+  async function openScanner() {
+    if (!permission?.granted) {
+      const response = await requestPermission();
+
+      if (!response.granted) {
+        Alert.alert(
+          "Camera permission needed",
+          "Allow camera access so the driver app can scan QR tickets."
+        );
+        return;
+      }
+    }
+
+    setHasScanned(false);
+    setScannerOpen(true);
+  }
+
+  async function verifyTicket(refFromScan?: string) {
+    const cleanedTicketRef = (refFromScan || ticketRef).trim();
 
     if (!cleanedTicketRef) {
       Alert.alert("Missing ticket reference", "Enter or scan a ticket reference.");
@@ -84,11 +126,12 @@ export default function App() {
         return;
       }
 
+      setTicketRef(cleanedTicketRef);
       setResult(data);
     } catch (error) {
       Alert.alert(
         "Connection error",
-        "Could not connect to the K-BUS API. Check API server and phone Wi-Fi."
+        "Could not connect to the K-BUS API. Check API server, Wi-Fi, IP address, and Windows Firewall."
       );
     } finally {
       setLoading(false);
@@ -122,7 +165,7 @@ export default function App() {
 
       Alert.alert("Boarding confirmed", "Ticket marked as used.");
       setTicketRef(result.ticket.ticketRef);
-      await verifyTicket();
+      await verifyTicket(result.ticket.ticketRef);
     } catch (error) {
       Alert.alert(
         "Connection error",
@@ -139,7 +182,7 @@ export default function App() {
 
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.appTitle}>K-BUS Driver Scanner</Text>
-        <Text style={styles.subtitle}>Verify passenger tickets before boarding</Text>
+        <Text style={styles.subtitle}>Scan or verify passenger tickets before boarding</Text>
 
         <View style={styles.card}>
           <Text style={styles.label}>Ticket Reference</Text>
@@ -152,15 +195,19 @@ export default function App() {
             style={styles.input}
           />
 
+          <TouchableOpacity style={styles.scanButton} onPress={openScanner}>
+            <Text style={styles.buttonText}>Scan QR Code</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity
             style={[styles.button, loading && styles.buttonDisabled]}
-            onPress={verifyTicket}
+            onPress={() => verifyTicket()}
             disabled={loading}
           >
             {loading ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Text style={styles.buttonText}>Verify Ticket</Text>
+              <Text style={styles.buttonText}>Verify Ticket Manually</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -229,10 +276,45 @@ export default function App() {
           </View>
         )}
 
-        <Text style={styles.footer}>
-          API: {API_BASE_URL}
-        </Text>
+        <Text style={styles.footer}>API: {API_BASE_URL}</Text>
       </ScrollView>
+
+      <Modal visible={scannerOpen} animationType="slide">
+        <View style={styles.scannerContainer}>
+          <CameraView
+            style={styles.camera}
+            facing="back"
+            barcodeScannerSettings={{
+              barcodeTypes: ["qr"]
+            }}
+            onBarcodeScanned={({ data }) => {
+              if (hasScanned) {
+                return;
+              }
+
+              setHasScanned(true);
+              const extractedRef = extractTicketRef(data);
+              setScannerOpen(false);
+              setTicketRef(extractedRef);
+              verifyTicket(extractedRef);
+            }}
+          />
+
+          <View style={styles.scannerOverlay}>
+            <Text style={styles.scannerTitle}>Scan Passenger QR Ticket</Text>
+            <Text style={styles.scannerHint}>
+              Point the camera at the QR code on the passenger phone or printed ticket.
+            </Text>
+
+            <TouchableOpacity
+              style={styles.closeScannerButton}
+              onPress={() => setScannerOpen(false)}
+            >
+              <Text style={styles.buttonText}>Close Scanner</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -281,6 +363,13 @@ const styles = StyleSheet.create({
     padding: 15,
     borderRadius: 12,
     alignItems: "center"
+  },
+  scanButton: {
+    backgroundColor: "#7c3aed",
+    padding: 15,
+    borderRadius: 12,
+    alignItems: "center",
+    marginBottom: 10
   },
   useButton: {
     backgroundColor: "#16a34a",
@@ -331,5 +420,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 24,
     textAlign: "center"
+  },
+  scannerContainer: {
+    flex: 1,
+    backgroundColor: "#000000"
+  },
+  camera: {
+    flex: 1
+  },
+  scannerOverlay: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    bottom: 40,
+    backgroundColor: "rgba(15, 23, 42, 0.9)",
+    borderRadius: 18,
+    padding: 18
+  },
+  scannerTitle: {
+    color: "#ffffff",
+    fontSize: 22,
+    fontWeight: "800",
+    marginBottom: 6
+  },
+  scannerHint: {
+    color: "#cbd5e1",
+    marginBottom: 16
+  },
+  closeScannerButton: {
+    backgroundColor: "#ef4444",
+    padding: 15,
+    borderRadius: 12,
+    alignItems: "center"
   }
 });
