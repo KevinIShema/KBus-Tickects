@@ -1,6 +1,7 @@
 ﻿import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { ThrottlerModule } from "@nestjs/throttler";
+import { AdminSettlementsModule } from "./modules/admin-settlements/admin-settlements.module";
 import { BusesModule } from "./modules/buses/buses.module";
 import { CheckoutModule } from "./modules/checkout/checkout.module";
 import { EbmModule } from "./modules/ebm/ebm.module";
@@ -38,7 +39,8 @@ import { TripsModule } from "./modules/trips/trips.module";
     CheckoutModule,
     TicketsModule,
     EbmModule,
-    SettlementsModule
+    SettlementsModule,
+    AdminSettlementsModule
   ],
   controllers: [],
   providers: []

@@ -1,65 +1,339 @@
-import Image from "next/image";
+﻿"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+
+type AdminSettlementOverview = {
+  summary: {
+    operatorCount: number;
+    fiscalDocumentCount: number;
+    passengerReceiptCount: number;
+    platformInvoiceCount: number;
+    totalGrossTicketSalesRwf: number;
+    totalPlatformCommissionRwf: number;
+    totalOperatorPayoutRwf: number;
+  };
+  byOperator: Array<{
+    operator: {
+      id: string;
+      legalName: string;
+      tradingName: string;
+      tin: string;
+      status: string;
+    };
+    grossTicketSalesRwf: number;
+    platformCommissionRwf: number;
+    operatorPayoutRwf: number;
+    passengerReceiptCount: number;
+    platformInvoiceCount: number;
+    fiscalDocumentCount: number;
+  }>;
+  recentDocuments: Array<{
+    id: string;
+    operatorId: string | null;
+    operatorName: string;
+    bookingRef: string;
+    passengerName: string;
+    documentType: string;
+    status: string;
+    sellerName: string;
+    sellerTin: string;
+    buyerName?: string | null;
+    buyerTin?: string | null;
+    grossAmountRwf: number;
+    vatAmountRwf: number;
+    taxCategory: string;
+    mockInvoiceNumber: string;
+    verificationCode: string;
+    createdAt: string;
+  }>;
+};
+
+function formatRwf(amount: number) {
+  return `${amount.toLocaleString()} RWF`;
+}
+
+function formatDate(value: string) {
+  return new Date(value).toLocaleString();
+}
+
+export default function AdminSettlementOverviewPage() {
+  const [data, setData] = useState<AdminSettlementOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function loadOverview() {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/admin/settlements/overview`
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setError(JSON.stringify(result));
+        return;
+      }
+
+      setData(result);
+    } catch {
+      setError("Could not connect to API. Make sure pnpm dev:api is running.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadOverview();
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <main className="min-h-screen bg-zinc-950 text-zinc-100">
+      <section className="mx-auto max-w-7xl px-6 py-8">
+        <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-emerald-300">
+              K-BUS Admin Panel
+            </p>
+            <h1 className="mt-2 text-4xl font-black tracking-tight">
+              Platform Settlement Overview
+            </h1>
+            <p className="mt-2 max-w-3xl text-zinc-300">
+              See total ticket sales, platform commission, operator payouts,
+              and fiscal document activity across all operators.
+            </p>
+          </div>
+
+          <button
+            onClick={loadOverview}
+            className="rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white shadow-lg shadow-emerald-900/30 hover:bg-emerald-500"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            Refresh
+          </button>
         </div>
-      </main>
+
+        {error && (
+          <div className="mb-6 rounded-2xl border border-red-800 bg-red-950 p-4 text-red-100">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-8 text-center text-zinc-300">
+            Loading platform settlement overview...
+          </div>
+        )}
+
+        {data && (
+          <>
+            <div className="grid gap-5 md:grid-cols-4">
+              <MetricCard
+                label="Gross Ticket Sales"
+                value={formatRwf(data.summary.totalGrossTicketSalesRwf)}
+                description="Total fare value paid by passengers"
+              />
+              <MetricCard
+                label="Platform Commission"
+                value={formatRwf(data.summary.totalPlatformCommissionRwf)}
+                description="K-BUS revenue before platform tax/accounting"
+              />
+              <MetricCard
+                label="Operator Payouts"
+                value={formatRwf(data.summary.totalOperatorPayoutRwf)}
+                description="Total amount payable to bus operators"
+              />
+              <MetricCard
+                label="Operators"
+                value={String(data.summary.operatorCount)}
+                description="Registered bus operators"
+              />
+            </div>
+
+            <div className="mt-5 grid gap-5 md:grid-cols-3">
+              <MetricCard
+                label="Passenger Receipts"
+                value={String(data.summary.passengerReceiptCount)}
+                description="Operator EBM-style receipts issued"
+              />
+              <MetricCard
+                label="Platform Invoices"
+                value={String(data.summary.platformInvoiceCount)}
+                description="K-BUS commission invoices to operators"
+              />
+              <MetricCard
+                label="Fiscal Documents"
+                value={String(data.summary.fiscalDocumentCount)}
+                description="All settlement/tax records generated"
+              />
+            </div>
+
+            <div className="mt-8 rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+              <div className="mb-5">
+                <h2 className="text-2xl font-black">Operator Summary</h2>
+                <p className="mt-1 text-sm text-zinc-400">
+                  Gross sales, commission and payout per operator.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[950px] border-collapse text-left">
+                  <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3">Operator</th>
+                      <th className="px-4 py-3">TIN</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Gross Sales</th>
+                      <th className="px-4 py-3">Commission</th>
+                      <th className="px-4 py-3">Payout</th>
+                      <th className="px-4 py-3">Receipts</th>
+                      <th className="px-4 py-3">Invoices</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.byOperator.map((item) => (
+                      <tr
+                        key={item.operator.id}
+                        className="border-t border-zinc-800 text-sm text-zinc-200"
+                      >
+                        <td className="px-4 py-4">
+                          <div className="font-bold">{item.operator.tradingName}</div>
+                          <div className="text-xs text-zinc-500">
+                            {item.operator.legalName}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">{item.operator.tin}</td>
+                        <td className="px-4 py-4">{item.operator.status}</td>
+                        <td className="px-4 py-4 font-bold">
+                          {formatRwf(item.grossTicketSalesRwf)}
+                        </td>
+                        <td className="px-4 py-4 font-bold text-emerald-300">
+                          {formatRwf(item.platformCommissionRwf)}
+                        </td>
+                        <td className="px-4 py-4 font-bold">
+                          {formatRwf(item.operatorPayoutRwf)}
+                        </td>
+                        <td className="px-4 py-4">{item.passengerReceiptCount}</td>
+                        <td className="px-4 py-4">{item.platformInvoiceCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="mt-8 overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 shadow-xl">
+              <div className="border-b border-zinc-800 p-5">
+                <h2 className="text-2xl font-black">Recent Fiscal Documents</h2>
+                <p className="mt-1 text-sm text-zinc-400">
+                  Admin view across all operators. This includes both passenger receipts
+                  and platform commission invoices.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1100px] border-collapse text-left">
+                  <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Operator</th>
+                      <th className="px-4 py-3">Booking</th>
+                      <th className="px-4 py-3">Passenger</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3">Seller</th>
+                      <th className="px-4 py-3">Buyer</th>
+                      <th className="px-4 py-3">Amount</th>
+                      <th className="px-4 py-3">Invoice</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.recentDocuments.map((document) => (
+                      <tr
+                        key={document.id}
+                        className="border-t border-zinc-800 text-sm text-zinc-200"
+                      >
+                        <td className="px-4 py-4 text-zinc-400">
+                          {formatDate(document.createdAt)}
+                        </td>
+                        <td className="px-4 py-4 font-semibold">
+                          {document.operatorName}
+                        </td>
+                        <td className="px-4 py-4">{document.bookingRef}</td>
+                        <td className="px-4 py-4">{document.passengerName}</td>
+                        <td className="px-4 py-4">
+                          <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                            {document.documentType}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="font-semibold">{document.sellerName}</div>
+                          <div className="text-xs text-zinc-500">
+                            TIN: {document.sellerTin}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <div>{document.buyerName || "N/A"}</div>
+                          {document.buyerTin && (
+                            <div className="text-xs text-zinc-500">
+                              TIN: {document.buyerTin}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 font-bold">
+                          {formatRwf(document.grossAmountRwf)}
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="font-semibold">
+                            {document.mockInvoiceNumber}
+                          </div>
+                          <div className="text-xs text-zinc-500">
+                            Verify: {document.verificationCode}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {data.recentDocuments.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={9}
+                          className="px-4 py-10 text-center text-zinc-400"
+                        >
+                          No fiscal documents yet. Create passenger bookings first.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  description
+}: {
+  label: string;
+  value: string;
+  description: string;
+}) {
+  return (
+    <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl">
+      <p className="text-sm font-bold uppercase tracking-wider text-zinc-400">
+        {label}
+      </p>
+      <p className="mt-3 text-3xl font-black text-white">{value}</p>
+      <p className="mt-2 text-sm text-zinc-400">{description}</p>
     </div>
   );
 }
