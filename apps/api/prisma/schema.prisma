@@ -98,6 +98,7 @@ model Operator {
   trips    Trip[]
   bookings Booking[]
   payouts  Payout[]
+  fiscalDocuments FiscalDocument[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -216,6 +217,7 @@ model Booking {
   ticket     Ticket?
   ebmReceipt EbmReceipt?
   refund     Refund?
+  fiscalDocuments FiscalDocument[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -325,4 +327,63 @@ model AuditLog {
   entityId    String?
   metadata    Json?
   createdAt   DateTime @default(now())
+}
+
+
+enum FiscalDocumentType {
+  OPERATOR_PASSENGER_RECEIPT
+  PLATFORM_COMMISSION_INVOICE
+}
+
+enum FiscalDocumentStatus {
+  MOCKED
+  PENDING
+  SUBMITTED
+  FAILED
+}
+
+enum TaxCategory {
+  EXEMPT
+  VATABLE
+  ZERO_RATED
+}
+
+model FiscalDocument {
+  id                    String               @id @default(cuid())
+
+  bookingId             String
+  booking               Booking              @relation(fields: [bookingId], references: [id])
+
+  operatorId            String?
+  operator              Operator?            @relation(fields: [operatorId], references: [id])
+
+  documentType          FiscalDocumentType
+  status                FiscalDocumentStatus @default(MOCKED)
+
+  sellerName            String
+  sellerTin             String
+  buyerName             String?
+  buyerPhone            String?
+  buyerTin              String?
+
+  itemName              String
+  grossAmountRwf        Int
+  vatAmountRwf          Int                  @default(0)
+  taxCategory           TaxCategory          @default(EXEMPT)
+
+  platformCommissionRwf Int?
+  operatorPayoutRwf     Int?
+
+  mockInvoiceNumber     String               @unique
+  verificationCode      String               @unique
+
+  rawRequest            Json?
+  rawResponse           Json?
+
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@index([bookingId])
+  @@index([operatorId])
+  @@index([documentType])
 }

@@ -66,6 +66,14 @@ type CheckoutResponse = {
     qrPayload: string;
     status: string;
   };
+  passengerReceipt?: {
+    invoiceNumber: string;
+    verificationCode: string;
+    sellerName: string;
+    sellerTin: string;
+    amountRwf: number;
+    taxCategory: string;
+  };
   message: string;
 };
 
@@ -291,9 +299,7 @@ export default function App() {
             )}
 
             {!searching && trips.length === 0 && (
-              <Text style={styles.emptyText}>
-                Search for trips posted by operators.
-              </Text>
+              <Text style={styles.emptyText}>Search for trips posted by operators.</Text>
             )}
           </>
         )}
@@ -314,9 +320,7 @@ export default function App() {
                 <Text style={styles.summaryText}>
                   {new Date(selectedTrip.departureTime).toLocaleString()}
                 </Text>
-                <Text style={styles.summaryText}>
-                  {selectedTrip.operator.tradingName}
-                </Text>
+                <Text style={styles.summaryText}>{selectedTrip.operator.tradingName}</Text>
                 <Text style={styles.summaryText}>
                   {passengerCount} passenger(s) × {formatRwf(selectedTrip.priceRwf)}
                 </Text>
@@ -357,9 +361,7 @@ export default function App() {
                 {checkingOut ? (
                   <ActivityIndicator color="#ffffff" />
                 ) : (
-                  <Text style={styles.buttonText}>
-                    Mock Pay with MoMo & Get Ticket
-                  </Text>
+                  <Text style={styles.buttonText}>Mock Pay with MoMo & Get Ticket</Text>
                 )}
               </TouchableOpacity>
 
@@ -396,25 +398,47 @@ export default function App() {
                 </Text>
 
                 <Text style={styles.detailLabel}>Passenger Count</Text>
-                <Text style={styles.detailValue}>
-                  {checkoutResult.booking.passengerCount}
-                </Text>
+                <Text style={styles.detailValue}>{checkoutResult.booking.passengerCount}</Text>
 
-                <Text style={styles.detailLabel}>Total Paid</Text>
+                <Text style={styles.detailLabel}>Total Fare Paid</Text>
                 <Text style={styles.detailValue}>
                   {formatRwf(checkoutResult.booking.totalAmountRwf)}
                 </Text>
+
+                <Text style={styles.detailLabel}>Operator / Seller</Text>
+                <Text style={styles.detailValue}>
+                  {checkoutResult.passengerReceipt?.sellerName || selectedTrip.operator.tradingName}
+                </Text>
+
+                {checkoutResult.passengerReceipt && (
+                  <>
+                    <Text style={styles.detailLabel}>Seller TIN</Text>
+                    <Text style={styles.detailValue}>
+                      {checkoutResult.passengerReceipt.sellerTin}
+                    </Text>
+
+                    <Text style={styles.detailLabel}>EBM Receipt Number</Text>
+                    <Text style={styles.detailValue}>
+                      {checkoutResult.passengerReceipt.invoiceNumber}
+                    </Text>
+
+                    <Text style={styles.detailLabel}>EBM Verification Code</Text>
+                    <Text style={styles.detailValue}>
+                      {checkoutResult.passengerReceipt.verificationCode}
+                    </Text>
+
+                    <Text style={styles.detailLabel}>Tax Category</Text>
+                    <Text style={styles.detailValue}>
+                      {checkoutResult.passengerReceipt.taxCategory}
+                    </Text>
+                  </>
+                )}
 
                 <Text style={styles.detailLabel}>Booking Reference</Text>
                 <Text style={styles.detailValue}>{checkoutResult.booking.bookingRef}</Text>
 
                 <Text style={styles.detailLabel}>Ticket Reference</Text>
                 <Text style={styles.detailValue}>{checkoutResult.ticket.ticketRef}</Text>
-
-                <Text style={styles.detailLabel}>Payment</Text>
-                <Text style={styles.detailValue}>
-                  {checkoutResult.payment.provider} · {checkoutResult.payment.status}
-                </Text>
               </View>
 
               <TouchableOpacity style={styles.button} onPress={resetFlow}>

@@ -72,7 +72,29 @@ export class CheckoutService {
         throw new BadRequestException("Booking has already closed for this trip");
       }
 
+      const operator = await tx.operator.findUnique({
+        where: {
+          id: trip.operatorId
+        }
+      });
+
+      if (!operator) {
+        throw new NotFoundException("Operator not found");
+      }
+
       const totalAmountRwf = trip.priceRwf * seatHold.passengerCount;
+
+      // MVP commission rule.
+      // Later this should come from operator.commissionRate or a commission contract table.
+      const commissionRatePercent = operator.commissionRate
+        ? Number(operator.commissionRate)
+        : 10;
+
+      const platformCommissionRwf = Math.round(
+        (totalAmountRwf * commissionRatePercent) / 100
+      );
+
+      const operatorPayoutRwf = totalAmountRwf - platformCommissionRwf;
 
       const bookingRef = this.generateReference("KB");
       const ticketRef = this.generateReference("TKT");
@@ -125,6 +147,48 @@ export class CheckoutService {
         }
       });
 
+      const operatorReceipt = await tx.fiscalDocument.create({
+        data: {
+          bookingId: booking.id,
+          operatorId: operator.id,
+          documentType: "OPERATOR_PASSENGER_RECEIPT",
+          status: "MOCKED",
+          sellerName: operator.legalName,
+          sellerTin: operator.tin,
+          buyerName: booking.passengerName,
+          buyerPhone: booking.phoneNumber,
+          itemName: `Passenger bus ticket - Booking ${booking.bookingRef}`,
+          grossAmountRwf: totalAmountRwf,
+          vatAmountRwf: 0,
+          taxCategory: "EXEMPT",
+          platformCommissionRwf,
+          operatorPayoutRwf,
+          mockInvoiceNumber: this.generateReference("MOCK-OP-EBM"),
+          verificationCode: this.generateReference("VERIFY")
+        }
+      });
+
+      const platformInvoice = await tx.fiscalDocument.create({
+        data: {
+          bookingId: booking.id,
+          operatorId: operator.id,
+          documentType: "PLATFORM_COMMISSION_INVOICE",
+          status: "MOCKED",
+          sellerName: "K-BUS Platform Ltd",
+          sellerTin: "PLATFORM-TIN-TBD",
+          buyerName: operator.legalName,
+          buyerTin: operator.tin,
+          itemName: `Digital ticketing commission - Booking ${booking.bookingRef}`,
+          grossAmountRwf: platformCommissionRwf,
+          vatAmountRwf: 0,
+          taxCategory: "VATABLE",
+          platformCommissionRwf,
+          operatorPayoutRwf,
+          mockInvoiceNumber: this.generateReference("MOCK-KBUS-INV"),
+          verificationCode: this.generateReference("VERIFY")
+        }
+      });
+
       await tx.reservation.update({
         where: {
           id: seatHold.id
@@ -171,7 +235,21 @@ export class CheckoutService {
           qrPayload: ticket.qrPayload,
           status: ticket.status
         },
-        message: "Booking confirmed and ticket issued."
+        passengerReceipt: {
+          invoiceNumber: operatorReceipt.mockInvoiceNumber,
+          verificationCode: operatorReceipt.verificationCode,
+          sellerName: operatorReceipt.sellerName,
+          sellerTin: operatorReceipt.sellerTin,
+          amountRwf: operatorReceipt.grossAmountRwf,
+          taxCategory: operatorReceipt.taxCategory
+        },
+        settlement: {
+          grossTicketSalesRwf: totalAmountRwf,
+          platformCommissionRwf,
+          operatorPayoutRwf,
+          platformInvoiceNumber: platformInvoice.mockInvoiceNumber
+        },
+        message: "Booking confirmed, ticket issued, and mock EBM documents created."
       };
     });
   }
