@@ -1,7 +1,8 @@
 ﻿import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { PrismaModule } from "./modules/prisma/prisma.module";
 import { HealthModule } from "./modules/health/health.module";
+import { OperatorsModule } from "./modules/operators/operators.module";
+import { PrismaModule } from "./modules/prisma/prisma.module";
 
 @Module({
   imports: [
@@ -9,7 +10,8 @@ import { HealthModule } from "./modules/health/health.module";
       isGlobal: true
     }),
     PrismaModule,
-    HealthModule
+    HealthModule,
+    OperatorsModule
   ],
   controllers: [],
   providers: []
