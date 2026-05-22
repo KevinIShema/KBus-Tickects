@@ -7,6 +7,7 @@ import { OperatorsModule } from "./modules/operators/operators.module";
 import { PrismaModule } from "./modules/prisma/prisma.module";
 import { RootModule } from "./modules/root/root.module";
 import { RoutesModule } from "./modules/routes/routes.module";
+import { TripsModule } from "./modules/trips/trips.module";
 
 @Module({
   imports: [
@@ -24,7 +25,8 @@ import { RoutesModule } from "./modules/routes/routes.module";
     HealthModule,
     OperatorsModule,
     BusesModule,
-    RoutesModule
+    RoutesModule,
+    TripsModule
   ],
   controllers: [],
   providers: []
