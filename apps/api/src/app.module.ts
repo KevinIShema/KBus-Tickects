@@ -10,6 +10,7 @@ import { RootModule } from "./modules/root/root.module";
 import { RoutesModule } from "./modules/routes/routes.module";
 import { SearchModule } from "./modules/search/search.module";
 import { SeatHoldsModule } from "./modules/seat-holds/seat-holds.module";
+import { TicketsModule } from "./modules/tickets/tickets.module";
 import { TripsModule } from "./modules/trips/trips.module";
 
 @Module({
@@ -32,7 +33,8 @@ import { TripsModule } from "./modules/trips/trips.module";
     TripsModule,
     SearchModule,
     SeatHoldsModule,
-    CheckoutModule
+    CheckoutModule,
+    TicketsModule
   ],
   controllers: [],
   providers: []
