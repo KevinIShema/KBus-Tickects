@@ -82,15 +82,15 @@ model User {
 }
 
 model Operator {
-  id             String         @id @default(cuid())
-  legalName      String
-  tradingName    String
-  tin            String
-  ruraLicenseNo  String?
-  phoneNumber    String?
-  email          String?
-  status         OperatorStatus @default(PENDING)
-  commissionRate Decimal?       @db.Decimal(5, 2)
+  id              String         @id @default(cuid())
+  legalName       String
+  tradingName     String
+  tin             String         @unique
+  ruraLicenseNo   String?        @unique
+  phoneNumber     String?
+  email           String?
+  status          OperatorStatus @default(PENDING)
+  commissionRate  Decimal?       @db.Decimal(5, 2)
 
   users    User[]
   buses    Bus[]
@@ -230,7 +230,7 @@ model Payment {
   booking   Booking @relation(fields: [bookingId], references: [id])
 
   provider    String
-  providerRef String?
+  providerRef     String?       @unique
   phoneNumber String
   amountRwf   Int
   status      PaymentStatus @default(PENDING)
@@ -278,8 +278,8 @@ model EbmReceipt {
   booking   Booking @relation(fields: [bookingId], references: [id])
 
   status           EbmStatus @default(PENDING)
-  invoiceNumber    String?
-  verificationCode String?
+  invoiceNumber   String?   @unique
+  verificationCode String?  @unique 
   receiptSignature String?
   submittedAt      DateTime?
   rawRequest       Json?

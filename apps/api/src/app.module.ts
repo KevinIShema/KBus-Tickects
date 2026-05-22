@@ -1,16 +1,25 @@
 ﻿import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { ThrottlerModule } from "@nestjs/throttler";
 import { BusesModule } from "./modules/buses/buses.module";
 import { HealthModule } from "./modules/health/health.module";
 import { OperatorsModule } from "./modules/operators/operators.module";
 import { PrismaModule } from "./modules/prisma/prisma.module";
+import { RootModule } from "./modules/root/root.module";
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true
     }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100
+      }
+    ]),
     PrismaModule,
+    RootModule,
     HealthModule,
     OperatorsModule,
     BusesModule
