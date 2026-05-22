@@ -1,20 +1,335 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+﻿import { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from "react-native";
+
+type VerifyResponse =
+  | {
+      valid: true;
+      reason: string;
+      ticket: {
+        id: string;
+        ticketRef: string;
+        status: string;
+        passengerName: string;
+        phoneNumber: string;
+        passengerCount: number;
+        bookingRef: string;
+        route: {
+          origin: string;
+          destination: string;
+          boardingPoint: string;
+          dropoffPoint: string;
+        };
+        operator: {
+          tradingName: string;
+        };
+        bus: {
+          plateNumber: string;
+          busType?: string;
+        };
+        departureTime: string;
+      };
+    }
+  | {
+      valid: false;
+      reason: string;
+      ticketRef: string;
+    };
+
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 export default function App() {
+  const [ticketRef, setTicketRef] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [markingUsed, setMarkingUsed] = useState(false);
+  const [result, setResult] = useState<VerifyResponse | null>(null);
+
+  async function verifyTicket() {
+    const cleanedTicketRef = ticketRef.trim();
+
+    if (!cleanedTicketRef) {
+      Alert.alert("Missing ticket reference", "Enter or scan a ticket reference.");
+      return;
+    }
+
+    setLoading(true);
+    setResult(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/tickets/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          ticketRef: cleanedTicketRef
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        Alert.alert("Verification failed", JSON.stringify(data));
+        return;
+      }
+
+      setResult(data);
+    } catch (error) {
+      Alert.alert(
+        "Connection error",
+        "Could not connect to the K-BUS API. Check API server and phone Wi-Fi."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function markTicketUsed() {
+    if (!result || !result.valid) {
+      return;
+    }
+
+    setMarkingUsed(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/tickets/mark-used`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          ticketRef: result.ticket.ticketRef
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        Alert.alert("Could not mark ticket used", JSON.stringify(data));
+        return;
+      }
+
+      Alert.alert("Boarding confirmed", "Ticket marked as used.");
+      setTicketRef(result.ticket.ticketRef);
+      await verifyTicket();
+    } catch (error) {
+      Alert.alert(
+        "Connection error",
+        "Could not mark ticket as used. Check API connection."
+      );
+    } finally {
+      setMarkingUsed(false);
+    }
+  }
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.appTitle}>K-BUS Driver Scanner</Text>
+        <Text style={styles.subtitle}>Verify passenger tickets before boarding</Text>
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Ticket Reference</Text>
+
+          <TextInput
+            value={ticketRef}
+            onChangeText={setTicketRef}
+            placeholder="Example: TKT-MPH..."
+            autoCapitalize="characters"
+            style={styles.input}
+          />
+
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
+            onPress={verifyTicket}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.buttonText}>Verify Ticket</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {result && (
+          <View
+            style={[
+              styles.resultCard,
+              result.valid ? styles.validCard : styles.invalidCard
+            ]}
+          >
+            <Text style={styles.resultTitle}>
+              {result.valid ? "VALID TICKET" : "INVALID TICKET"}
+            </Text>
+
+            <Text style={styles.resultReason}>{result.reason}</Text>
+
+            {result.valid ? (
+              <View style={styles.details}>
+                <Text style={styles.detailText}>
+                  Passenger: {result.ticket.passengerName}
+                </Text>
+                <Text style={styles.detailText}>
+                  Passengers: {result.ticket.passengerCount}
+                </Text>
+                <Text style={styles.detailText}>
+                  Route: {result.ticket.route.origin} → {result.ticket.route.destination}
+                </Text>
+                <Text style={styles.detailText}>
+                  Boarding: {result.ticket.route.boardingPoint}
+                </Text>
+                <Text style={styles.detailText}>
+                  Drop-off: {result.ticket.route.dropoffPoint}
+                </Text>
+                <Text style={styles.detailText}>
+                  Operator: {result.ticket.operator.tradingName}
+                </Text>
+                <Text style={styles.detailText}>
+                  Bus: {result.ticket.bus.plateNumber}
+                </Text>
+                <Text style={styles.detailText}>
+                  Departure: {new Date(result.ticket.departureTime).toLocaleString()}
+                </Text>
+                <Text style={styles.detailText}>
+                  Booking Ref: {result.ticket.bookingRef}
+                </Text>
+                <Text style={styles.detailText}>
+                  Ticket Ref: {result.ticket.ticketRef}
+                </Text>
+
+                <TouchableOpacity
+                  style={[styles.useButton, markingUsed && styles.buttonDisabled]}
+                  onPress={markTicketUsed}
+                  disabled={markingUsed}
+                >
+                  {markingUsed ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.buttonText}>Mark Passenger Boarded</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text style={styles.detailText}>Ticket Ref: {result.ticketRef}</Text>
+            )}
+          </View>
+        )}
+
+        <Text style={styles.footer}>
+          API: {API_BASE_URL}
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#0f172a"
   },
+  content: {
+    padding: 20,
+    paddingBottom: 40
+  },
+  appTitle: {
+    color: "#ffffff",
+    fontSize: 28,
+    fontWeight: "800",
+    marginTop: 16
+  },
+  subtitle: {
+    color: "#cbd5e1",
+    marginTop: 6,
+    marginBottom: 24
+  },
+  card: {
+    backgroundColor: "#ffffff",
+    borderRadius: 18,
+    padding: 18
+  },
+  label: {
+    color: "#0f172a",
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 8
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 16,
+    marginBottom: 14
+  },
+  button: {
+    backgroundColor: "#2563eb",
+    padding: 15,
+    borderRadius: 12,
+    alignItems: "center"
+  },
+  useButton: {
+    backgroundColor: "#16a34a",
+    padding: 15,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 18
+  },
+  buttonDisabled: {
+    opacity: 0.7
+  },
+  buttonText: {
+    color: "#ffffff",
+    fontSize: 16,
+    fontWeight: "700"
+  },
+  resultCard: {
+    borderRadius: 18,
+    padding: 18,
+    marginTop: 20
+  },
+  validCard: {
+    backgroundColor: "#dcfce7"
+  },
+  invalidCard: {
+    backgroundColor: "#fee2e2"
+  },
+  resultTitle: {
+    fontSize: 24,
+    fontWeight: "900",
+    color: "#0f172a",
+    marginBottom: 6
+  },
+  resultReason: {
+    fontSize: 16,
+    color: "#334155",
+    marginBottom: 12
+  },
+  details: {
+    gap: 6
+  },
+  detailText: {
+    color: "#0f172a",
+    fontSize: 15
+  },
+  footer: {
+    color: "#94a3b8",
+    fontSize: 12,
+    marginTop: 24,
+    textAlign: "center"
+  }
 });
