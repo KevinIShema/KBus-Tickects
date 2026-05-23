@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +13,10 @@ import {
   View
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import * as SecureStore from "expo-secure-store";
+
+const TOKEN_KEY = "kbus_driver_token";
+const USER_KEY = "kbus_driver_user";
 
 type AuthUser = {
   id: string;
@@ -29,12 +33,12 @@ type VerifyResponse =
       reason: string;
       ticket: {
         id: string;
-        ticketRef: string;
+        ticketNumber?: string | null;
         status: string;
         passengerName: string;
         phoneNumber: string;
         passengerCount: number;
-        bookingRef: string;
+        bookingNumber?: string | null;
         route: {
           origin: string;
           destination: string;
@@ -54,27 +58,36 @@ type VerifyResponse =
   | {
       valid: false;
       reason: string;
-      ticketRef: string;
+      ticketNumber?: string | null;
+      status?: string;
     };
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
-function extractTicketRef(scannedData: string) {
+function extractTicketCode(scannedData: string) {
   const trimmed = scannedData.trim();
 
   try {
     const parsed = JSON.parse(trimmed);
 
+    if (parsed.ticketNumber && typeof parsed.ticketNumber === "string") {
+      return parsed.ticketNumber;
+    }
+
     if (parsed.ticketRef && typeof parsed.ticketRef === "string") {
       return parsed.ticketRef;
+    }
+
+    if (parsed.ticket?.ticketNumber && typeof parsed.ticket.ticketNumber === "string") {
+      return parsed.ticket.ticketNumber;
     }
 
     if (parsed.ticket?.ticketRef && typeof parsed.ticket.ticketRef === "string") {
       return parsed.ticket.ticketRef;
     }
   } catch {
-    // Not JSON. Treat it as direct ticket reference.
+    // Not JSON. Treat as direct manual ticket number/code.
   }
 
   return trimmed;
@@ -83,17 +96,41 @@ function extractTicketRef(scannedData: string) {
 export default function App() {
   const [email, setEmail] = useState("driver@example.test");
   const [password, setPassword] = useState("password123");
+
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [restoringSession, setRestoringSession] = useState(true);
 
-  const [ticketRef, setTicketRef] = useState("");
+  const [ticketCode, setTicketCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [markingUsed, setMarkingUsed] = useState(false);
   const [result, setResult] = useState<VerifyResponse | null>(null);
+
   const [scannerOpen, setScannerOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [hasScanned, setHasScanned] = useState(false);
+
+  useEffect(() => {
+    restoreSession();
+  }, []);
+
+  async function restoreSession() {
+    try {
+      const savedToken = await SecureStore.getItemAsync(TOKEN_KEY);
+      const savedUser = await SecureStore.getItemAsync(USER_KEY);
+
+      if (savedToken && savedUser) {
+        setToken(savedToken);
+        setUser(JSON.parse(savedUser));
+      }
+    } catch {
+      await SecureStore.deleteItemAsync(TOKEN_KEY);
+      await SecureStore.deleteItemAsync(USER_KEY);
+    } finally {
+      setRestoringSession(false);
+    }
+  }
 
   async function login() {
     setLoggingIn(true);
@@ -122,6 +159,9 @@ export default function App() {
         return;
       }
 
+      await SecureStore.setItemAsync(TOKEN_KEY, data.accessToken);
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(data.user));
+
       setToken(data.accessToken);
       setUser(data.user);
     } catch {
@@ -134,10 +174,13 @@ export default function App() {
     }
   }
 
-  function logout() {
+  async function logout() {
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await SecureStore.deleteItemAsync(USER_KEY);
+
     setToken("");
     setUser(null);
-    setTicketRef("");
+    setTicketCode("");
     setResult(null);
   }
 
@@ -158,11 +201,16 @@ export default function App() {
     setScannerOpen(true);
   }
 
-  async function verifyTicket(refFromScan?: string) {
-    const cleanedTicketRef = (refFromScan || ticketRef).trim();
+  async function verifyTicket(codeFromScan?: string) {
+    const cleanedTicketCode = (codeFromScan || ticketCode).trim();
 
-    if (!cleanedTicketRef) {
-      Alert.alert("Missing ticket reference", "Enter or scan a ticket reference.");
+    if (!cleanedTicketCode) {
+      Alert.alert("Missing ticket number", "Enter or scan a ticket number.");
+      return;
+    }
+
+    if (!token) {
+      Alert.alert("Login required", "Please login before verifying tickets.");
       return;
     }
 
@@ -177,18 +225,24 @@ export default function App() {
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
-          ticketRef: cleanedTicketRef
+          ticketRef: cleanedTicketCode
         })
       });
 
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          await logout();
+          Alert.alert("Session expired", "Please login again.");
+          return;
+        }
+
         Alert.alert("Verification failed", JSON.stringify(data));
         return;
       }
 
-      setTicketRef(cleanedTicketRef);
+      setTicketCode(cleanedTicketCode);
       setResult(data);
     } catch {
       Alert.alert(
@@ -206,7 +260,7 @@ export default function App() {
       return;
     }
 
-    if (!result || !result.valid) {
+    if (!result || !result.valid || !result.ticket.ticketNumber) {
       return;
     }
 
@@ -220,20 +274,26 @@ export default function App() {
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
-          ticketRef: result.ticket.ticketRef
+          ticketRef: result.ticket.ticketNumber
         })
       });
 
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          await logout();
+          Alert.alert("Session expired", "Please login again.");
+          return;
+        }
+
         Alert.alert("Could not mark ticket used", JSON.stringify(data));
         return;
       }
 
       Alert.alert("Boarding confirmed", "Ticket marked as used.");
-      setTicketRef(result.ticket.ticketRef);
-      await verifyTicket(result.ticket.ticketRef);
+      setTicketCode(result.ticket.ticketNumber);
+      await verifyTicket(result.ticket.ticketNumber);
     } catch {
       Alert.alert(
         "Connection error",
@@ -242,6 +302,18 @@ export default function App() {
     } finally {
       setMarkingUsed(false);
     }
+  }
+
+  if (restoringSession) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="light-content" />
+        <View style={styles.loginContent}>
+          <ActivityIndicator color="#ffffff" size="large" />
+          <Text style={styles.loadingText}>Restoring driver session...</Text>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   if (!token || !user) {
@@ -313,13 +385,13 @@ export default function App() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Ticket Reference</Text>
+          <Text style={styles.label}>Ticket Number</Text>
 
           <TextInput
-            value={ticketRef}
-            onChangeText={setTicketRef}
-            placeholder="Example: TKT-MPH..."
-            autoCapitalize="characters"
+            value={ticketCode}
+            onChangeText={setTicketCode}
+            placeholder="Example: 19545438"
+            keyboardType="number-pad"
             style={styles.input}
           />
 
@@ -380,10 +452,10 @@ export default function App() {
                   Departure: {new Date(result.ticket.departureTime).toLocaleString()}
                 </Text>
                 <Text style={styles.detailText}>
-                  Booking Ref: {result.ticket.bookingRef}
+                  Booking No: {result.ticket.bookingNumber || "N/A"}
                 </Text>
                 <Text style={styles.detailText}>
-                  Ticket Ref: {result.ticket.ticketRef}
+                  Ticket No: {result.ticket.ticketNumber || "N/A"}
                 </Text>
 
                 <TouchableOpacity
@@ -399,7 +471,9 @@ export default function App() {
                 </TouchableOpacity>
               </View>
             ) : (
-              <Text style={styles.detailText}>Ticket Ref: {result.ticketRef}</Text>
+              <Text style={styles.detailText}>
+                Ticket No: {result.ticketNumber || ticketCode}
+              </Text>
             )}
           </View>
         )}
@@ -421,10 +495,10 @@ export default function App() {
               }
 
               setHasScanned(true);
-              const extractedRef = extractTicketRef(data);
+              const extractedCode = extractTicketCode(data);
               setScannerOpen(false);
-              setTicketRef(extractedRef);
-              verifyTicket(extractedRef);
+              setTicketCode(extractedCode);
+              verifyTicket(extractedCode);
             }}
           />
 
@@ -474,6 +548,11 @@ const styles = StyleSheet.create({
   subtitle: {
     color: "#cbd5e1",
     marginTop: 6
+  },
+  loadingText: {
+    color: "#ffffff",
+    textAlign: "center",
+    marginTop: 14
   },
   card: {
     backgroundColor: "#ffffff",
