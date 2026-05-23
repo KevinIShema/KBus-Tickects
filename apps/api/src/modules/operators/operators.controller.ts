@@ -11,11 +11,15 @@ import { OperatorsService } from "./operators.service";
 export class OperatorsController {
   constructor(private readonly operatorsService: OperatorsService) {}
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN")
   @Post()
   create(@Body() dto: CreateOperatorDto) {
     return this.operatorsService.create(dto);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN")
   @Get()
   findAll() {
     return this.operatorsService.findAll();
@@ -28,6 +32,8 @@ export class OperatorsController {
     return this.operatorsService.findMine(user);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN")
   @Get(":id")
   findOne(@Param("id") id: string) {
     return this.operatorsService.findOne(id);
