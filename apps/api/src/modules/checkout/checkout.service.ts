@@ -84,8 +84,6 @@ export class CheckoutService {
 
       const totalAmountRwf = trip.priceRwf * seatHold.passengerCount;
 
-      // MVP commission rule.
-      // Later this should come from operator.commissionRate or a commission contract table.
       const commissionRatePercent = operator.commissionRate
         ? Number(operator.commissionRate)
         : 10;
@@ -96,13 +94,16 @@ export class CheckoutService {
 
       const operatorPayoutRwf = totalAmountRwf - platformCommissionRwf;
 
-      const bookingRef = this.generateReference("KB");
-      const ticketRef = this.generateReference("TKT");
+      const bookingRef = this.generateReference("KB-INT");
+      const ticketRef = this.generateReference("TKT-INT");
       const providerRef = this.generateReference("MOCK-MOMO");
+
+      const publicNumbers = await this.generateDailyPublicNumbers(tx);
 
       const booking = await tx.booking.create({
         data: {
           bookingRef,
+          bookingNumber: publicNumbers.bookingNumber,
           userId: null,
           operatorId: trip.operatorId,
           tripId: trip.id,
@@ -131,9 +132,8 @@ export class CheckoutService {
       });
 
       const qrPayload = JSON.stringify({
-        ticketRef,
-        bookingRef,
-        tripId: trip.id,
+        ticketNumber: publicNumbers.ticketNumber,
+        bookingNumber: publicNumbers.bookingNumber,
         passengerCount: seatHold.passengerCount
       });
 
@@ -142,6 +142,7 @@ export class CheckoutService {
           bookingId: booking.id,
           tripId: trip.id,
           ticketRef,
+          ticketNumber: publicNumbers.ticketNumber,
           qrPayload,
           status: "VALID"
         }
@@ -157,7 +158,7 @@ export class CheckoutService {
           sellerTin: operator.tin,
           buyerName: booking.passengerName,
           buyerPhone: booking.phoneNumber,
-          itemName: `Passenger bus ticket - Booking ${booking.bookingRef}`,
+          itemName: `Passenger bus ticket - ${publicNumbers.ticketNumber}`,
           grossAmountRwf: totalAmountRwf,
           vatAmountRwf: 0,
           taxCategory: "EXEMPT",
@@ -178,7 +179,7 @@ export class CheckoutService {
           sellerTin: "PLATFORM-TIN-TBD",
           buyerName: operator.legalName,
           buyerTin: operator.tin,
-          itemName: `Digital ticketing commission - Booking ${booking.bookingRef}`,
+          itemName: `Digital ticketing commission - ${publicNumbers.ticketNumber}`,
           grossAmountRwf: platformCommissionRwf,
           vatAmountRwf: 0,
           taxCategory: "VATABLE",
@@ -215,7 +216,7 @@ export class CheckoutService {
       return {
         booking: {
           id: booking.id,
-          bookingRef: booking.bookingRef,
+          bookingNumber: booking.bookingNumber,
           passengerName: booking.passengerName,
           phoneNumber: booking.phoneNumber,
           passengerCount: booking.passengerCount,
@@ -225,13 +226,12 @@ export class CheckoutService {
         payment: {
           id: payment.id,
           provider: payment.provider,
-          providerRef: payment.providerRef,
           amountRwf: payment.amountRwf,
           status: payment.status
         },
         ticket: {
           id: ticket.id,
-          ticketRef: ticket.ticketRef,
+          ticketNumber: ticket.ticketNumber,
           qrPayload: ticket.qrPayload,
           status: ticket.status
         },
@@ -252,6 +252,55 @@ export class CheckoutService {
         message: "Booking confirmed, ticket issued, and mock EBM documents created."
       };
     });
+  }
+
+  private async generateDailyPublicNumbers(tx: any) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const numericCode = this.generateRandomNumericCode(8);
+
+      const existingTicket = await tx.ticket.findUnique({
+        where: {
+          ticketNumber: numericCode
+        }
+      });
+
+      const existingBooking = await tx.booking.findUnique({
+        where: {
+          bookingNumber: numericCode
+        }
+      });
+
+      if (!existingTicket && !existingBooking) {
+        return {
+          ticketNumber: numericCode,
+          bookingNumber: numericCode
+        };
+      }
+    }
+
+    throw new BadRequestException("Could not generate a unique public ticket number");
+  }
+
+  private generateRandomNumericCode(length: number) {
+    let code = "";
+
+    for (let index = 0; index < length; index++) {
+      code += Math.floor(Math.random() * 10).toString();
+    }
+
+    if (code.startsWith("0")) {
+      code = "1" + code.slice(1);
+    }
+
+    return code;
+  }
+  private getDateCode() {
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+
+    return `${yy}${mm}${dd}`;
   }
 
   private generateReference(prefix: string) {

@@ -46,7 +46,8 @@ type TripSearchResult = {
 type CheckoutResponse = {
   booking: {
     id: string;
-    bookingRef: string;
+    bookingNumber?: string | null;
+    bookingRef?: string;
     passengerName: string;
     phoneNumber: string;
     passengerCount: number;
@@ -62,7 +63,8 @@ type CheckoutResponse = {
   };
   ticket: {
     id: string;
-    ticketRef: string;
+    ticketNumber?: string | null;
+    ticketRef?: string;
     qrPayload: string;
     status: string;
   };
@@ -82,6 +84,19 @@ type Step = "SEARCH" | "CHECKOUT" | "TICKET";
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
 }
+
+function formatPublicNumber(value?: string | null) {
+  if (!value) {
+    return "Pending";
+  }
+
+  if (value.length === 8) {
+    return `${value.slice(0, 4)} ${value.slice(4)}`;
+  }
+
+  return value;
+}
+
 
 export default function App() {
   const [step, setStep] = useState<Step>("SEARCH");
@@ -434,11 +449,11 @@ export default function App() {
                   </>
                 )}
 
-                <Text style={styles.detailLabel}>Booking Reference</Text>
-                <Text style={styles.detailValue}>{checkoutResult.booking.bookingRef}</Text>
+                <Text style={styles.detailLabel}>Booking No.</Text>
+                <Text style={styles.detailValue}>{formatPublicNumber(checkoutResult.booking.bookingNumber)}</Text>
 
-                <Text style={styles.detailLabel}>Ticket Reference</Text>
-                <Text style={styles.detailValue}>{checkoutResult.ticket.ticketRef}</Text>
+                <Text style={styles.detailLabel}>Ticket No.</Text>
+                <Text style={styles.detailValue}>{formatPublicNumber(checkoutResult.ticket.ticketNumber)}</Text>
               </View>
 
               <TouchableOpacity style={styles.button} onPress={resetFlow}>

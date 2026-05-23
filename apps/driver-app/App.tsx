@@ -170,10 +170,11 @@ export default function App() {
     setResult(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/tickets/verify`, {
+      const response = await fetch(`${API_BASE_URL}/api/tickets/verify-driver`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
           ticketRef: cleanedTicketRef

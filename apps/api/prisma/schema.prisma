@@ -194,6 +194,7 @@ model Reservation {
 model Booking {
   id         String @id @default(cuid())
   bookingRef String @unique
+  bookingNumber String? @unique
 
   userId String?
   user   User?   @relation(fields: [userId], references: [id])
@@ -252,6 +253,7 @@ model Ticket {
   trip   Trip   @relation(fields: [tripId], references: [id])
 
   ticketRef String       @unique
+  ticketNumber String? @unique
   qrPayload String
   status    TicketStatus @default(VALID)
   usedAt    DateTime?
@@ -387,4 +389,12 @@ model FiscalDocument {
   @@index([bookingId])
   @@index([operatorId])
   @@index([documentType])
+}
+
+model PublicCounter {
+  id        String   @id @default(cuid())
+  scope     String   @unique
+  value     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

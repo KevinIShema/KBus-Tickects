@@ -12,76 +12,106 @@ import { VerifyTicketDto } from "./dto/verify-ticket.dto";
 export class TicketsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findByRef(ticketRef: string) {
-    const ticket = await this.prisma.ticket.findUnique({
-      where: { ticketRef },
-      include: {
-        booking: true,
-        trip: {
-          include: {
-            operator: true,
-            route: true,
-            bus: true
-          }
-        },
-        scans: {
-          orderBy: {
-            scannedAt: "desc"
-          }
-        }
-      }
-    });
+  async findByRef(ticketCode: string, user: AuthUserPayload) {
+    const ticket = await this.findTicketByCode(ticketCode);
 
     if (!ticket) {
       throw new NotFoundException("Ticket not found");
     }
 
+    this.assertTicketOperatorAccess(ticket.trip.operatorId, user);
+
     return ticket;
   }
 
-  async verify(dto: VerifyTicketDto) {
-    const ticket = await this.findByRef(dto.ticketRef);
+  async verifyPublic(dto: VerifyTicketDto) {
+    const ticket = await this.findTicketByCode(dto.ticketRef);
 
-    const now = new Date();
+    if (!ticket) {
+      throw new NotFoundException("Ticket not found");
+    }
 
-    if (ticket.status !== "VALID") {
+    const validation = this.validateTicketState(ticket);
+
+    if (!validation.valid) {
       return {
         valid: false,
-        reason: `Ticket is ${ticket.status}`,
-        ticketRef: ticket.ticketRef
+        reason: validation.reason,
+        ticketNumber: ticket.ticketNumber,
+        status: ticket.status
       };
     }
 
-    if (ticket.booking.status !== "CONFIRMED") {
+    return {
+      valid: true,
+      reason: "Ticket exists and is currently valid",
+      ticket: {
+        ticketNumber: ticket.ticketNumber,
+        status: ticket.status,
+        passengerCount: ticket.booking.passengerCount,
+        route: {
+          origin: ticket.trip.route.origin,
+          destination: ticket.trip.route.destination,
+          boardingPoint: ticket.trip.route.boardingPoint,
+          dropoffPoint: ticket.trip.route.dropoffPoint
+        },
+        operator: {
+          tradingName: ticket.trip.operator.tradingName
+        },
+        departureTime: ticket.trip.departureTime
+      }
+    };
+  }
+
+  async verifyDriver(dto: VerifyTicketDto, user: AuthUserPayload) {
+    const ticket = await this.findTicketByCode(dto.ticketRef);
+
+    if (!ticket) {
+      throw new NotFoundException("Ticket not found");
+    }
+
+    this.assertTicketOperatorAccess(ticket.trip.operatorId, user);
+
+    const validation = this.validateTicketState(ticket);
+
+    if (!validation.valid) {
+      await this.prisma.ticketScan.create({
+        data: {
+          ticketId: ticket.id,
+          scannedByUserId: user.sub,
+          result: "INVALID",
+          reason: validation.reason
+        }
+      });
+
       return {
         valid: false,
-        reason: `Booking is ${ticket.booking.status}`,
-        ticketRef: ticket.ticketRef
+        reason: validation.reason,
+        ticketNumber: ticket.ticketNumber,
+        status: ticket.status
       };
     }
 
-    const departureTime = new Date(ticket.trip.departureTime);
-    const expiryTime = new Date(departureTime.getTime() + 24 * 60 * 60 * 1000);
-
-    if (now > expiryTime) {
-      return {
-        valid: false,
-        reason: "Ticket has expired",
-        ticketRef: ticket.ticketRef
-      };
-    }
+    await this.prisma.ticketScan.create({
+      data: {
+        ticketId: ticket.id,
+        scannedByUserId: user.sub,
+        result: "VALID",
+        reason: "Ticket verified by driver"
+      }
+    });
 
     return {
       valid: true,
       reason: "Ticket is valid",
       ticket: {
         id: ticket.id,
-        ticketRef: ticket.ticketRef,
+        ticketNumber: ticket.ticketNumber,
         status: ticket.status,
         passengerName: ticket.booking.passengerName,
         phoneNumber: ticket.booking.phoneNumber,
         passengerCount: ticket.booking.passengerCount,
-        bookingRef: ticket.booking.bookingRef,
+        bookingNumber: ticket.booking.bookingNumber,
         route: {
           origin: ticket.trip.route.origin,
           destination: ticket.trip.route.destination,
@@ -103,9 +133,9 @@ export class TicketsService {
 
   async markUsed(dto: VerifyTicketDto, user: AuthUserPayload) {
     return this.prisma.$transaction(async (tx) => {
-      const ticket = await tx.ticket.findUnique({
+      const ticket = await tx.ticket.findFirst({
         where: {
-          ticketRef: dto.ticketRef
+          OR: [{ ticketNumber: dto.ticketRef }, { ticketRef: dto.ticketRef }]
         },
         include: {
           booking: true,
@@ -117,17 +147,7 @@ export class TicketsService {
         throw new NotFoundException("Ticket not found");
       }
 
-      if (user.role !== "PLATFORM_ADMIN") {
-        if (!user.operatorId) {
-          throw new ForbiddenException("Your account is not linked to an operator");
-        }
-
-        if (ticket.trip.operatorId !== user.operatorId) {
-          throw new ForbiddenException(
-            "You cannot board a ticket that belongs to another operator"
-          );
-        }
-      }
+      this.assertTicketOperatorAccess(ticket.trip.operatorId, user);
 
       if (ticket.status !== "VALID") {
         throw new BadRequestException(
@@ -174,11 +194,92 @@ export class TicketsService {
         message: "Ticket marked as used. Passenger may board.",
         ticket: {
           id: updatedTicket.id,
-          ticketRef: updatedTicket.ticketRef,
+          ticketNumber: updatedTicket.ticketNumber,
           status: updatedTicket.status,
           usedAt: updatedTicket.usedAt
         }
       };
     });
+  }
+
+  private findTicketByCode(ticketCode: string) {
+    return this.prisma.ticket.findFirst({
+      where: {
+        OR: [{ ticketNumber: ticketCode }, { ticketRef: ticketCode }]
+      },
+      include: {
+        booking: true,
+        trip: {
+          include: {
+            operator: true,
+            route: true,
+            bus: true
+          }
+        },
+        scans: {
+          orderBy: {
+            scannedAt: "desc"
+          }
+        }
+      }
+    });
+  }
+
+  private validateTicketState(ticket: {
+    status: string;
+    booking: {
+      status: string;
+    };
+    trip: {
+      departureTime: Date;
+    };
+  }) {
+    const now = new Date();
+
+    if (ticket.status !== "VALID") {
+      return {
+        valid: false,
+        reason: `Ticket is ${ticket.status}`
+      };
+    }
+
+    if (ticket.booking.status !== "CONFIRMED") {
+      return {
+        valid: false,
+        reason: `Booking is ${ticket.booking.status}`
+      };
+    }
+
+    const departureTime = new Date(ticket.trip.departureTime);
+    const expiryTime = new Date(departureTime.getTime() + 24 * 60 * 60 * 1000);
+
+    if (now > expiryTime) {
+      return {
+        valid: false,
+        reason: "Ticket has expired"
+      };
+    }
+
+    return {
+      valid: true,
+      reason: "Ticket is valid"
+    };
+  }
+
+  private assertTicketOperatorAccess(operatorId: string, user: AuthUserPayload) {
+    if (user.role === "PLATFORM_ADMIN") {
+      return;
+    }
+
+    if (
+      (user.role === "OPERATOR_ADMIN" || user.role === "DRIVER") &&
+      user.operatorId === operatorId
+    ) {
+      return;
+    }
+
+    throw new ForbiddenException(
+      "You cannot access a ticket that belongs to another operator"
+    );
   }
 }
