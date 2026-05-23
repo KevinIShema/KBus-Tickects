@@ -16,6 +16,7 @@ import { SeatHoldsModule } from "./modules/seat-holds/seat-holds.module";
 import { SettlementsModule } from "./modules/settlements/settlements.module";
 import { TicketsModule } from "./modules/tickets/tickets.module";
 import { TripsModule } from "./modules/trips/trips.module";
+import { AuditModule } from "./modules/audit/audit.module";
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { TripsModule } from "./modules/trips/trips.module";
     ]),
     PrismaModule,
     AuthModule,
+    AuditModule,
     RootModule,
     HealthModule,
     OperatorsModule,

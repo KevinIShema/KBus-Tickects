@@ -7,10 +7,14 @@
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { VerifyTicketDto } from "./dto/verify-ticket.dto";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class TicketsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService
+  ) {}
 
   async findByRef(ticketCode: string, user: AuthUserPayload) {
     const ticket = await this.findTicketByCode(ticketCode);
@@ -84,6 +88,18 @@ export class TicketsService {
         }
       });
 
+      await this.audit.log({
+        actorUserId: user.sub,
+        action: "TICKET_DRIVER_VERIFY_INVALID",
+        entityType: "Ticket",
+        entityId: ticket.id,
+        metadata: {
+          ticketNumber: ticket.ticketNumber,
+          reason: validation.reason,
+          operatorId: ticket.trip.operatorId
+        }
+      });
+
       return {
         valid: false,
         reason: validation.reason,
@@ -98,6 +114,17 @@ export class TicketsService {
         scannedByUserId: user.sub,
         result: "VALID",
         reason: "Ticket verified by driver"
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "TICKET_DRIVER_VERIFY_VALID",
+      entityType: "Ticket",
+      entityId: ticket.id,
+      metadata: {
+        ticketNumber: ticket.ticketNumber,
+        operatorId: ticket.trip.operatorId
       }
     });
 
@@ -186,6 +213,20 @@ export class TicketsService {
           scannedByUserId: user.sub,
           result: "VALID",
           reason: "Ticket marked as used"
+        }
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.sub,
+          action: "TICKET_MARKED_USED",
+          entityType: "Ticket",
+          entityId: ticket.id,
+          metadata: {
+            ticketNumber: ticket.ticketNumber,
+            bookingId: ticket.bookingId,
+            operatorId: ticket.trip.operatorId
+          }
         }
       });
 

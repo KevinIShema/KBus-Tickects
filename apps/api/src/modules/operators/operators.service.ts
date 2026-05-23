@@ -1,17 +1,36 @@
 ﻿import { Injectable, NotFoundException } from "@nestjs/common";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
+import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateOperatorDto } from "./dto/create-operator.dto";
 import { UpdateOperatorStatusDto } from "./dto/update-operator-status.dto";
 
 @Injectable()
 export class OperatorsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService
+  ) {}
 
-  create(dto: CreateOperatorDto) {
-    return this.prisma.operator.create({
+  async create(dto: CreateOperatorDto, actor?: AuthUserPayload) {
+    const operator = await this.prisma.operator.create({
       data: dto
     });
+
+    await this.audit.log({
+      actorUserId: actor?.sub,
+      action: "OPERATOR_CREATED",
+      entityType: "Operator",
+      entityId: operator.id,
+      metadata: {
+        legalName: operator.legalName,
+        tradingName: operator.tradingName,
+        tin: operator.tin,
+        status: operator.status
+      }
+    });
+
+    return operator;
   }
 
   findAll() {
@@ -54,10 +73,14 @@ export class OperatorsService {
     return operator;
   }
 
-  async updateStatus(id: string, dto: UpdateOperatorStatusDto) {
-    await this.findOne(id);
+  async updateStatus(
+    id: string,
+    dto: UpdateOperatorStatusDto,
+    actor: AuthUserPayload
+  ) {
+    const existing = await this.findOne(id);
 
-    return this.prisma.operator.update({
+    const updated = await this.prisma.operator.update({
       where: {
         id
       },
@@ -65,5 +88,19 @@ export class OperatorsService {
         status: dto.status
       }
     });
+
+    await this.audit.log({
+      actorUserId: actor.sub,
+      action: "OPERATOR_STATUS_UPDATED",
+      entityType: "Operator",
+      entityId: id,
+      metadata: {
+        oldStatus: existing.status,
+        newStatus: updated.status,
+        tradingName: updated.tradingName
+      }
+    });
+
+    return updated;
   }
 }

@@ -5,10 +5,14 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CreateBusDto } from "./dto/create-bus.dto";
 import { UpdateBusDto } from "./dto/update-bus.dto";
 import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class BusesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService
+  ) {}
 
   async create(dto: CreateBusDto, user: AuthUserPayload) {
     assertOperatorAccess(user, dto.operatorId);
@@ -22,7 +26,7 @@ export class BusesService {
     }
     assertOperatorApproved(operator);
 
-    return this.prisma.bus.create({
+    const bus = await this.prisma.bus.create({
       data: {
         operatorId: dto.operatorId,
         plateNumber: dto.plateNumber,
@@ -31,6 +35,20 @@ export class BusesService {
         amenities: dto.amenities ?? []
       }
     });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "BUS_CREATED",
+      entityType: "Bus",
+      entityId: bus.id,
+      metadata: {
+        operatorId: bus.operatorId,
+        plateNumber: bus.plateNumber,
+        capacity: bus.capacity
+      }
+    });
+
+    return bus;
   }
 
   findAll(user: AuthUserPayload) {

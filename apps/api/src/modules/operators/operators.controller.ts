@@ -15,8 +15,8 @@ export class OperatorsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("PLATFORM_ADMIN")
   @Post()
-  create(@Body() dto: CreateOperatorDto) {
-    return this.operatorsService.create(dto);
+  create(@Body() dto: CreateOperatorDto, @CurrentUser() user: AuthUserPayload) {
+    return this.operatorsService.create(dto, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -45,8 +45,9 @@ export class OperatorsController {
   @Patch(":id/status")
   updateStatus(
     @Param("id") id: string,
-    @Body() dto: UpdateOperatorStatusDto
+    @Body() dto: UpdateOperatorStatusDto,
+    @CurrentUser() user: AuthUserPayload
   ) {
-    return this.operatorsService.updateStatus(id, dto);
+    return this.operatorsService.updateStatus(id, dto, user);
   }
 }

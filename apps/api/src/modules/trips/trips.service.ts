@@ -5,10 +5,14 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CreateTripDto } from "./dto/create-trip.dto";
 import { UpdateTripDto } from "./dto/update-trip.dto";
 import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class TripsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService
+  ) {}
 
   async create(dto: CreateTripDto, user: AuthUserPayload) {
     assertOperatorAccess(user, dto.operatorId);
@@ -53,7 +57,7 @@ export class TripsService {
       throw new BadRequestException("Booking close time must be before departure time");
     }
 
-    return this.prisma.trip.create({
+    const createdTrip = await this.prisma.trip.create({
       data: {
         operatorId: dto.operatorId,
         routeId: dto.routeId,
@@ -70,6 +74,23 @@ export class TripsService {
         bus: true
       }
     });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "TRIP_CREATED",
+      entityType: "Trip",
+      entityId: createdTrip.id,
+      metadata: {
+        operatorId: createdTrip.operatorId,
+        routeId: createdTrip.routeId,
+        busId: createdTrip.busId,
+        departureTime: createdTrip.departureTime,
+        priceRwf: createdTrip.priceRwf,
+        capacity: createdTrip.capacity
+      }
+    });
+
+    return createdTrip;
   }
 
   findAll(user: AuthUserPayload) {
