@@ -14,6 +14,19 @@ type AuthUser = {
   operatorId?: string | null;
 };
 
+type Operator = {
+  id: string;
+  legalName: string;
+  tradingName: string;
+  tin: string;
+  ruraLicenseNo?: string | null;
+  phoneNumber?: string | null;
+  email?: string | null;
+  status: string;
+  commissionRate?: string | null;
+  createdAt: string;
+};
+
 type AdminSettlementOverview = {
   summary: {
     operatorCount: number;
@@ -76,9 +89,21 @@ export default function AdminPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [data, setData] = useState<AdminSettlementOverview | null>(null);
 
+  const [operators, setOperators] = useState<Operator[]>([]);
+  const [creatingOperator, setCreatingOperator] = useState(false);
+
   const [loggingIn, setLoggingIn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const [operatorForm, setOperatorForm] = useState({
+    legalName: "Akagera Mobility Ltd",
+    tradingName: "Akagera Mobility",
+    tin: "100000001",
+    ruraLicenseNo: "TEST-RURA-1001",
+    phoneNumber: "0788001001",
+    email: "operator1001@example.test"
+  });
 
   useEffect(() => {
     const savedToken = localStorage.getItem("kbus_admin_token");
@@ -98,6 +123,29 @@ export default function AdminPage() {
       loadOverview(token);
     }
   }, [token]);
+
+  async function requestJson<T>(
+    path: string,
+    init?: RequestInit,
+    accessToken = token
+  ): Promise<T> {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(init?.headers || {})
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(JSON.stringify(result));
+    }
+
+    return result as T;
+  }
 
   async function login() {
     setLoggingIn(true);
@@ -145,6 +193,7 @@ export default function AdminPage() {
     setToken("");
     setUser(null);
     setData(null);
+    setOperators([]);
     setError("");
   }
 
@@ -155,33 +204,70 @@ export default function AdminPage() {
     setError("");
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/admin/settlements/overview`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`
-          }
-        }
+      const result = await requestJson<AdminSettlementOverview>(
+        "/api/admin/settlements/overview",
+        undefined,
+        accessToken
       );
 
-      const result = await response.json();
+      setData(result);
+      await loadOperators(accessToken);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not load admin overview.";
 
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          logout();
-          setError("Session expired or not authorized. Please login again.");
-          return;
-        }
-
-        setError(JSON.stringify(result));
+      if (message.includes("401") || message.includes("403")) {
+        logout();
+        setError("Session expired or not authorized. Please login again.");
         return;
       }
 
-      setData(result);
-    } catch {
-      setError("Could not load admin overview. Check API connection.");
+      setError(message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadOperators(accessToken = token) {
+    if (!accessToken) return;
+
+    try {
+      const result = await requestJson<Operator[]>(
+        "/api/operators",
+        undefined,
+        accessToken
+      );
+      setOperators(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load operators.");
+    }
+  }
+
+  async function createOperator() {
+    if (!token) return;
+
+    setCreatingOperator(true);
+    setError("");
+
+    try {
+      await requestJson("/api/operators", {
+        method: "POST",
+        body: JSON.stringify({
+          legalName: operatorForm.legalName,
+          tradingName: operatorForm.tradingName,
+          tin: operatorForm.tin,
+          ruraLicenseNo: operatorForm.ruraLicenseNo,
+          phoneNumber: operatorForm.phoneNumber,
+          email: operatorForm.email
+        })
+      });
+
+      await loadOperators();
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create operator.");
+    } finally {
+      setCreatingOperator(false);
     }
   }
 
@@ -333,6 +419,115 @@ export default function AdminPage() {
                 value={String(data.summary.fiscalDocumentCount)}
                 description="All fiscal records generated"
               />
+            </div>
+
+            <div className="mt-8 grid gap-6 lg:grid-cols-2">
+              <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+                <h2 className="text-2xl font-black">Create Operator</h2>
+                <p className="mt-1 text-sm text-zinc-400">
+                  Platform admin only. Use test operator details during development.
+                </p>
+
+                <Field
+                  label="Legal Name"
+                  value={operatorForm.legalName}
+                  onChange={(value) =>
+                    setOperatorForm({ ...operatorForm, legalName: value })
+                  }
+                />
+
+                <Field
+                  label="Trading Name"
+                  value={operatorForm.tradingName}
+                  onChange={(value) =>
+                    setOperatorForm({ ...operatorForm, tradingName: value })
+                  }
+                />
+
+                <Field
+                  label="TIN"
+                  value={operatorForm.tin}
+                  onChange={(value) =>
+                    setOperatorForm({ ...operatorForm, tin: value })
+                  }
+                />
+
+                <Field
+                  label="RURA License No."
+                  value={operatorForm.ruraLicenseNo}
+                  onChange={(value) =>
+                    setOperatorForm({ ...operatorForm, ruraLicenseNo: value })
+                  }
+                />
+
+                <Field
+                  label="Phone Number"
+                  value={operatorForm.phoneNumber}
+                  onChange={(value) =>
+                    setOperatorForm({ ...operatorForm, phoneNumber: value })
+                  }
+                />
+
+                <Field
+                  label="Email"
+                  value={operatorForm.email}
+                  onChange={(value) =>
+                    setOperatorForm({ ...operatorForm, email: value })
+                  }
+                />
+
+                <button
+                  onClick={createOperator}
+                  disabled={creatingOperator}
+                  className="mt-5 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {creatingOperator ? "Creating..." : "Create Operator"}
+                </button>
+              </div>
+
+              <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+                <h2 className="text-2xl font-black">Operators</h2>
+                <p className="mt-1 text-sm text-zinc-400">
+                  Registered operators visible only to platform admin.
+                </p>
+
+                <div className="mt-5 space-y-3">
+                  {operators.map((operator) => (
+                    <div
+                      key={operator.id}
+                      className="rounded-2xl bg-zinc-950 p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-black">{operator.tradingName}</p>
+                          <p className="mt-1 text-sm text-zinc-400">
+                            {operator.legalName}
+                          </p>
+                          <p className="mt-1 text-xs text-zinc-500">
+                            TIN: {operator.tin}
+                          </p>
+                          <p className="mt-1 text-xs text-zinc-500">
+                            License: {operator.ruraLicenseNo || "N/A"}
+                          </p>
+                          <p className="mt-1 text-xs text-zinc-500">
+                            Email: {operator.email || "N/A"}
+                          </p>
+                        </div>
+
+                        <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                          {operator.status}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+
+                  {operators.length === 0 && (
+                    <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
+                      No operators found.
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="mt-8 rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
@@ -512,5 +707,26 @@ function MetricCard({
       <p className="mt-3 text-3xl font-black text-white">{value}</p>
       <p className="mt-2 text-sm text-zinc-400">{description}</p>
     </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="mt-3 block">
+      <span className="text-sm font-bold text-zinc-300">{label}</span>
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+      />
+    </label>
   );
 }
