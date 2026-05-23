@@ -25,4 +25,13 @@ export class AuditService {
       }
     });
   }
+
+  findRecent() {
+    return this.prisma.auditLog.findMany({
+      take: 100,
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+  }
 }

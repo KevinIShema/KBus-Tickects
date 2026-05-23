@@ -73,6 +73,16 @@ type AdminSettlementOverview = {
   }>;
 };
 
+type AuditLog = {
+  id: string;
+  actorUserId?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  metadata?: unknown;
+  createdAt: string;
+};
+
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
 }
@@ -95,6 +105,7 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   const [operatorForm, setOperatorForm] = useState({
     legalName: "Akagera Mobility Ltd",
@@ -212,6 +223,8 @@ export default function AdminPage() {
 
       setData(result);
       await loadOperators(accessToken);
+      await loadAuditLogs(accessToken);
+
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Could not load admin overview.";
@@ -227,7 +240,22 @@ export default function AdminPage() {
       setLoading(false);
     }
   }
+  
+  async function loadAuditLogs(accessToken = token) {
+    if (!accessToken) return;
 
+    try {
+      const result = await requestJson<AuditLog[]>(
+        "/api/audit-logs",
+        undefined,
+        accessToken
+      );
+
+      setAuditLogs(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load audit logs.");
+    }
+  }
   async function loadOperators(accessToken = token) {
     if (!accessToken) return;
 
@@ -576,7 +604,70 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
+            <div className="mt-8 overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 shadow-xl">
+              <div className="border-b border-zinc-800 p-5">
+                <h2 className="text-2xl font-black">Audit Logs</h2>
+                <p className="mt-1 text-sm text-zinc-400">
+                  Recent critical system actions including approvals, trip creation, ticket scans and boarding.
+                </p>
+              </div>
 
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1000px] border-collapse text-left">
+                  <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Action</th>
+                      <th className="px-4 py-3">Entity</th>
+                      <th className="px-4 py-3">Entity ID</th>
+                      <th className="px-4 py-3">Actor</th>
+                      <th className="px-4 py-3">Metadata</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {auditLogs.map((log) => (
+                      <tr
+                        key={log.id}
+                        className="border-t border-zinc-800 text-sm text-zinc-200"
+                      >
+                        <td className="px-4 py-4 text-zinc-400">
+                          {formatDate(log.createdAt)}
+                        </td>
+                        <td className="px-4 py-4">
+                          <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 font-semibold">{log.entityType}</td>
+                        <td className="px-4 py-4 text-xs text-zinc-500">
+                          {log.entityId || "N/A"}
+                        </td>
+                        <td className="px-4 py-4 text-xs text-zinc-500">
+                          {log.actorUserId || "System"}
+                        </td>
+                        <td className="px-4 py-4">
+                          <pre className="max-w-md overflow-x-auto rounded-xl bg-zinc-950 p-3 text-xs text-zinc-300">
+                            {JSON.stringify(log.metadata || {}, null, 2)}
+                          </pre>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {auditLogs.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-10 text-center text-zinc-400"
+                        >
+                          No audit logs yet. Perform actions like approving operators or creating trips.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
             <div className="mt-8 rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
               <h2 className="text-2xl font-black">Operator Summary</h2>
 
