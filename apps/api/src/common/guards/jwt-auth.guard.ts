@@ -5,29 +5,71 @@
   UnauthorizedException
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { PrismaService } from "../../modules/prisma/prisma.service";
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService
+  ) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest();
-    const authHeader = request.headers.authorization;
+
+    const authHeader = request.headers.authorization as string | undefined;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       throw new UnauthorizedException("Missing access token");
     }
 
-    const token = authHeader.split(" ")[1];
+    const token = authHeader.replace("Bearer ", "").trim();
+
+    if (!token) {
+      throw new UnauthorizedException("Missing access token");
+    }
 
     try {
       const payload = await this.jwtService.verifyAsync(token, {
         secret: process.env.JWT_ACCESS_SECRET || "change_this_access_secret"
       });
 
-      request.user = payload;
+      const user = await this.prisma.user.findUnique({
+        where: {
+          id: payload.sub
+        },
+        select: {
+          id: true,
+          email: true,
+          phoneNumber: true,
+          role: true,
+          operatorId: true,
+          isActive: true
+        }
+      });
+
+      if (!user) {
+        throw new UnauthorizedException("User account not found");
+      }
+
+      if (!user.isActive) {
+        throw new UnauthorizedException("User account is disabled");
+      }
+
+      request.user = {
+        sub: user.id,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+        operatorId: user.operatorId
+      };
+
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
+
       throw new UnauthorizedException("Invalid or expired access token");
     }
   }
