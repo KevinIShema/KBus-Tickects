@@ -1,4 +1,6 @@
-﻿import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { assertOperatorAccess } from "../../common/security/assert-operator-access";
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateRouteDto } from "./dto/create-route.dto";
 import { UpdateRouteDto } from "./dto/update-route.dto";
@@ -7,7 +9,9 @@ import { UpdateRouteDto } from "./dto/update-route.dto";
 export class RoutesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateRouteDto) {
+  async create(dto: CreateRouteDto, user: AuthUserPayload) {
+    assertOperatorAccess(user, dto.operatorId);
+
     const operator = await this.prisma.operator.findUnique({
       where: { id: dto.operatorId }
     });
@@ -29,8 +33,14 @@ export class RoutesService {
     });
   }
 
-  findAll() {
+  findAll(user: AuthUserPayload) {
     return this.prisma.route.findMany({
+      where:
+        user.role === "OPERATOR_ADMIN"
+          ? {
+              operatorId: user.operatorId ?? "__NO_OPERATOR__"
+            }
+          : undefined,
       include: {
         operator: true
       },
@@ -40,7 +50,7 @@ export class RoutesService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user: AuthUserPayload) {
     const route = await this.prisma.route.findUnique({
       where: { id },
       include: {
@@ -52,11 +62,13 @@ export class RoutesService {
       throw new NotFoundException("Route not found");
     }
 
+    assertOperatorAccess(user, route.operatorId);
+
     return route;
   }
 
-  async update(id: string, dto: UpdateRouteDto) {
-    await this.findOne(id);
+  async update(id: string, dto: UpdateRouteDto, user: AuthUserPayload) {
+    await this.findOne(id, user);
 
     return this.prisma.route.update({
       where: { id },

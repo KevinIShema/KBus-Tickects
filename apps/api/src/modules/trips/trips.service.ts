@@ -1,4 +1,6 @@
-﻿import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { assertOperatorAccess } from "../../common/security/assert-operator-access";
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateTripDto } from "./dto/create-trip.dto";
 import { UpdateTripDto } from "./dto/update-trip.dto";
@@ -7,7 +9,9 @@ import { UpdateTripDto } from "./dto/update-trip.dto";
 export class TripsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateTripDto) {
+  async create(dto: CreateTripDto, user: AuthUserPayload) {
+    assertOperatorAccess(user, dto.operatorId);
+
     const operator = await this.prisma.operator.findUnique({
       where: { id: dto.operatorId }
     });
@@ -66,8 +70,14 @@ export class TripsService {
     });
   }
 
-  findAll() {
+  findAll(user: AuthUserPayload) {
     return this.prisma.trip.findMany({
+      where:
+        user.role === "OPERATOR_ADMIN"
+          ? {
+              operatorId: user.operatorId ?? "__NO_OPERATOR__"
+            }
+          : undefined,
       include: {
         operator: true,
         route: true,
@@ -79,7 +89,7 @@ export class TripsService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user: AuthUserPayload) {
     const trip = await this.prisma.trip.findUnique({
       where: { id },
       include: {
@@ -93,15 +103,29 @@ export class TripsService {
       throw new NotFoundException("Trip not found");
     }
 
+    assertOperatorAccess(user, trip.operatorId);
+
     return trip;
   }
 
-  async update(id: string, dto: UpdateTripDto) {
-    await this.findOne(id);
+  async update(id: string, dto: UpdateTripDto, user: AuthUserPayload) {
+    const existingTrip = await this.findOne(id, user);
 
     const updateData: Record<string, unknown> = {};
 
     if (dto.routeId) {
+      const route = await this.prisma.route.findUnique({
+        where: { id: dto.routeId }
+      });
+
+      if (!route) {
+        throw new NotFoundException("Route not found");
+      }
+
+      if (route.operatorId !== existingTrip.operatorId) {
+        throw new BadRequestException("Route does not belong to this operator");
+      }
+
       updateData.routeId = dto.routeId;
     }
 
@@ -112,6 +136,10 @@ export class TripsService {
 
       if (!bus) {
         throw new NotFoundException("Bus not found");
+      }
+
+      if (bus.operatorId !== existingTrip.operatorId) {
+        throw new BadRequestException("Bus does not belong to this operator");
       }
 
       updateData.busId = dto.busId;

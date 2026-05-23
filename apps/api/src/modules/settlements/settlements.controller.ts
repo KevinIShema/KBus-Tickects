@@ -1,7 +1,10 @@
-﻿import { Controller, Get, Param, UseGuards } from "@nestjs/common";
+import { Controller, Get, Param, UseGuards } from "@nestjs/common";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
+import { assertOperatorAccess } from "../../common/security/assert-operator-access";
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { SettlementsService } from "./settlements.service";
 
 @Controller("operators")
@@ -11,7 +14,11 @@ export class SettlementsController {
 
   @Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN")
   @Get(":operatorId/settlement")
-  getOperatorSettlement(@Param("operatorId") operatorId: string) {
+  getOperatorSettlement(
+    @Param("operatorId") operatorId: string,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    assertOperatorAccess(user, operatorId);
     return this.settlementsService.getOperatorSettlement(operatorId);
   }
 }
