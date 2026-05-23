@@ -330,6 +330,26 @@ export default function AdminPage() {
       setCreatingUser(false);
     }
   }
+
+  async function updateAdminUserStatus(userId: string, isActive: boolean) {
+    if (!token) return;
+
+    setError("");
+
+    try {
+      await requestJson(`/api/admin/users/${userId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          isActive
+        })
+      });
+
+      await loadAdminUsers();
+      await loadAuditLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update user status.");
+    }
+  }
   async function loadOperators(accessToken = token) {
     if (!accessToken) return;
 
@@ -786,6 +806,12 @@ export default function AdminPage() {
                             <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
                               {staffUser.isActive ? "ACTIVE" : "DISABLED"}
                             </span>
+                            <button
+                              onClick={() => updateAdminUserStatus(staffUser.id, !staffUser.isActive)}
+                              className="rounded-xl bg-zinc-700 px-3 py-2 text-xs font-bold text-white hover:bg-zinc-600"
+                            >
+                              {staffUser.isActive ? "Disable" : "Enable"}
+                            </button>
                           </div>
                         </div>
                       </div>

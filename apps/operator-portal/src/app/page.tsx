@@ -61,6 +61,19 @@ type Trip = {
   bus: Bus;
 };
 
+type DriverUser = {
+  id: string;
+  fullName?: string | null;
+  phoneNumber: string;
+  email?: string | null;
+  role: string;
+  operatorId?: string | null;
+  isActive: boolean;
+  createdAt: string;
+};
+
+
+
 type SettlementResponse = {
   summary: {
     grossTicketSalesRwf: number;
@@ -120,6 +133,16 @@ export default function OperatorPortalPage() {
     departureTime: "2026-06-03T08:00:00.000Z",
     bookingClosesAt: "2026-06-03T07:30:00.000Z",
     priceRwf: "5000"
+  });
+
+  const [drivers, setDrivers] = useState<DriverUser[]>([]);
+  const [creatingDriver, setCreatingDriver] = useState(false);
+
+  const [driverForm, setDriverForm] = useState({
+    fullName: "Test Driver",
+    phoneNumber: "0788666001",
+    email: "operator-driver001@example.test",
+    password: "password123"
   });
 
   const operatorBuses = useMemo(
@@ -312,6 +335,7 @@ export default function OperatorPortalPage() {
       setRoutes(routesData);
       setTrips(tripsData);
       setSettlement(settlementData);
+      await loadDrivers(accessToken);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load dashboard";
 
@@ -386,12 +410,14 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Route created successfully.");
+      
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create route");
     } finally {
       setLoading(false);
     }
+    
   }
 
   async function createTrip() {
@@ -424,10 +450,68 @@ export default function OperatorPortalPage() {
 
       setMessage("Trip created successfully and is now searchable by passengers.");
       await loadDashboard();
+      
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create trip");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadDrivers(accessToken = token) {
+    if (!accessToken) return;
+
+    try {
+      const result = await requestJson<DriverUser[]>(
+        "/api/operator/drivers",
+        undefined,
+        accessToken
+      );
+
+      setDrivers(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load drivers.");
+    }
+  }
+
+  async function createDriver() {
+    if (!token) return;
+
+    setCreatingDriver(true);
+    setError("");
+
+    try {
+      await requestJson("/api/operator/drivers", {
+        method: "POST",
+        body: JSON.stringify(driverForm)
+      });
+
+      await loadDrivers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create driver.");
+    } finally {
+      setCreatingDriver(false);
+    }
+  }
+
+  async function updateDriverStatus(driverId: string, isActive: boolean) {
+    if (!token) return;
+
+    setError("");
+
+    try {
+      await requestJson(`/api/operator/drivers/${driverId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          isActive
+        })
+      });
+
+      await loadDrivers();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update driver status."
+      );
     }
   }
 
@@ -571,7 +655,90 @@ export default function OperatorPortalPage() {
             />
           </div>
         )}
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+            <h2 className="text-2xl font-black">Create Driver</h2>
+            <p className="mt-1 text-sm text-zinc-400">
+              Add drivers for your own operator account.
+            </p>
 
+            <Field
+              label="Full Name"
+              value={driverForm.fullName}
+              onChange={(value) => setDriverForm({ ...driverForm, fullName: value })}
+            />
+
+            <Field
+              label="Phone Number"
+              value={driverForm.phoneNumber}
+              onChange={(value) => setDriverForm({ ...driverForm, phoneNumber: value })}
+            />
+
+            <Field
+              label="Email"
+              value={driverForm.email}
+              onChange={(value) => setDriverForm({ ...driverForm, email: value })}
+            />
+
+            <Field
+              label="Temporary Password"
+              value={driverForm.password}
+              onChange={(value) => setDriverForm({ ...driverForm, password: value })}
+            />
+
+            <button
+              onClick={createDriver}
+              disabled={creatingDriver}
+              className="mt-5 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {creatingDriver ? "Creating..." : "Create Driver"}
+            </button>
+          </div>
+
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+            <h2 className="text-2xl font-black">Drivers</h2>
+            <p className="mt-1 text-sm text-zinc-400">
+              Manage driver accounts linked to your operator.
+            </p>
+
+            <div className="mt-5 space-y-3">
+              {drivers.map((driver) => (
+                <div key={driver.id} className="rounded-2xl bg-zinc-950 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-black">{driver.fullName || driver.email}</p>
+                      <p className="mt-1 text-sm text-zinc-400">
+                        {driver.email || "No email"}
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Phone: {driver.phoneNumber}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-2">
+                      <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                        {driver.isActive ? "ACTIVE" : "DISABLED"}
+                      </span>
+
+                      <button
+                        onClick={() => updateDriverStatus(driver.id, !driver.isActive)}
+                        className="rounded-xl bg-zinc-700 px-3 py-2 text-xs font-bold text-white hover:bg-zinc-600"
+                      >
+                        {driver.isActive ? "Disable" : "Enable"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {drivers.length === 0 && (
+                <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
+                  No drivers found.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
         <div className="grid gap-6 lg:grid-cols-3">
           <Panel title="Create Bus">
             <Field

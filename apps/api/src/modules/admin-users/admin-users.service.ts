@@ -8,6 +8,7 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdminCreateUserDto } from "./dto/admin-create-user.dto";
+import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
 @Injectable()
 export class AdminUsersService {
@@ -119,5 +120,67 @@ export class AdminUsersService {
     });
 
     return user;
+  }
+
+
+
+  async updateStatus(
+    id: string,
+    dto: UpdateUserStatusDto,
+    actor: AuthUserPayload
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        operatorId: true,
+        isActive: true
+      }
+    });
+
+    if (!existing) {
+      throw new NotFoundException("User not found");
+    }
+
+    if (existing.id === actor.sub && dto.isActive === false) {
+      throw new BadRequestException("You cannot disable your own account");
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        isActive: dto.isActive
+      },
+      select: {
+        id: true,
+        fullName: true,
+        phoneNumber: true,
+        email: true,
+        role: true,
+        operatorId: true,
+        isActive: true,
+        createdAt: true
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: actor.sub,
+      action: dto.isActive ? "USER_ENABLED" : "USER_DISABLED",
+      entityType: "User",
+      entityId: id,
+      metadata: {
+        fullName: existing.fullName,
+        email: existing.email,
+        role: existing.role,
+        oldIsActive: existing.isActive,
+        newIsActive: updated.isActive,
+        operatorId: existing.operatorId
+      }
+    });
+
+    return updated;
   }
 }
