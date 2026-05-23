@@ -14,6 +14,15 @@ import {
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 
+type AuthUser = {
+  id: string;
+  fullName?: string | null;
+  email?: string | null;
+  phoneNumber: string;
+  role: string;
+  operatorId?: string | null;
+};
+
 type VerifyResponse =
   | {
       valid: true;
@@ -65,20 +74,72 @@ function extractTicketRef(scannedData: string) {
       return parsed.ticket.ticketRef;
     }
   } catch {
-    // Not JSON. Treat it as a direct ticket reference.
+    // Not JSON. Treat it as direct ticket reference.
   }
 
   return trimmed;
 }
 
 export default function App() {
+  const [email, setEmail] = useState("driver@example.test");
+  const [password, setPassword] = useState("password123");
+  const [token, setToken] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+
   const [ticketRef, setTicketRef] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [markingUsed, setMarkingUsed] = useState(false);
   const [result, setResult] = useState<VerifyResponse | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [hasScanned, setHasScanned] = useState(false);
+
+  async function login() {
+    setLoggingIn(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        Alert.alert("Login failed", JSON.stringify(data));
+        return;
+      }
+
+      if (!["DRIVER", "OPERATOR_ADMIN", "PLATFORM_ADMIN"].includes(data.user.role)) {
+        Alert.alert("Access denied", "This account cannot use the driver scanner.");
+        return;
+      }
+
+      setToken(data.accessToken);
+      setUser(data.user);
+    } catch {
+      Alert.alert(
+        "Connection error",
+        "Could not connect to the K-BUS API. Check API server, Wi-Fi, IP address, and firewall."
+      );
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  function logout() {
+    setToken("");
+    setUser(null);
+    setTicketRef("");
+    setResult(null);
+  }
 
   async function openScanner() {
     if (!permission?.granted) {
@@ -128,7 +189,7 @@ export default function App() {
 
       setTicketRef(cleanedTicketRef);
       setResult(data);
-    } catch (error) {
+    } catch {
       Alert.alert(
         "Connection error",
         "Could not connect to the K-BUS API. Check API server, Wi-Fi, IP address, and Windows Firewall."
@@ -139,6 +200,11 @@ export default function App() {
   }
 
   async function markTicketUsed() {
+    if (!token) {
+      Alert.alert("Login required", "Please login before marking tickets as boarded.");
+      return;
+    }
+
     if (!result || !result.valid) {
       return;
     }
@@ -149,7 +215,8 @@ export default function App() {
       const response = await fetch(`${API_BASE_URL}/api/tickets/mark-used`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
           ticketRef: result.ticket.ticketRef
@@ -166,7 +233,7 @@ export default function App() {
       Alert.alert("Boarding confirmed", "Ticket marked as used.");
       setTicketRef(result.ticket.ticketRef);
       await verifyTicket(result.ticket.ticketRef);
-    } catch (error) {
+    } catch {
       Alert.alert(
         "Connection error",
         "Could not mark ticket as used. Check API connection."
@@ -176,13 +243,73 @@ export default function App() {
     }
   }
 
+  if (!token || !user) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="light-content" />
+
+        <View style={styles.loginContent}>
+          <Text style={styles.appTitle}>K-BUS Driver Scanner</Text>
+          <Text style={styles.subtitle}>Login to verify passenger boarding</Text>
+
+          <View style={styles.card}>
+            <Text style={styles.label}>Email Address</Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              style={styles.input}
+            />
+
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              style={styles.input}
+            />
+
+            <TouchableOpacity
+              style={[styles.button, loggingIn && styles.buttonDisabled]}
+              onPress={login}
+              disabled={loggingIn}
+            >
+              {loggingIn ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.buttonText}>Login</Text>
+              )}
+            </TouchableOpacity>
+
+            <Text style={styles.helperText}>
+              Test driver: driver@example.test / password123
+            </Text>
+          </View>
+
+          <Text style={styles.footer}>API: {API_BASE_URL}</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.appTitle}>K-BUS Driver Scanner</Text>
-        <Text style={styles.subtitle}>Scan or verify passenger tickets before boarding</Text>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.appTitle}>K-BUS Driver Scanner</Text>
+            <Text style={styles.subtitle}>
+              Logged in as {user.fullName || user.email} · {user.role}
+            </Text>
+          </View>
+
+          <TouchableOpacity style={styles.logoutButton} onPress={logout}>
+            <Text style={styles.logoutText}>Logout</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.card}>
           <Text style={styles.label}>Ticket Reference</Text>
@@ -324,20 +451,28 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#0f172a"
   },
+  loginContent: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 20
+  },
   content: {
     padding: 20,
     paddingBottom: 40
   },
+  headerRow: {
+    gap: 12,
+    marginTop: 16,
+    marginBottom: 24
+  },
   appTitle: {
     color: "#ffffff",
     fontSize: 28,
-    fontWeight: "800",
-    marginTop: 16
+    fontWeight: "800"
   },
   subtitle: {
     color: "#cbd5e1",
-    marginTop: 6,
-    marginBottom: 24
+    marginTop: 6
   },
   card: {
     backgroundColor: "#ffffff",
@@ -348,7 +483,8 @@ const styles = StyleSheet.create({
     color: "#0f172a",
     fontSize: 14,
     fontWeight: "700",
-    marginBottom: 8
+    marginBottom: 8,
+    marginTop: 8
   },
   input: {
     borderWidth: 1,
@@ -378,6 +514,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 18
   },
+  logoutButton: {
+    backgroundColor: "#334155",
+    padding: 12,
+    borderRadius: 12,
+    alignItems: "center"
+  },
+  logoutText: {
+    color: "#ffffff",
+    fontWeight: "700"
+  },
   buttonDisabled: {
     opacity: 0.7
   },
@@ -385,6 +531,12 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 16,
     fontWeight: "700"
+  },
+  helperText: {
+    color: "#64748b",
+    fontSize: 12,
+    textAlign: "center",
+    marginTop: 14
   },
   resultCard: {
     borderRadius: 18,
