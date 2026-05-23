@@ -1,7 +1,9 @@
 ﻿import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { TicketsService } from "./tickets.service";
 import { VerifyTicketDto } from "./dto/verify-ticket.dto";
 
@@ -22,7 +24,10 @@ export class TicketsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN", "DRIVER")
   @Post("mark-used")
-  markUsed(@Body() dto: VerifyTicketDto) {
-    return this.ticketsService.markUsed(dto);
+  markUsed(
+    @Body() dto: VerifyTicketDto,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    return this.ticketsService.markUsed(dto, user);
   }
 }

@@ -1,8 +1,10 @@
 ﻿import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException
 } from "@nestjs/common";
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { VerifyTicketDto } from "./dto/verify-ticket.dto";
 
@@ -87,6 +89,7 @@ export class TicketsService {
           dropoffPoint: ticket.trip.route.dropoffPoint
         },
         operator: {
+          id: ticket.trip.operator.id,
           tradingName: ticket.trip.operator.tradingName
         },
         bus: {
@@ -98,14 +101,15 @@ export class TicketsService {
     };
   }
 
-  async markUsed(dto: VerifyTicketDto) {
+  async markUsed(dto: VerifyTicketDto, user: AuthUserPayload) {
     return this.prisma.$transaction(async (tx) => {
       const ticket = await tx.ticket.findUnique({
         where: {
           ticketRef: dto.ticketRef
         },
         include: {
-          booking: true
+          booking: true,
+          trip: true
         }
       });
 
@@ -113,12 +117,28 @@ export class TicketsService {
         throw new NotFoundException("Ticket not found");
       }
 
+      if (user.role !== "PLATFORM_ADMIN") {
+        if (!user.operatorId) {
+          throw new ForbiddenException("Your account is not linked to an operator");
+        }
+
+        if (ticket.trip.operatorId !== user.operatorId) {
+          throw new ForbiddenException(
+            "You cannot board a ticket that belongs to another operator"
+          );
+        }
+      }
+
       if (ticket.status !== "VALID") {
-        throw new BadRequestException(`Ticket cannot be used. Current status: ${ticket.status}`);
+        throw new BadRequestException(
+          `Ticket cannot be used. Current status: ${ticket.status}`
+        );
       }
 
       if (ticket.booking.status !== "CONFIRMED") {
-        throw new BadRequestException(`Booking is not confirmed. Current status: ${ticket.booking.status}`);
+        throw new BadRequestException(
+          `Booking is not confirmed. Current status: ${ticket.booking.status}`
+        );
       }
 
       const updatedTicket = await tx.ticket.update({
@@ -143,7 +163,7 @@ export class TicketsService {
       await tx.ticketScan.create({
         data: {
           ticketId: ticket.id,
-          scannedByUserId: null,
+          scannedByUserId: user.sub,
           result: "VALID",
           reason: "Ticket marked as used"
         }
