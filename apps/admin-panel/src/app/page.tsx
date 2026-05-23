@@ -271,6 +271,28 @@ export default function AdminPage() {
     }
   }
 
+  async function updateOperatorStatus(operatorId: string, status: string) {
+    if (!token) return;
+
+    setError("");
+
+    try {
+      await requestJson(`/api/operators/${operatorId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status
+        })
+      });
+
+      await loadOperators();
+      await loadOverview();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update operator status."
+      );
+    }
+  }
+
   if (!token || !user) {
     return (
       <main className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -514,9 +536,34 @@ export default function AdminPage() {
                           </p>
                         </div>
 
-                        <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
-                          {operator.status}
-                        </span>
+                        <div className="flex flex-col items-end gap-2">
+                          <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                            {operator.status}
+                          </span>
+
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <button
+                              onClick={() => updateOperatorStatus(operator.id, "APPROVED")}
+                              className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-600"
+                            >
+                              Approve
+                            </button>
+
+                            <button
+                              onClick={() => updateOperatorStatus(operator.id, "SUSPENDED")}
+                              className="rounded-xl bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600"
+                            >
+                              Suspend
+                            </button>
+
+                            <button
+                              onClick={() => updateOperatorStatus(operator.id, "REJECTED")}
+                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   ))}

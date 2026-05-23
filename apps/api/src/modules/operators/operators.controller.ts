@@ -1,10 +1,11 @@
-﻿import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+﻿import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { CreateOperatorDto } from "./dto/create-operator.dto";
+import { UpdateOperatorStatusDto } from "./dto/update-operator-status.dto";
 import { OperatorsService } from "./operators.service";
 
 @Controller("operators")
@@ -37,5 +38,15 @@ export class OperatorsController {
   @Get(":id")
   findOne(@Param("id") id: string) {
     return this.operatorsService.findOne(id);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN")
+  @Patch(":id/status")
+  updateStatus(
+    @Param("id") id: string,
+    @Body() dto: UpdateOperatorStatusDto
+  ) {
+    return this.operatorsService.updateStatus(id, dto);
   }
 }

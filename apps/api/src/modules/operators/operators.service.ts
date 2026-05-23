@@ -2,6 +2,7 @@
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateOperatorDto } from "./dto/create-operator.dto";
+import { UpdateOperatorStatusDto } from "./dto/update-operator-status.dto";
 
 @Injectable()
 export class OperatorsService {
@@ -51,5 +52,18 @@ export class OperatorsService {
     }
 
     return operator;
+  }
+
+  async updateStatus(id: string, dto: UpdateOperatorStatusDto) {
+    await this.findOne(id);
+
+    return this.prisma.operator.update({
+      where: {
+        id
+      },
+      data: {
+        status: dto.status
+      }
+    });
   }
 }
