@@ -28,9 +28,7 @@ export class InvitationsService {
   }
 
   private createInviteLink(token: string) {
-    const appUrl =
-      process.env.KBUS_APP_URL || "http://localhost:3002";
-
+    const appUrl = process.env.KBUS_APP_URL || "http://localhost:3002";
     return `${appUrl}/accept-invite?token=${token}`;
   }
 
@@ -69,7 +67,21 @@ export class InvitationsService {
     });
 
     if (existingUser) {
-      throw new BadRequestException("A user with this email already exists");
+      const existingMembership = await this.prisma.operatorStaff.findUnique({
+        where: {
+          userId_operatorId_role: {
+            userId: existingUser.id,
+            operatorId: actor.operatorId,
+            role: "DRIVER"
+          }
+        }
+      });
+
+      if (existingMembership) {
+        throw new BadRequestException(
+          "This user is already linked as a driver for your operator"
+        );
+      }
     }
 
     const existingPendingInvite = await this.prisma.staffInvitation.findFirst({
@@ -85,12 +97,13 @@ export class InvitationsService {
     });
 
     if (existingPendingInvite) {
-      throw new BadRequestException("A pending invitation already exists for this email");
+      throw new BadRequestException(
+        "A pending invitation already exists for this email"
+      );
     }
 
     const rawToken = this.createInviteToken();
     const tokenHash = this.hashToken(rawToken);
-
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     const invitation = await this.prisma.staffInvitation.create({
@@ -116,6 +129,7 @@ export class InvitationsService {
         email: invitation.email,
         fullName: invitation.fullName,
         operatorId: invitation.operatorId,
+        existingUserId: existingUser?.id ?? null,
         expiresAt: invitation.expiresAt
       }
     });
@@ -129,7 +143,9 @@ export class InvitationsService {
       status: invitation.status,
       expiresAt: invitation.expiresAt,
       inviteLink: this.createInviteLink(rawToken),
-      message: "Invitation created. Email sending will be connected later."
+      message: existingUser
+        ? "Invitation created for an existing user. They will be linked to your operator after accepting."
+        : "Invitation created. Email sending will be connected later."
     };
   }
 
@@ -234,54 +250,92 @@ export class InvitationsService {
       throw new BadRequestException("Invitation has expired");
     }
 
+    if (!invitation.operatorId) {
+      throw new BadRequestException("Invitation is not linked to an operator");
+    }
+    const invitationOperatorId = invitation.operatorId;
+
     const existingUser = await this.prisma.user.findUnique({
       where: {
         email: invitation.email
       }
     });
 
-    if (existingUser) {
-      throw new BadRequestException("A user with this email already exists");
-    }
-
-    if (invitation.phoneNumber) {
-      const existingPhone = await this.prisma.user.findUnique({
-        where: {
-          phoneNumber: invitation.phoneNumber
-        }
-      });
-
-      if (existingPhone) {
-        throw new BadRequestException("A user with this phone number already exists");
-      }
-    }
-
-    const passwordHash = await bcrypt.hash(dto.password, 12);
-
     return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          fullName: invitation.fullName,
-          email: invitation.email,
-          phoneNumber: invitation.phoneNumber || invitation.email,
-          passwordHash,
-          role: invitation.role,
-          operatorId: invitation.operatorId,
-          isActive: true,
-          mustChangePassword: false
-        },
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          phoneNumber: true,
-          role: true,
-          operatorId: true,
-          isActive: true,
-          mustChangePassword: true,
-          createdAt: true
+      let user;
+
+      if (existingUser) {
+        const existingMembership = await tx.operatorStaff.findUnique({
+          where: {
+            userId_operatorId_role: {
+              userId: existingUser.id,
+              operatorId: invitation.operatorId!,
+              role: invitation.role
+            }
+          }
+        });
+
+        if (existingMembership) {
+          throw new BadRequestException(
+            "This user is already linked to this operator with this role"
+          );
         }
-      });
+
+        user = existingUser;
+
+        await tx.operatorStaff.create({
+          data: {
+            userId: user.id,
+            operatorId: invitationOperatorId!,
+            role: invitation.role,
+            isActive: true
+          }
+        });
+      } else {
+        let finalPhoneNumber = invitation.phoneNumber;
+
+        if (finalPhoneNumber) {
+          const existingPhone = await tx.user.findUnique({
+            where: {
+              phoneNumber: finalPhoneNumber
+            }
+          });
+
+          if (existingPhone) {
+            throw new BadRequestException(
+              "This phone number is already linked to another account. Use the existing account email or ask the operator to invite with a different phone number."
+            );
+          }
+        }
+
+        if (!finalPhoneNumber) {
+          finalPhoneNumber = `INV-${invitation.email}`;
+        }
+
+        const passwordHash = await bcrypt.hash(dto.password, 12);
+
+        user = await tx.user.create({
+          data: {
+            fullName: invitation.fullName,
+            email: invitation.email,
+            phoneNumber: finalPhoneNumber,
+            passwordHash,
+            role: invitation.role,
+            operatorId: invitationOperatorId,
+            isActive: true,
+            mustChangePassword: false
+          }
+        });
+
+        await tx.operatorStaff.create({
+          data: {
+            userId: user.id,
+            operatorId:invitationOperatorId,
+            role: invitation.role,
+            isActive: true
+          }
+        });
+      }
 
       await tx.staffInvitation.update({
         where: {
@@ -296,22 +350,35 @@ export class InvitationsService {
       await tx.auditLog.create({
         data: {
           actorUserId: user.id,
-          action: "STAFF_INVITATION_ACCEPTED",
+          action: existingUser
+            ? "STAFF_INVITATION_ACCEPTED_EXISTING_USER"
+            : "STAFF_INVITATION_ACCEPTED_NEW_USER",
           entityType: "StaffInvitation",
           entityId: invitation.id,
           metadata: {
             email: invitation.email,
             role: invitation.role,
-            operatorId: invitation.operatorId,
-            createdUserId: user.id
+            operatorId: invitationOperatorId,
+            userId: user.id
           }
         }
       });
 
       return {
         success: true,
-        message: "Invitation accepted. You can now login.",
-        user
+        message: existingUser
+          ? "Invitation accepted. Your existing account is now linked to this operator."
+          : "Invitation accepted. You can now login.",
+        user: {
+          id: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          phoneNumber: user.phoneNumber,
+          role: user.role,
+          operatorId: invitation.operatorId,
+          isActive: user.isActive,
+          mustChangePassword: user.mustChangePassword
+        }
       };
     });
   }

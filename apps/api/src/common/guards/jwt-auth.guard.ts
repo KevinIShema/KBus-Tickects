@@ -56,13 +56,37 @@ export class JwtAuthGuard implements CanActivate {
       if (!user.isActive) {
         throw new UnauthorizedException("User account is disabled");
       }
+      let activeOperatorId = user.operatorId;
 
+      if (user.role === "OPERATOR_ADMIN" || user.role === "DRIVER") {
+        const activeMembership = await this.prisma.operatorStaff.findFirst({
+          where: {
+            userId: user.id,
+            role: user.role,
+            isActive: true,
+            operator: {
+              status: "APPROVED"
+            }
+          },
+          orderBy: {
+            createdAt: "desc"
+          }
+        });
+
+        if (!activeMembership) {
+          throw new UnauthorizedException(
+            "User has no active approved operator membership"
+          );
+        }
+
+        activeOperatorId = activeMembership.operatorId;
+      }
       request.user = {
         sub: user.id,
         email: user.email,
         phoneNumber: user.phoneNumber,
         role: user.role,
-        operatorId: user.operatorId,
+        operatorId: activeOperatorId,
         mustChangePassword: user.mustChangePassword
       };
 

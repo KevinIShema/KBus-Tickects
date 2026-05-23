@@ -64,17 +64,18 @@ enum EbmStatus {
 }
 
 model User {
-  id          String   @id @default(cuid())
-  fullName    String?
-  phoneNumber String   @unique
-  email String? @unique
-  passwordHash String?
-  role        UserRole @default(PASSENGER)
-  isActive    Boolean  @default(true)
-  mustChangePassword Boolean @default(false)
+  id                 String   @id @default(cuid())
+  fullName           String?
+  phoneNumber        String   @unique
+  email              String?  @unique
+  passwordHash       String?
+  role               UserRole @default(PASSENGER)
+  isActive           Boolean  @default(true)
+  mustChangePassword Boolean  @default(false)
 
-  operatorId String?
-  operator   Operator? @relation(fields: [operatorId], references: [id])
+  operatorId          String?
+  operator            Operator?       @relation(fields: [operatorId], references: [id])
+  operatorMemberships OperatorStaff[]
 
   bookings    Booking[]
   ticketScans TicketScan[] @relation("ScannedByUser")
@@ -84,23 +85,24 @@ model User {
 }
 
 model Operator {
-  id              String         @id @default(cuid())
-  legalName       String
-  tradingName     String
-  tin             String         @unique
-  ruraLicenseNo   String?        @unique
-  phoneNumber     String?
-  email           String?
-  status          OperatorStatus @default(PENDING)
-  commissionRate  Decimal?       @db.Decimal(5, 2)
+  id             String         @id @default(cuid())
+  legalName      String
+  tradingName    String
+  tin            String         @unique
+  ruraLicenseNo  String?        @unique
+  phoneNumber    String?
+  email          String?
+  status         OperatorStatus @default(PENDING)
+  commissionRate Decimal?       @db.Decimal(5, 2)
 
-  users    User[]
-  buses    Bus[]
-  routes   Route[]
-  trips    Trip[]
-  bookings Booking[]
-  payouts  Payout[]
-  fiscalDocuments FiscalDocument[]
+  users            User[]
+  buses            Bus[]
+  routes           Route[]
+  trips            Trip[]
+  bookings         Booking[]
+  payouts          Payout[]
+  fiscalDocuments  FiscalDocument[]
+  staffMemberships OperatorStaff[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -193,8 +195,8 @@ model Reservation {
 }
 
 model Booking {
-  id         String @id @default(cuid())
-  bookingRef String @unique
+  id            String  @id @default(cuid())
+  bookingRef    String  @unique
   bookingNumber String? @unique
 
   userId String?
@@ -216,10 +218,10 @@ model Booking {
   totalAmountRwf Int
   status         BookingStatus @default(PENDING_PAYMENT)
 
-  payment    Payment?
-  ticket     Ticket?
-  ebmReceipt EbmReceipt?
-  refund     Refund?
+  payment         Payment?
+  ticket          Ticket?
+  ebmReceipt      EbmReceipt?
+  refund          Refund?
   fiscalDocuments FiscalDocument[]
 
   createdAt DateTime @default(now())
@@ -235,7 +237,7 @@ model Payment {
   booking   Booking @relation(fields: [bookingId], references: [id])
 
   provider    String
-  providerRef     String?       @unique
+  providerRef String?       @unique
   phoneNumber String
   amountRwf   Int
   status      PaymentStatus @default(PENDING)
@@ -253,11 +255,11 @@ model Ticket {
   tripId String
   trip   Trip   @relation(fields: [tripId], references: [id])
 
-  ticketRef String       @unique
-  ticketNumber String? @unique
-  qrPayload String
-  status    TicketStatus @default(VALID)
-  usedAt    DateTime?
+  ticketRef    String       @unique
+  ticketNumber String?      @unique
+  qrPayload    String
+  status       TicketStatus @default(VALID)
+  usedAt       DateTime?
 
   scans TicketScan[]
 
@@ -284,8 +286,8 @@ model EbmReceipt {
   booking   Booking @relation(fields: [bookingId], references: [id])
 
   status           EbmStatus @default(PENDING)
-  invoiceNumber   String?   @unique
-  verificationCode String?  @unique 
+  invoiceNumber    String?   @unique
+  verificationCode String?   @unique
   receiptSignature String?
   submittedAt      DateTime?
   rawRequest       Json?
@@ -333,7 +335,6 @@ model AuditLog {
   createdAt   DateTime @default(now())
 }
 
-
 enum FiscalDocumentType {
   OPERATOR_PASSENGER_RECEIPT
   PLATFORM_COMMISSION_INVOICE
@@ -353,39 +354,39 @@ enum TaxCategory {
 }
 
 model FiscalDocument {
-  id                    String               @id @default(cuid())
+  id String @id @default(cuid())
 
-  bookingId             String
-  booking               Booking              @relation(fields: [bookingId], references: [id])
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id])
 
-  operatorId            String?
-  operator              Operator?            @relation(fields: [operatorId], references: [id])
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
 
-  documentType          FiscalDocumentType
-  status                FiscalDocumentStatus @default(MOCKED)
+  documentType FiscalDocumentType
+  status       FiscalDocumentStatus @default(MOCKED)
 
-  sellerName            String
-  sellerTin             String
-  buyerName             String?
-  buyerPhone            String?
-  buyerTin              String?
+  sellerName String
+  sellerTin  String
+  buyerName  String?
+  buyerPhone String?
+  buyerTin   String?
 
-  itemName              String
-  grossAmountRwf        Int
-  vatAmountRwf          Int                  @default(0)
-  taxCategory           TaxCategory          @default(EXEMPT)
+  itemName       String
+  grossAmountRwf Int
+  vatAmountRwf   Int         @default(0)
+  taxCategory    TaxCategory @default(EXEMPT)
 
   platformCommissionRwf Int?
   operatorPayoutRwf     Int?
 
-  mockInvoiceNumber     String               @unique
-  verificationCode      String               @unique
+  mockInvoiceNumber String @unique
+  verificationCode  String @unique
 
-  rawRequest            Json?
-  rawResponse           Json?
+  rawRequest  Json?
+  rawResponse Json?
 
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([bookingId])
   @@index([operatorId])
@@ -401,22 +402,44 @@ model PublicCounter {
 }
 
 model StaffInvitation {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   email           String
   phoneNumber     String?
   fullName        String?
   role            UserRole
   operatorId      String?
-  tokenHash       String   @unique
-  status          String   @default("PENDING")
+  tokenHash       String    @unique
+  status          String    @default("PENDING")
   expiresAt       DateTime
   acceptedAt      DateTime?
   invitedByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([email])
   @@index([operatorId])
   @@index([status])
   @@index([expiresAt])
+}
+
+model OperatorStaff {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  role     UserRole
+  isActive Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, operatorId, role])
+  @@index([operatorId])
+  @@index([userId])
+  @@index([role])
+  @@index([isActive])
 }

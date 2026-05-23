@@ -3,7 +3,6 @@
   Injectable,
   NotFoundException
 } from "@nestjs/common";
-import * as bcrypt from "bcryptjs";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -26,107 +25,56 @@ export class OperatorDriversService {
     }
   }
 
-  findMine(user: AuthUserPayload) {
+  async findMine(user: AuthUserPayload) {
     this.assertOperatorUser(user);
 
-    return this.prisma.user.findMany({
+    const memberships = await this.prisma.operatorStaff.findMany({
       where: {
-        operatorId: user.operatorId,
+        operatorId: user.operatorId!,
         role: "DRIVER"
       },
-      select: {
-        id: true,
-        fullName: true,
-        phoneNumber: true,
-        email: true,
-        role: true,
-        operatorId: true,
-        isActive: true,
-        createdAt: true
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            phoneNumber: true,
+            email: true,
+            role: true,
+            operatorId: true,
+            isActive: true,
+            mustChangePassword: true,
+            createdAt: true
+          }
+        }
       },
       orderBy: {
         createdAt: "desc"
       }
     });
+
+    return memberships.map((membership) => ({
+      id: membership.user.id,
+      membershipId: membership.id,
+      fullName: membership.user.fullName,
+      phoneNumber: membership.user.phoneNumber,
+      email: membership.user.email,
+      role: membership.role,
+      operatorId: membership.operatorId,
+      isActive: membership.isActive && membership.user.isActive,
+      userIsActive: membership.user.isActive,
+      membershipIsActive: membership.isActive,
+      mustChangePassword: membership.user.mustChangePassword,
+      createdAt: membership.createdAt
+    }));
   }
 
   async create(dto: CreateOperatorDriverDto, actor: AuthUserPayload) {
     this.assertOperatorUser(actor);
 
-    const operator = await this.prisma.operator.findUnique({
-      where: {
-        id: actor.operatorId!
-      }
-    });
-
-    if (!operator) {
-      throw new NotFoundException("Operator not found");
-    }
-
-    if (operator.status !== "APPROVED") {
-      throw new BadRequestException(
-        `Operator is not approved. Current status: ${operator.status}`
-      );
-    }
-
-    const existingPhone = await this.prisma.user.findUnique({
-      where: {
-        phoneNumber: dto.phoneNumber
-      }
-    });
-
-    if (existingPhone) {
-      throw new BadRequestException("Phone number already registered");
-    }
-
-    const existingEmail = await this.prisma.user.findUnique({
-      where: {
-        email: dto.email
-      }
-    });
-
-    if (existingEmail) {
-      throw new BadRequestException("Email already registered");
-    }
-
-    const passwordHash = await bcrypt.hash(dto.password, 12);
-
-    const driver = await this.prisma.user.create({
-      data: {
-        fullName: dto.fullName,
-        phoneNumber: dto.phoneNumber,
-        email: dto.email,
-        passwordHash,
-        role: "DRIVER",
-        operatorId: actor.operatorId,
-        isActive: true,
-        mustChangePassword: true
-      },
-      select: {
-        id: true,
-        fullName: true,
-        phoneNumber: true,
-        email: true,
-        role: true,
-        operatorId: true,
-        isActive: true,
-        createdAt: true
-      }
-    });
-
-    await this.audit.log({
-      actorUserId: actor.sub,
-      action: "OPERATOR_DRIVER_CREATED",
-      entityType: "User",
-      entityId: driver.id,
-      metadata: {
-        fullName: driver.fullName,
-        email: driver.email,
-        operatorId: driver.operatorId
-      }
-    });
-
-    return driver;
+    throw new BadRequestException(
+      "Direct driver creation is disabled. Use driver invitations instead."
+    );
   }
 
   async updateStatus(
@@ -136,58 +84,79 @@ export class OperatorDriversService {
   ) {
     this.assertOperatorUser(actor);
 
-    const driver = await this.prisma.user.findFirst({
+    const membership = await this.prisma.operatorStaff.findFirst({
       where: {
-        id: driverId,
-        operatorId: actor.operatorId,
+        userId: driverId,
+        operatorId: actor.operatorId!,
         role: "DRIVER"
       },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        operatorId: true,
-        isActive: true
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true
+          }
+        }
       }
     });
 
-    if (!driver) {
-      throw new NotFoundException("Driver not found for this operator");
+    if (!membership) {
+      throw new NotFoundException("Driver membership not found for this operator");
     }
 
-    const updated = await this.prisma.user.update({
+    const updated = await this.prisma.operatorStaff.update({
       where: {
-        id: driverId
+        id: membership.id
       },
       data: {
         isActive
       },
-      select: {
-        id: true,
-        fullName: true,
-        phoneNumber: true,
-        email: true,
-        role: true,
-        operatorId: true,
-        isActive: true,
-        createdAt: true
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            phoneNumber: true,
+            email: true,
+            role: true,
+            operatorId: true,
+            isActive: true,
+            mustChangePassword: true,
+            createdAt: true
+          }
+        }
       }
     });
 
     await this.audit.log({
       actorUserId: actor.sub,
-      action: isActive ? "OPERATOR_DRIVER_ENABLED" : "OPERATOR_DRIVER_DISABLED",
-      entityType: "User",
-      entityId: driverId,
+      action: isActive ? "OPERATOR_DRIVER_MEMBERSHIP_ENABLED" : "OPERATOR_DRIVER_MEMBERSHIP_DISABLED",
+      entityType: "OperatorStaff",
+      entityId: membership.id,
       metadata: {
-        fullName: driver.fullName,
-        email: driver.email,
-        operatorId: driver.operatorId,
-        oldIsActive: driver.isActive,
+        userId: membership.userId,
+        fullName: membership.user.fullName,
+        email: membership.user.email,
+        operatorId: membership.operatorId,
+        oldIsActive: membership.isActive,
         newIsActive: updated.isActive
       }
     });
 
-    return updated;
+    return {
+      id: updated.user.id,
+      membershipId: updated.id,
+      fullName: updated.user.fullName,
+      phoneNumber: updated.user.phoneNumber,
+      email: updated.user.email,
+      role: updated.role,
+      operatorId: updated.operatorId,
+      isActive: updated.isActive && updated.user.isActive,
+      userIsActive: updated.user.isActive,
+      membershipIsActive: updated.isActive,
+      mustChangePassword: updated.user.mustChangePassword,
+      createdAt: updated.createdAt
+    };
   }
 }
