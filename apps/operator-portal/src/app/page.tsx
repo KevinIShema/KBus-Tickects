@@ -5,6 +5,15 @@ import { useEffect, useMemo, useState } from "react";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
+type AuthUser = {
+  id: string;
+  fullName?: string | null;
+  email?: string | null;
+  phoneNumber: string;
+  role: string;
+  operatorId?: string | null;
+};
+
 type Operator = {
   id: string;
   legalName: string;
@@ -72,20 +81,25 @@ function formatDate(value: string) {
 }
 
 export default function OperatorPortalPage() {
-  const [operators, setOperators] = useState<Operator[]>([]);
-  const [selectedOperatorId, setSelectedOperatorId] = useState("");
+  const [email, setEmail] = useState("operator@example.test");
+  const [password, setPassword] = useState("password123");
 
+  const [token, setToken] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  const [operator, setOperator] = useState<Operator | null>(null);
   const [buses, setBuses] = useState<Bus[]>([]);
   const [routes, setRoutes] = useState<RouteItem[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [settlement, setSettlement] = useState<SettlementResponse | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   const [busForm, setBusForm] = useState({
-    plateNumber: "TEST-456-B",
+    plateNumber: "TEST-789-C",
     capacity: "28",
     busType: "Coaster",
     amenities: "USB Charging, Luggage Rack"
@@ -93,46 +107,76 @@ export default function OperatorPortalPage() {
 
   const [routeForm, setRouteForm] = useState({
     origin: "Kigali",
-    destination: "Huye",
+    destination: "Rubavu",
     boardingPoint: "Nyabugogo Terminal",
-    dropoffPoint: "Huye Main Station",
-    estimatedMinutes: "150",
-    basePriceRwf: "3500"
+    dropoffPoint: "Rubavu Main Station",
+    estimatedMinutes: "210",
+    basePriceRwf: "5000"
   });
 
   const [tripForm, setTripForm] = useState({
     routeId: "",
     busId: "",
-    departureTime: "2026-06-02T08:00:00.000Z",
-    bookingClosesAt: "2026-06-02T07:30:00.000Z",
-    priceRwf: "3500"
+    departureTime: "2026-06-03T08:00:00.000Z",
+    bookingClosesAt: "2026-06-03T07:30:00.000Z",
+    priceRwf: "5000"
   });
 
-  const selectedOperator = useMemo(
-    () => operators.find((operator) => operator.id === selectedOperatorId),
-    [operators, selectedOperatorId]
-  );
-
   const operatorBuses = useMemo(
-    () => buses.filter((bus) => bus.operatorId === selectedOperatorId),
-    [buses, selectedOperatorId]
+    () => buses.filter((bus) => bus.operatorId === user?.operatorId),
+    [buses, user]
   );
 
   const operatorRoutes = useMemo(
-    () => routes.filter((route) => route.operatorId === selectedOperatorId),
-    [routes, selectedOperatorId]
+    () => routes.filter((route) => route.operatorId === user?.operatorId),
+    [routes, user]
   );
 
   const operatorTrips = useMemo(
-    () => trips.filter((trip) => trip.operatorId === selectedOperatorId),
-    [trips, selectedOperatorId]
+    () => trips.filter((trip) => trip.operatorId === user?.operatorId),
+    [trips, user]
   );
 
-  async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  useEffect(() => {
+    const savedToken = localStorage.getItem("kbus_operator_token");
+    const savedUser = localStorage.getItem("kbus_operator_user");
+
+    if (savedToken) {
+      setToken(savedToken);
+    }
+
+    if (savedUser) {
+      setUser(JSON.parse(savedUser));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token && user?.operatorId) {
+      loadDashboard(token, user.operatorId);
+    }
+  }, [token, user?.operatorId]);
+
+  useEffect(() => {
+    const firstRoute = routes.find((route) => route.operatorId === user?.operatorId);
+    const firstBus = buses.find((bus) => bus.operatorId === user?.operatorId);
+
+    setTripForm((current) => ({
+      ...current,
+      routeId: current.routeId || firstRoute?.id || "",
+      busId: current.busId || firstBus?.id || ""
+    }));
+  }, [routes, buses, user?.operatorId]);
+
+  async function requestJson<T>(
+    path: string,
+    init?: RequestInit,
+    accessToken = token
+  ): Promise<T> {
     const response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...(init?.headers || {})
       }
     });
@@ -146,72 +190,110 @@ export default function OperatorPortalPage() {
     return data as T;
   }
 
-  async function loadAll() {
+  async function login() {
+    setLoggingIn(true);
+    setError("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          email,
+          password
+        })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setError(JSON.stringify(result));
+        return;
+      }
+
+      if (result.user.role !== "OPERATOR_ADMIN") {
+        setError("This account is not allowed to access the operator portal.");
+        return;
+      }
+
+      if (!result.user.operatorId) {
+        setError("This operator admin account is not linked to an operator.");
+        return;
+      }
+
+      localStorage.setItem("kbus_operator_token", result.accessToken);
+      localStorage.setItem("kbus_operator_user", JSON.stringify(result.user));
+
+      setToken(result.accessToken);
+      setUser(result.user);
+      await loadDashboard(result.accessToken, result.user.operatorId);
+    } catch {
+      setError("Could not connect to API. Make sure pnpm dev:api is running.");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem("kbus_operator_token");
+    localStorage.removeItem("kbus_operator_user");
+    setToken("");
+    setUser(null);
+    setOperator(null);
+    setBuses([]);
+    setRoutes([]);
+    setTrips([]);
+    setSettlement(null);
+    setMessage("");
+    setError("");
+  }
+
+  async function loadDashboard(accessToken = token, operatorId = user?.operatorId || "") {
+    if (!operatorId) return;
+
     setLoading(true);
     setError("");
     setMessage("");
 
     try {
-      const [operatorsData, busesData, routesData, tripsData] = await Promise.all([
-        requestJson<Operator[]>("/api/operators"),
-        requestJson<Bus[]>("/api/buses"),
-        requestJson<RouteItem[]>("/api/routes"),
-        requestJson<Trip[]>("/api/trips")
-      ]);
+      const [operatorsData, busesData, routesData, tripsData, settlementData] =
+        await Promise.all([
+          requestJson<Operator[]>("/api/operators", undefined, accessToken),
+          requestJson<Bus[]>("/api/buses", undefined, accessToken),
+          requestJson<RouteItem[]>("/api/routes", undefined, accessToken),
+          requestJson<Trip[]>("/api/trips", undefined, accessToken),
+          requestJson<SettlementResponse>(
+            `/api/operators/${operatorId}/settlement`,
+            undefined,
+            accessToken
+          )
+        ]);
 
-      setOperators(operatorsData);
+      setOperator(operatorsData.find((item) => item.id === operatorId) || null);
       setBuses(busesData);
       setRoutes(routesData);
       setTrips(tripsData);
-
-      const nextOperatorId = selectedOperatorId || operatorsData[0]?.id || "";
-      setSelectedOperatorId(nextOperatorId);
-
-      if (nextOperatorId) {
-        await loadSettlement(nextOperatorId);
-      }
+      setSettlement(settlementData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load data");
+      const message = err instanceof Error ? err.message : "Failed to load dashboard";
+
+      if (message.includes("401") || message.includes("403")) {
+        logout();
+        setError("Session expired or not authorized. Please login again.");
+        return;
+      }
+
+      setError(message);
     } finally {
       setLoading(false);
     }
   }
 
-  async function loadSettlement(operatorId: string) {
-    if (!operatorId) return;
-
-    try {
-      const data = await requestJson<SettlementResponse>(
-        `/api/operators/${operatorId}/settlement`
-      );
-      setSettlement(data);
-    } catch {
-      setSettlement(null);
-    }
-  }
-
-  useEffect(() => {
-    loadAll();
-  }, []);
-
-  useEffect(() => {
-    if (selectedOperatorId) {
-      loadSettlement(selectedOperatorId);
-
-      const firstRoute = routes.find((route) => route.operatorId === selectedOperatorId);
-      const firstBus = buses.find((bus) => bus.operatorId === selectedOperatorId);
-
-      setTripForm((current) => ({
-        ...current,
-        routeId: current.routeId || firstRoute?.id || "",
-        busId: current.busId || firstBus?.id || ""
-      }));
-    }
-  }, [selectedOperatorId, routes, buses]);
-
   async function createBus() {
-    if (!selectedOperatorId) {
-      setError("Select an operator first.");
+    if (!user?.operatorId) {
+      setError("Operator account is not linked to an operator.");
       return;
     }
 
@@ -223,7 +305,7 @@ export default function OperatorPortalPage() {
       await requestJson("/api/buses", {
         method: "POST",
         body: JSON.stringify({
-          operatorId: selectedOperatorId,
+          operatorId: user.operatorId,
           plateNumber: busForm.plateNumber.trim(),
           capacity: Number(busForm.capacity),
           busType: busForm.busType.trim(),
@@ -235,7 +317,7 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Bus created successfully.");
-      await loadAll();
+      await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create bus");
     } finally {
@@ -244,8 +326,8 @@ export default function OperatorPortalPage() {
   }
 
   async function createRoute() {
-    if (!selectedOperatorId) {
-      setError("Select an operator first.");
+    if (!user?.operatorId) {
+      setError("Operator account is not linked to an operator.");
       return;
     }
 
@@ -257,7 +339,7 @@ export default function OperatorPortalPage() {
       await requestJson("/api/routes", {
         method: "POST",
         body: JSON.stringify({
-          operatorId: selectedOperatorId,
+          operatorId: user.operatorId,
           origin: routeForm.origin.trim(),
           destination: routeForm.destination.trim(),
           boardingPoint: routeForm.boardingPoint.trim(),
@@ -268,7 +350,7 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Route created successfully.");
-      await loadAll();
+      await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create route");
     } finally {
@@ -277,8 +359,8 @@ export default function OperatorPortalPage() {
   }
 
   async function createTrip() {
-    if (!selectedOperatorId) {
-      setError("Select an operator first.");
+    if (!user?.operatorId) {
+      setError("Operator account is not linked to an operator.");
       return;
     }
 
@@ -295,7 +377,7 @@ export default function OperatorPortalPage() {
       await requestJson("/api/trips", {
         method: "POST",
         body: JSON.stringify({
-          operatorId: selectedOperatorId,
+          operatorId: user.operatorId,
           routeId: tripForm.routeId,
           busId: tripForm.busId,
           departureTime: tripForm.departureTime.trim(),
@@ -305,12 +387,72 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Trip created successfully and is now searchable by passengers.");
-      await loadAll();
+      await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create trip");
     } finally {
       setLoading(false);
     }
+  }
+
+  if (!token || !user) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100">
+        <section className="mx-auto flex min-h-screen max-w-md items-center px-6 py-8">
+          <div className="w-full rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-blue-300">
+              K-BUS Operator Portal
+            </p>
+
+            <h1 className="mt-3 text-3xl font-black">Operator Login</h1>
+
+            <p className="mt-2 text-sm text-slate-400">
+              Login with your operator admin email and password.
+            </p>
+
+            {error && (
+              <div className="mt-5 rounded-2xl border border-red-800 bg-red-950 p-4 text-sm text-red-100">
+                {error}
+              </div>
+            )}
+
+            <label className="mt-6 block">
+              <span className="text-sm font-bold text-slate-300">
+                Email Address
+              </span>
+              <input
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+              />
+            </label>
+
+            <label className="mt-4 block">
+              <span className="text-sm font-bold text-slate-300">Password</span>
+              <input
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                type="password"
+                className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+              />
+            </label>
+
+            <button
+              onClick={login}
+              disabled={loggingIn}
+              className="mt-6 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white shadow-lg shadow-blue-900/30 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loggingIn ? "Logging in..." : "Login"}
+            </button>
+
+            <p className="mt-4 text-center text-xs text-slate-500">
+              Test operator: operator@example.test / password123
+            </p>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   return (
@@ -325,44 +467,24 @@ export default function OperatorPortalPage() {
               Trip Management
             </h1>
             <p className="mt-2 max-w-3xl text-slate-300">
-              Create buses, routes and scheduled trips. Settlement totals are shown
-              for operator financial visibility.
+              Logged in as {user.fullName || user.email} · {operator?.tradingName || "Operator"}
             </p>
           </div>
 
-          <button
-            onClick={loadAll}
-            className="rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white shadow-lg shadow-blue-900/30 hover:bg-blue-500"
-          >
-            Refresh
-          </button>
-        </div>
-
-        <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-          <label className="mb-2 block text-sm font-bold text-slate-300">
-            Select Operator
-          </label>
-
-          <select
-            value={selectedOperatorId}
-            onChange={(event) => setSelectedOperatorId(event.target.value)}
-            className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-          >
-            {operators.map((operator) => (
-              <option key={operator.id} value={operator.id}>
-                {operator.tradingName} — {operator.legalName}
-              </option>
-            ))}
-          </select>
-
-          {selectedOperator && (
-            <div className="mt-4 grid gap-3 md:grid-cols-4">
-              <InfoPill label="Legal Name" value={selectedOperator.legalName} />
-              <InfoPill label="Trading Name" value={selectedOperator.tradingName} />
-              <InfoPill label="TIN" value={selectedOperator.tin} />
-              <InfoPill label="Status" value={selectedOperator.status} />
-            </div>
-          )}
+          <div className="flex gap-3">
+            <button
+              onClick={() => loadDashboard()}
+              className="rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white shadow-lg shadow-blue-900/30 hover:bg-blue-500"
+            >
+              Refresh
+            </button>
+            <button
+              onClick={logout}
+              className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
+            >
+              Logout
+            </button>
+          </div>
         </div>
 
         {message && (
@@ -374,6 +496,23 @@ export default function OperatorPortalPage() {
         {error && (
           <div className="mb-6 rounded-2xl border border-red-800 bg-red-950 p-4 text-red-100">
             {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-6 text-slate-300">
+            Loading...
+          </div>
+        )}
+
+        {operator && (
+          <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+            <div className="grid gap-3 md:grid-cols-4">
+              <InfoPill label="Legal Name" value={operator.legalName} />
+              <InfoPill label="Trading Name" value={operator.tradingName} />
+              <InfoPill label="TIN" value={operator.tin} />
+              <InfoPill label="Status" value={operator.status} />
+            </div>
           </div>
         )}
 
