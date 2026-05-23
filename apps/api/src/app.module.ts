@@ -17,6 +17,7 @@ import { SettlementsModule } from "./modules/settlements/settlements.module";
 import { TicketsModule } from "./modules/tickets/tickets.module";
 import { TripsModule } from "./modules/trips/trips.module";
 import { AuditModule } from "./modules/audit/audit.module";
+import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 
 @Module({
   imports: [
@@ -44,7 +45,9 @@ import { AuditModule } from "./modules/audit/audit.module";
     TicketsModule,
     EbmModule,
     SettlementsModule,
+    AdminUsersModule,
     AdminSettlementsModule
+    
   ],
   controllers: [],
   providers: []

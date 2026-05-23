@@ -83,6 +83,22 @@ type AuditLog = {
   createdAt: string;
 };
 
+type AdminUser = {
+  id: string;
+  fullName?: string | null;
+  phoneNumber: string;
+  email?: string | null;
+  role: string;
+  operatorId?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  operator?: {
+    id: string;
+    tradingName: string;
+    legalName: string;
+  } | null;
+};
+
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
 }
@@ -114,6 +130,18 @@ export default function AdminPage() {
     ruraLicenseNo: "TEST-RURA-1001",
     phoneNumber: "0788001001",
     email: "operator1001@example.test"
+  });
+
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  const [userForm, setUserForm] = useState({
+    fullName: "Test Driver",
+    phoneNumber: "0788555001",
+    email: "driver001@example.test",
+    password: "password123",
+    role: "DRIVER",
+    operatorId: ""
   });
 
   useEffect(() => {
@@ -224,6 +252,7 @@ export default function AdminPage() {
       setData(result);
       await loadOperators(accessToken);
       await loadAuditLogs(accessToken);
+      await loadAdminUsers(accessToken);
 
     } catch (err) {
       const message =
@@ -254,6 +283,51 @@ export default function AdminPage() {
       setAuditLogs(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load audit logs.");
+    }
+  }
+
+  async function loadAdminUsers(accessToken = token) {
+    if (!accessToken) return;
+
+    try {
+      const result = await requestJson<AdminUser[]>(
+        "/api/admin/users",
+        undefined,
+        accessToken
+      );
+
+      setAdminUsers(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load users.");
+    }
+  }
+
+  async function createAdminUser() {
+    if (!token) return;
+
+    setCreatingUser(true);
+    setError("");
+
+    try {
+      await requestJson("/api/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName: userForm.fullName,
+          phoneNumber: userForm.phoneNumber,
+          email: userForm.email,
+          password: userForm.password,
+          role: userForm.role,
+          operatorId:
+            userForm.role === "PLATFORM_ADMIN" ? undefined : userForm.operatorId
+        })
+      });
+
+      await loadAdminUsers();
+      await loadAuditLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create user.");
+    } finally {
+      setCreatingUser(false);
     }
   }
   async function loadOperators(accessToken = token) {
@@ -605,6 +679,126 @@ export default function AdminPage() {
               </div>
             </div>
             <div className="mt-8 overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 shadow-xl">
+              <div className="mt-8 grid gap-6 lg:grid-cols-2">
+                <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+                  <h2 className="text-2xl font-black">Create Staff User</h2>
+                  <p className="mt-1 text-sm text-zinc-400">
+                    Create platform admins, operator admins, and drivers.
+                  </p>
+
+                  <Field
+                    label="Full Name"
+                    value={userForm.fullName}
+                    onChange={(value) => setUserForm({ ...userForm, fullName: value })}
+                  />
+
+                  <Field
+                    label="Phone Number"
+                    value={userForm.phoneNumber}
+                    onChange={(value) => setUserForm({ ...userForm, phoneNumber: value })}
+                  />
+
+                  <Field
+                    label="Email"
+                    value={userForm.email}
+                    onChange={(value) => setUserForm({ ...userForm, email: value })}
+                  />
+
+                  <Field
+                    label="Temporary Password"
+                    value={userForm.password}
+                    onChange={(value) => setUserForm({ ...userForm, password: value })}
+                  />
+
+                  <label className="mt-3 block">
+                    <span className="text-sm font-bold text-zinc-300">Role</span>
+                    <select
+                      value={userForm.role}
+                      onChange={(event) =>
+                        setUserForm({ ...userForm, role: event.target.value })
+                      }
+                      className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+                    >
+                      <option value="DRIVER">DRIVER</option>
+                      <option value="OPERATOR_ADMIN">OPERATOR_ADMIN</option>
+                      <option value="PLATFORM_ADMIN">PLATFORM_ADMIN</option>
+                    </select>
+                  </label>
+
+                  {userForm.role !== "PLATFORM_ADMIN" && (
+                    <label className="mt-3 block">
+                      <span className="text-sm font-bold text-zinc-300">Operator</span>
+                      <select
+                        value={userForm.operatorId}
+                        onChange={(event) =>
+                          setUserForm({ ...userForm, operatorId: event.target.value })
+                        }
+                        className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+                      >
+                        <option value="">Select operator</option>
+                        {operators.map((operator) => (
+                          <option key={operator.id} value={operator.id}>
+                            {operator.tradingName} · {operator.status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <button
+                    onClick={createAdminUser}
+                    disabled={creatingUser}
+                    className="mt-5 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {creatingUser ? "Creating..." : "Create User"}
+                  </button>
+                </div>
+
+                <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+                  <h2 className="text-2xl font-black">Staff Users</h2>
+                  <p className="mt-1 text-sm text-zinc-400">
+                    Admin, operator, and driver accounts.
+                  </p>
+
+                  <div className="mt-5 space-y-3">
+                    {adminUsers.map((staffUser) => (
+                      <div key={staffUser.id} className="rounded-2xl bg-zinc-950 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-black">
+                              {staffUser.fullName || staffUser.email}
+                            </p>
+                            <p className="mt-1 text-sm text-zinc-400">
+                              {staffUser.email || "No email"}
+                            </p>
+                            <p className="mt-1 text-xs text-zinc-500">
+                              Phone: {staffUser.phoneNumber}
+                            </p>
+                            <p className="mt-1 text-xs text-zinc-500">
+                              Operator: {staffUser.operator?.tradingName || "N/A"}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                              {staffUser.role}
+                            </span>
+                            <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
+                              {staffUser.isActive ? "ACTIVE" : "DISABLED"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+
+                    {adminUsers.length === 0 && (
+                      <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
+                        No staff users found.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
               <div className="border-b border-zinc-800 p-5">
                 <h2 className="text-2xl font-black">Audit Logs</h2>
                 <p className="mt-1 text-sm text-zinc-400">
