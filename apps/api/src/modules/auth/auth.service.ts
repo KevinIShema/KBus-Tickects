@@ -17,14 +17,26 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    const existing = await this.prisma.user.findUnique({
+    const existingPhone = await this.prisma.user.findUnique({
       where: {
         phoneNumber: dto.phoneNumber
       }
     });
 
-    if (existing) {
+    if (existingPhone) {
       throw new BadRequestException("Phone number already registered");
+    }
+
+    if (dto.email) {
+      const existingEmail = await this.prisma.user.findUnique({
+        where: {
+          email: dto.email
+        }
+      });
+
+      if (existingEmail) {
+        throw new BadRequestException("Email already registered");
+      }
     }
 
     if (dto.role === "OPERATOR_ADMIN" && !dto.operatorId) {
@@ -62,12 +74,12 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
       where: {
-        phoneNumber: dto.phoneNumber
+        email: dto.email
       }
     });
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException("Invalid phone number or password");
+      throw new UnauthorizedException("Invalid email or password");
     }
 
     if (!user.isActive) {
@@ -77,7 +89,7 @@ export class AuthService {
     const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
 
     if (!passwordValid) {
-      throw new UnauthorizedException("Invalid phone number or password");
+      throw new UnauthorizedException("Invalid email or password");
     }
 
     return this.buildAuthResponse(user);
@@ -117,6 +129,7 @@ export class AuthService {
   }) {
     const payload = {
       sub: user.id,
+      email: user.email,
       phoneNumber: user.phoneNumber,
       role: user.role,
       operatorId: user.operatorId
