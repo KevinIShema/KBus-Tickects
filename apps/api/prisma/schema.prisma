@@ -399,3 +399,24 @@ model PublicCounter {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model StaffInvitation {
+  id              String   @id @default(cuid())
+  email           String
+  phoneNumber     String?
+  fullName        String?
+  role            UserRole
+  operatorId      String?
+  tokenHash       String   @unique
+  status          String   @default("PENDING")
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  invitedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([email])
+  @@index([operatorId])
+  @@index([status])
+  @@index([expiresAt])
+}

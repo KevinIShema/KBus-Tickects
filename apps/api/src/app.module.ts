@@ -19,6 +19,7 @@ import { TripsModule } from "./modules/trips/trips.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { OperatorDriversModule } from "./modules/operator-drivers/operator-drivers.module";
+import { InvitationsModule } from "./modules/invitations/invitations.module";
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { OperatorDriversModule } from "./modules/operator-drivers/operator-drive
     SettlementsModule,
     AdminUsersModule,
     OperatorDriversModule,
+    InvitationsModule,
     AdminSettlementsModule
     
   ],

@@ -85,6 +85,23 @@ type SettlementResponse = {
   };
 };
 
+type DriverInvitation = {
+  id: string;
+  email: string;
+  phoneNumber?: string | null;
+  fullName?: string | null;
+  role: string;
+  status: string;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  createdAt: string;
+};
+
+type CreateDriverInvitationResponse = DriverInvitation & {
+  inviteLink: string;
+  message: string;
+};
+
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
 }
@@ -141,13 +158,14 @@ export default function OperatorPortalPage() {
   });
 
   const [drivers, setDrivers] = useState<DriverUser[]>([]);
-  const [creatingDriver, setCreatingDriver] = useState(false);
+  const [driverInvitations, setDriverInvitations] = useState<DriverInvitation[]>([]);
+  const [creatingDriverInvite, setCreatingDriverInvite] = useState(false);
+  const [latestInviteLink, setLatestInviteLink] = useState("");
 
-  const [driverForm, setDriverForm] = useState({
+  const [driverInviteForm, setDriverInviteForm] = useState({
     fullName: "Test Driver",
     phoneNumber: "0788666001",
-    email: "operator-driver001@example.test",
-    password: "password123"
+    email: "operator-driver001@example.test"
   });
 
   const operatorBuses = useMemo(
@@ -512,26 +530,70 @@ export default function OperatorPortalPage() {
     }
   }
 
-  async function createDriver() {
-    if (!token) return;
-
-    setCreatingDriver(true);
-    setError("");
+  async function loadDriverInvitations(accessToken = token) {
+    if (!accessToken) return;
 
     try {
-      await requestJson("/api/operator/drivers", {
-        method: "POST",
-        body: JSON.stringify(driverForm)
-      });
+      const result = await requestJson<DriverInvitation[]>(
+        "/api/operator/driver-invitations",
+        undefined,
+        accessToken
+      );
 
-      await loadDrivers();
+      setDriverInvitations(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create driver.");
-    } finally {
-      setCreatingDriver(false);
+      setError(
+        err instanceof Error ? err.message : "Could not load driver invitations."
+      );
     }
   }
 
+  async function createDriverInvitation() {
+    if (!token) return;
+
+    setCreatingDriverInvite(true);
+    setError("");
+    setLatestInviteLink("");
+
+    try {
+      const result = await requestJson<CreateDriverInvitationResponse>(
+        "/api/operator/driver-invitations",
+        {
+          method: "POST",
+          body: JSON.stringify(driverInviteForm)
+        }
+      );
+
+      setLatestInviteLink(result.inviteLink);
+      setMessage("Driver invitation created. Copy the invite link for testing.");
+      await loadDriverInvitations();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not create driver invitation."
+      );
+    } finally {
+      setCreatingDriverInvite(false);
+    }
+  }
+
+  async function revokeDriverInvitation(invitationId: string) {
+    if (!token) return;
+
+    setError("");
+
+    try {
+      await requestJson(`/api/operator/driver-invitations/${invitationId}/revoke`, {
+        method: "PATCH"
+      });
+
+      setMessage("Driver invitation revoked.");
+      await loadDriverInvitations();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not revoke invitation."
+      );
+    }
+  }
   async function updateDriverStatus(driverId: string, isActive: boolean) {
     if (!token) return;
 
@@ -729,87 +791,163 @@ export default function OperatorPortalPage() {
           </div>
         )}
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Create Driver</h2>
-            <p className="mt-1 text-sm text-zinc-400">
-              Add drivers for your own operator account.
+          <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+            <h2 className="text-2xl font-black">Invite Driver</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Invite a driver to create their own account and password.
             </p>
 
             <Field
               label="Full Name"
-              value={driverForm.fullName}
-              onChange={(value) => setDriverForm({ ...driverForm, fullName: value })}
+              value={driverInviteForm.fullName}
+              onChange={(value) =>
+                setDriverInviteForm({ ...driverInviteForm, fullName: value })
+              }
             />
 
             <Field
               label="Phone Number"
-              value={driverForm.phoneNumber}
-              onChange={(value) => setDriverForm({ ...driverForm, phoneNumber: value })}
+              value={driverInviteForm.phoneNumber}
+              onChange={(value) =>
+                setDriverInviteForm({ ...driverInviteForm, phoneNumber: value })
+              }
             />
 
             <Field
               label="Email"
-              value={driverForm.email}
-              onChange={(value) => setDriverForm({ ...driverForm, email: value })}
-            />
-
-            <Field
-              label="Temporary Password"
-              value={driverForm.password}
-              onChange={(value) => setDriverForm({ ...driverForm, password: value })}
+              value={driverInviteForm.email}
+              onChange={(value) =>
+                setDriverInviteForm({ ...driverInviteForm, email: value })
+              }
             />
 
             <button
-              onClick={createDriver}
-              disabled={creatingDriver}
-              className="mt-5 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={createDriverInvitation}
+              disabled={creatingDriverInvite}
+              className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {creatingDriver ? "Creating..." : "Create Driver"}
+              {creatingDriverInvite ? "Creating Invitation..." : "Create Invite Link"}
             </button>
+
+            {latestInviteLink && (
+              <div className="mt-5 rounded-2xl border border-blue-800 bg-blue-950 p-4">
+                <p className="text-sm font-bold text-blue-100">Invite Link</p>
+                <p className="mt-2 break-all text-sm text-blue-200">
+                  {latestInviteLink}
+                </p>
+
+                <button
+                  onClick={() => navigator.clipboard.writeText(latestInviteLink)}
+                  className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"
+                >
+                  Copy Link
+                </button>
+
+                <p className="mt-3 text-xs text-blue-300">
+                  Email/SMS sending will be connected later. For now, copy this link for testing.
+                </p>
+              </div>
+            )}
           </div>
 
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Drivers</h2>
-            <p className="mt-1 text-sm text-zinc-400">
-              Manage driver accounts linked to your operator.
+          <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+            <h2 className="text-2xl font-black">Driver Invitations</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Pending, accepted, revoked, and expired invitations.
             </p>
 
             <div className="mt-5 space-y-3">
-              {drivers.map((driver) => (
-                <div key={driver.id} className="rounded-2xl bg-zinc-950 p-4">
+              {driverInvitations.map((invitation) => (
+                <div key={invitation.id} className="rounded-2xl bg-slate-950 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-black">{driver.fullName || driver.email}</p>
-                      <p className="mt-1 text-sm text-zinc-400">
-                        {driver.email || "No email"}
+                      <p className="font-black">
+                        {invitation.fullName || invitation.email}
                       </p>
-                      <p className="mt-1 text-xs text-zinc-500">
-                        Phone: {driver.phoneNumber}
+                      <p className="mt-1 text-sm text-slate-400">
+                        {invitation.email}
                       </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Phone: {invitation.phoneNumber || "N/A"}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Expires: {formatDate(invitation.expiresAt)}
+                      </p>
+                      {invitation.acceptedAt && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Accepted: {formatDate(invitation.acceptedAt)}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-col items-end gap-2">
-                      <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
-                        {driver.isActive ? "ACTIVE" : "DISABLED"}
+                      <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold">
+                        {invitation.status}
                       </span>
 
-                      <button
-                        onClick={() => updateDriverStatus(driver.id, !driver.isActive)}
-                        className="rounded-xl bg-zinc-700 px-3 py-2 text-xs font-bold text-white hover:bg-zinc-600"
-                      >
-                        {driver.isActive ? "Disable" : "Enable"}
-                      </button>
+                      {invitation.status === "PENDING" && (
+                        <button
+                          onClick={() => revokeDriverInvitation(invitation.id)}
+                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
+                        >
+                          Revoke
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               ))}
 
-              {drivers.length === 0 && (
-                <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
-                  No drivers found.
+              {driverInvitations.length === 0 && (
+                <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
+                  No driver invitations found.
                 </p>
               )}
             </div>
+          </div>
+        </div>
+
+        <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+          <h2 className="text-2xl font-black">Drivers</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Accepted driver accounts linked to your operator.
+          </p>
+
+          <div className="mt-5 grid gap-3 md:grid-cols-2">
+            {drivers.map((driver) => (
+              <div key={driver.id} className="rounded-2xl bg-slate-950 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-black">{driver.fullName || driver.email}</p>
+                    <p className="mt-1 text-sm text-slate-400">
+                      {driver.email || "No email"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Phone: {driver.phoneNumber}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-2">
+                    <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold">
+                      {driver.isActive ? "ACTIVE" : "DISABLED"}
+                    </span>
+
+                    <button
+                      onClick={() => updateDriverStatus(driver.id, !driver.isActive)}
+                      className="rounded-xl bg-slate-700 px-3 py-2 text-xs font-bold text-white hover:bg-slate-600"
+                    >
+                      {driver.isActive ? "Disable" : "Enable"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {drivers.length === 0 && (
+              <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
+                No accepted drivers found.
+              </p>
+            )}
           </div>
         </div>
         <div className="grid gap-6 lg:grid-cols-3">
