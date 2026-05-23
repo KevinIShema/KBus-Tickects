@@ -68,6 +68,7 @@ model User {
   fullName    String?
   phoneNumber String   @unique
   email       String?
+  passwordHash String?
   role        UserRole @default(PASSENGER)
   isActive    Boolean  @default(true)
 
