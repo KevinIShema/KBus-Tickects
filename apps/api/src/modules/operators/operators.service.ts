@@ -1,7 +1,7 @@
 ﻿import { Injectable, NotFoundException } from "@nestjs/common";
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateOperatorDto } from "./dto/create-operator.dto";
-import { UpdateOperatorDto } from "./dto/update-operator.dto";
 
 @Injectable()
 export class OperatorsService {
@@ -9,14 +9,7 @@ export class OperatorsService {
 
   create(dto: CreateOperatorDto) {
     return this.prisma.operator.create({
-      data: {
-        legalName: dto.legalName,
-        tradingName: dto.tradingName,
-        tin: dto.tin,
-        ruraLicenseNo: dto.ruraLicenseNo,
-        phoneNumber: dto.phoneNumber,
-        email: dto.email
-      }
+      data: dto
     });
   }
 
@@ -28,9 +21,15 @@ export class OperatorsService {
     });
   }
 
-  async findOne(id: string) {
+  async findMine(user: AuthUserPayload) {
+    if (!user.operatorId) {
+      throw new NotFoundException("Operator account is not linked to an operator");
+    }
+
     const operator = await this.prisma.operator.findUnique({
-      where: { id }
+      where: {
+        id: user.operatorId
+      }
     });
 
     if (!operator) {
@@ -40,12 +39,17 @@ export class OperatorsService {
     return operator;
   }
 
-  async update(id: string, dto: UpdateOperatorDto) {
-    await this.findOne(id);
-
-    return this.prisma.operator.update({
-      where: { id },
-      data: dto
+  async findOne(id: string) {
+    const operator = await this.prisma.operator.findUnique({
+      where: {
+        id
+      }
     });
+
+    if (!operator) {
+      throw new NotFoundException("Operator not found");
+    }
+
+    return operator;
   }
 }

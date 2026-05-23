@@ -138,17 +138,48 @@ export default function OperatorPortalPage() {
   );
 
   useEffect(() => {
-    const savedToken = localStorage.getItem("kbus_operator_token");
-    const savedUser = localStorage.getItem("kbus_operator_user");
-
-    if (savedToken) {
-      setToken(savedToken);
-    }
-
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
+    restoreSession();
   }, []);
+
+  async function restoreSession() {
+    const savedToken = localStorage.getItem("kbus_operator_token");
+
+    if (!savedToken) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${savedToken}`
+        }
+      });
+
+      const currentUser = await response.json();
+
+      if (!response.ok) {
+        logout();
+        return;
+      }
+
+      if (currentUser.role !== "OPERATOR_ADMIN") {
+        logout();
+        return;
+      }
+
+      if (!currentUser.operatorId) {
+        logout();
+        return;
+      }
+
+      localStorage.setItem("kbus_operator_user", JSON.stringify(currentUser));
+
+      setToken(savedToken);
+      setUser(currentUser);
+    } catch {
+      logout();
+    }
+  }
 
   useEffect(() => {
     if (token && user?.operatorId) {
@@ -168,27 +199,27 @@ export default function OperatorPortalPage() {
   }, [routes, buses, user?.operatorId]);
 
   async function requestJson<T>(
-    path: string,
-    init?: RequestInit,
-    accessToken = token
-  ): Promise<T> {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...(init?.headers || {})
-      }
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(JSON.stringify(data));
+  path: string,
+  init?: RequestInit,
+  accessToken = token
+): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(init?.headers || {})
     }
+  });
 
-    return data as T;
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(JSON.stringify(data));
   }
+
+  return data as T;
+}
 
   async function login() {
     setLoggingIn(true);
@@ -207,6 +238,8 @@ export default function OperatorPortalPage() {
       });
 
       const result = await response.json();
+
+      console.log("Operator login result:", result);
 
       if (!response.ok) {
         setError(JSON.stringify(result));
@@ -228,9 +261,12 @@ export default function OperatorPortalPage() {
 
       setToken(result.accessToken);
       setUser(result.user);
-      await loadDashboard(result.accessToken, result.user.operatorId);
-    } catch {
-      setError("Could not connect to API. Make sure pnpm dev:api is running.");
+
+      setTimeout(() => {
+        loadDashboard(result.accessToken, result.user.operatorId);
+      }, 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not connect to API.");
     } finally {
       setLoggingIn(false);
     }
@@ -258,9 +294,9 @@ export default function OperatorPortalPage() {
     setMessage("");
 
     try {
-      const [operatorsData, busesData, routesData, tripsData, settlementData] =
+      const [operatorData, busesData, routesData, tripsData, settlementData] =
         await Promise.all([
-          requestJson<Operator[]>("/api/operators", undefined, accessToken),
+          requestJson<Operator>("/api/operators/me", undefined, accessToken),
           requestJson<Bus[]>("/api/buses", undefined, accessToken),
           requestJson<RouteItem[]>("/api/routes", undefined, accessToken),
           requestJson<Trip[]>("/api/trips", undefined, accessToken),
@@ -271,7 +307,7 @@ export default function OperatorPortalPage() {
           )
         ]);
 
-      setOperator(operatorsData.find((item) => item.id === operatorId) || null);
+      setOperator(operatorData);
       setBuses(busesData);
       setRoutes(routesData);
       setTrips(tripsData);
