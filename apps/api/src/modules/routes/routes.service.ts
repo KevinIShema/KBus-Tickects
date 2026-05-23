@@ -4,6 +4,7 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateRouteDto } from "./dto/create-route.dto";
 import { UpdateRouteDto } from "./dto/update-route.dto";
+import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
 
 @Injectable()
 export class RoutesService {
@@ -19,6 +20,7 @@ export class RoutesService {
     if (!operator) {
       throw new NotFoundException("Operator not found");
     }
+    assertOperatorApproved(operator);
 
     return this.prisma.route.create({
       data: {

@@ -21,6 +21,10 @@ export class SearchService {
     const trips = await this.prisma.trip.findMany({
       where: {
         status: "OPEN",
+        operator: {
+          status: "APPROVED"
+        },
+    
         bookingClosesAt: {
           gt: now
         },
@@ -37,7 +41,9 @@ export class SearchService {
             contains: query.destination,
             mode: "insensitive"
           }
+      
         }
+        
       },
       include: {
         operator: true,

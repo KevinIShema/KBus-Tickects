@@ -4,6 +4,7 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateTripDto } from "./dto/create-trip.dto";
 import { UpdateTripDto } from "./dto/update-trip.dto";
+import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
 
 @Injectable()
 export class TripsService {
@@ -19,6 +20,7 @@ export class TripsService {
     if (!operator) {
       throw new NotFoundException("Operator not found");
     }
+    assertOperatorApproved(operator);
 
     const route = await this.prisma.route.findUnique({
       where: { id: dto.routeId }
