@@ -92,7 +92,8 @@ export class AdminUsersService {
         passwordHash,
         role: dto.role,
         operatorId: dto.operatorId,
-        isActive: true
+        isActive: true,
+        mustChangePassword: true
       },
       select: {
         id: true,
@@ -102,7 +103,8 @@ export class AdminUsersService {
         role: true,
         operatorId: true,
         isActive: true,
-        createdAt: true
+        createdAt: true,
+        mustChangePassword: true,
       }
     });
 

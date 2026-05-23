@@ -99,7 +99,8 @@ export class OperatorDriversService {
         passwordHash,
         role: "DRIVER",
         operatorId: actor.operatorId,
-        isActive: true
+        isActive: true,
+        mustChangePassword: true
       },
       select: {
         id: true,

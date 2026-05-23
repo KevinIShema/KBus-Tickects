@@ -109,6 +109,7 @@ export class AuthService {
         role: true,
         operatorId: true,
         isActive: true,
+        mustChangePassword: true,
         createdAt: true
       }
     });
@@ -154,7 +155,8 @@ export class AuthService {
         id: userId
       },
       data: {
-        passwordHash
+        passwordHash,
+        mustChangePassword: false
       }
     });
 
@@ -170,6 +172,8 @@ export class AuthService {
     email: string | null;
     role: string;
     operatorId: string | null;
+    mustChangePassword?: boolean;
+    
   }) {
     const payload = {
       sub: user.id,
@@ -192,7 +196,8 @@ export class AuthService {
         phoneNumber: user.phoneNumber,
         email: user.email,
         role: user.role,
-        operatorId: user.operatorId
+        operatorId: user.operatorId,
+        mustChangePassword: user.mustChangePassword ?? false
       }
     };
   }
