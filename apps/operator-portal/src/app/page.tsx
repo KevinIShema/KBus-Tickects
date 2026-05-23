@@ -110,6 +110,11 @@ export default function OperatorPortalPage() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  
+  const [showPasswordPanel, setShowPasswordPanel] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const [busForm, setBusForm] = useState({
     plateNumber: "TEST-789-C",
@@ -307,6 +312,39 @@ export default function OperatorPortalPage() {
     setSettlement(null);
     setMessage("");
     setError("");
+  }
+
+
+  async function changePassword() {
+    if (!token) return;
+
+    if (newPassword.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
+
+    setChangingPassword(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          currentPassword,
+          newPassword
+        })
+      });
+
+      setMessage("Password changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setShowPasswordPanel(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change password.");
+    } finally {
+      setChangingPassword(false);
+    }
   }
 
   async function loadDashboard(accessToken = token, operatorId = user?.operatorId || "") {
@@ -599,6 +637,12 @@ export default function OperatorPortalPage() {
               Refresh
             </button>
             <button
+              onClick={() => setShowPasswordPanel(!showPasswordPanel)}
+              className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
+            >
+              Password
+            </button>
+            <button
               onClick={logout}
               className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
             >
@@ -616,6 +660,35 @@ export default function OperatorPortalPage() {
         {error && (
           <div className="mb-6 rounded-2xl border border-red-800 bg-red-950 p-4 text-red-100">
             {error}
+          </div>
+        )}
+
+        {showPasswordPanel && (
+          <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+            <h2 className="text-2xl font-black">Change Password</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Use this after receiving a temporary password from an admin.
+            </p>
+
+            <Field
+              label="Current Password"
+              value={currentPassword}
+              onChange={setCurrentPassword}
+            />
+
+            <Field
+              label="New Password"
+              value={newPassword}
+              onChange={setNewPassword}
+            />
+
+            <button
+              onClick={changePassword}
+              disabled={changingPassword}
+              className="mt-5 rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {changingPassword ? "Changing..." : "Change Password"}
+            </button>
           </div>
         )}
 

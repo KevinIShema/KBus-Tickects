@@ -8,6 +8,7 @@ import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
+import { ChangePasswordDto } from "./dto/change-password.dto";
 
 @Injectable()
 export class AuthService {
@@ -118,7 +119,50 @@ export class AuthService {
 
     return user;
   }
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUnique({
+      where: {
+        id: userId
+      }
+    });
 
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException("User not found");
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException("User account is disabled");
+    }
+
+    const currentPasswordValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash
+    );
+
+    if (!currentPasswordValid) {
+      throw new UnauthorizedException("Current password is incorrect");
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException("New password must be different from current password");
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+
+    await this.prisma.user.update({
+      where: {
+        id: userId
+      },
+      data: {
+        passwordHash
+      }
+    });
+
+    return {
+      success: true,
+      message: "Password changed successfully"
+    };
+  }
   private buildAuthResponse(user: {
     id: string;
     fullName: string | null;

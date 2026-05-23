@@ -110,6 +110,14 @@ export default function App() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [hasScanned, setHasScanned] = useState(false);
+  
+
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  
 
   useEffect(() => {
     restoreSession();
@@ -182,6 +190,50 @@ export default function App() {
     setUser(null);
     setTicketCode("");
     setResult(null);
+  }
+
+  async function changePassword() {
+    if (!token) {
+      Alert.alert("Login required", "Please login first.");
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      Alert.alert("Weak password", "New password must be at least 8 characters.");
+      return;
+    }
+
+    setChangingPassword(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/change-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        Alert.alert("Could not change password", JSON.stringify(data));
+        return;
+      }
+
+      Alert.alert("Password changed", "Your password was changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setPasswordModalOpen(false);
+    } catch {
+      Alert.alert("Connection error", "Could not connect to the API.");
+    } finally {
+      setChangingPassword(false);
+    }
   }
 
   async function openScanner() {
@@ -378,8 +430,13 @@ export default function App() {
               Logged in as {user.fullName || user.email} · {user.role}
             </Text>
           </View>
-
-          <TouchableOpacity style={styles.logoutButton} onPress={logout}>
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={() => setPasswordModalOpen(true)}
+          >
+            <Text style={styles.logoutText}>Password</Text>
+          </TouchableOpacity>
+                    <TouchableOpacity style={styles.logoutButton} onPress={logout}>
             <Text style={styles.logoutText}>Logout</Text>
           </TouchableOpacity>
         </View>
@@ -480,7 +537,53 @@ export default function App() {
 
         <Text style={styles.footer}>API: {API_BASE_URL}</Text>
       </ScrollView>
+      <Modal visible={passwordModalOpen} animationType="slide">
+        <SafeAreaView style={styles.container}>
+          <View style={styles.loginContent}>
+            <Text style={styles.appTitle}>Change Password</Text>
+            <Text style={styles.subtitle}>
+              Replace your temporary password with a private password.
+            </Text>
 
+            <View style={styles.card}>
+              <Text style={styles.label}>Current Password</Text>
+              <TextInput
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                secureTextEntry
+                style={styles.input}
+              />
+
+              <Text style={styles.label}>New Password</Text>
+              <TextInput
+                value={newPassword}
+                onChangeText={setNewPassword}
+                secureTextEntry
+                style={styles.input}
+              />
+
+              <TouchableOpacity
+                style={[styles.button, changingPassword && styles.buttonDisabled]}
+                onPress={changePassword}
+                disabled={changingPassword}
+              >
+                {changingPassword ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.buttonText}>Change Password</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.logoutButton, { marginTop: 12 }]}
+                onPress={() => setPasswordModalOpen(false)}
+              >
+                <Text style={styles.logoutText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SafeAreaView>
+      </Modal>
       <Modal visible={scannerOpen} animationType="slide">
         <View style={styles.scannerContainer}>
           <CameraView
