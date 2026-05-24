@@ -83,6 +83,21 @@ type AuditLog = {
   createdAt: string;
 };
 
+
+type NotificationLog = {
+  id: string;
+  channel: string;
+  provider: string;
+  recipient: string;
+  subject?: string | null;
+  message: string;
+  status: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  metadata?: unknown;
+  createdAt: string;
+};
+
 type AdminUser = {
   id: string;
   fullName?: string | null;
@@ -122,6 +137,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [notifications, setNotifications] = useState<NotificationLog[]>([]);
 
   const [operatorForm, setOperatorForm] = useState({
     legalName: "Akagera Mobility Ltd",
@@ -253,6 +269,8 @@ export default function AdminPage() {
       await loadOperators(accessToken);
       await loadAuditLogs(accessToken);
       await loadAdminUsers(accessToken);
+      await loadOperators(accessToken);
+      await loadNotifications(accessToken);
 
     } catch (err) {
       const message =
@@ -299,6 +317,33 @@ export default function AdminPage() {
       setAdminUsers(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load users.");
+    }
+  }
+
+
+  async function loadNotifications(accessToken = token) {
+    if (!accessToken) {
+      console.log("No admin token, skipping notifications fetch");
+      return;
+    }
+
+    try {
+      console.log("Loading notifications...");
+
+      const result = await requestJson<NotificationLog[]>(
+        "/api/admin/notifications",
+        undefined,
+        accessToken
+      );
+
+      console.log("Notifications loaded:", result);
+
+      setNotifications(result);
+    } catch (err) {
+      console.error("Notification load failed:", err);
+      setError(
+        err instanceof Error ? err.message : "Could not load notifications."
+      );
     }
   }
 
@@ -823,6 +868,83 @@ export default function AdminPage() {
                       </p>
                     )}
                   </div>
+                </div>
+              </div>
+              <div className="mt-8 overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 shadow-xl">
+                <div className="border-b border-zinc-800 p-5">
+                  <h2 className="text-2xl font-black">Notification Logs</h2>
+                  <p className="mt-1 text-sm text-zinc-400">
+                    Mocked SMS ticket delivery records. Later this will connect to a real SMS provider.
+                  </p>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1000px] border-collapse text-left">
+                    <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Date</th>
+                        <th className="px-4 py-3">Channel</th>
+                        <th className="px-4 py-3">Provider</th>
+                        <th className="px-4 py-3">Recipient</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Message</th>
+                        <th className="px-4 py-3">Entity</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {notifications.map((notification) => (
+                        <tr
+                          key={notification.id}
+                          className="border-t border-zinc-800 text-sm text-zinc-200"
+                        >
+                          <td className="px-4 py-4 text-zinc-400">
+                            {formatDate(notification.createdAt)}
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <span className="rounded-full bg-blue-900 px-3 py-1 text-xs font-bold text-blue-100">
+                              {notification.channel}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-4">{notification.provider}</td>
+
+                          <td className="px-4 py-4 font-semibold">
+                            {notification.recipient}
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <span className="rounded-full bg-emerald-900 px-3 py-1 text-xs font-bold text-emerald-100">
+                              {notification.status}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-4">
+                            <pre className="max-w-md whitespace-pre-wrap rounded-xl bg-zinc-950 p-3 text-xs text-zinc-300">
+                              {notification.message}
+                            </pre>
+                          </td>
+
+                          <td className="px-4 py-4 text-xs text-zinc-500">
+                            <div>{notification.entityType || "N/A"}</div>
+                            <div>{notification.entityId || ""}</div>
+                          </td>
+                        </tr>
+                      ))}
+
+                      {notifications.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="px-4 py-10 text-center text-zinc-400"
+                          >
+                            No notification logs yet. Create a passenger booking to generate a mock SMS record.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
               <div className="border-b border-zinc-800 p-5">

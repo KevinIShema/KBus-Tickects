@@ -243,6 +243,7 @@ export class CheckoutService {
         `Show this ticket number to the driver if QR is unavailable.`
       ].join("\n");
 
+
       await this.notifications.createMockSms({
         recipient: booking.phoneNumber,
         message: smsFallbackMessage,

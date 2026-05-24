@@ -1,4 +1,4 @@
-﻿import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+﻿import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
@@ -10,6 +10,14 @@ import { TicketsService } from "./tickets.service";
 @Controller("tickets")
 export class TicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
+
+  @Get("lookup")
+  lookupTicket(
+    @Query("phoneNumber") phoneNumber: string,
+    @Query("ticketNumber") ticketNumber: string
+  ) {
+    return this.ticketsService.lookupTicket(phoneNumber, ticketNumber);
+  }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN", "DRIVER")
@@ -45,4 +53,6 @@ export class TicketsController {
   ) {
     return this.ticketsService.markUsed(dto, user);
   }
+
+  
 }

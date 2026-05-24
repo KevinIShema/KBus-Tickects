@@ -8,6 +8,8 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { VerifyTicketDto } from "./dto/verify-ticket.dto";
 import { AuditService } from "../audit/audit.service";
+import { FiscalDocumentType } from "@prisma/client";
+
 
 @Injectable()
 export class TicketsService {
@@ -348,6 +350,112 @@ export class TicketsService {
       driverUserId: user.sub,
       driverRole: user.role,
       ...extra
+    };
+  }
+
+  async lookupTicket(phoneNumber: string, ticketNumber: string) {
+    if (!phoneNumber || !ticketNumber) {
+      throw new BadRequestException("Phone number and ticket number are required");
+    }
+
+    const cleanTicketNumber = ticketNumber.replace(/\s+/g, "").trim();
+    const cleanPhoneNumber = phoneNumber.trim();
+
+    const ticket = await this.prisma.ticket.findFirst({
+      where: {
+        OR: [
+          {
+            ticketNumber: cleanTicketNumber
+          },
+          {
+            ticketRef: cleanTicketNumber
+          }
+        ],
+        booking: {
+          phoneNumber: cleanPhoneNumber
+        }
+      },
+      include: {
+        booking: true,
+        trip: {
+          include: {
+            operator: true,
+            route: true,
+            bus: true
+          }
+        }
+      }
+    });
+
+    if (!ticket) {
+      throw new NotFoundException("Ticket not found for this phone number");
+    }
+
+    const receipt = await this.prisma.fiscalDocument.findFirst({
+      where: {
+        bookingId: ticket.bookingId,
+        documentType: FiscalDocumentType.OPERATOR_PASSENGER_RECEIPT
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    const smsFallbackMessage = [
+      `K-BUS Ticket ${ticket.ticketNumber}`,
+      `Booking ${ticket.booking.bookingNumber}`,
+      `${ticket.trip.route.origin} to ${ticket.trip.route.destination}`,
+      `Departure: ${ticket.trip.departureTime.toISOString()}`,
+      `Passengers: ${ticket.booking.passengerCount}`,
+      `Amount: ${ticket.booking.totalAmountRwf} RWF`,
+      "Show this ticket number to the driver if QR is unavailable."
+    ].join("\n");
+
+    return {
+      passengerTicket: {
+        ticketNumber: ticket.ticketNumber,
+        bookingNumber: ticket.booking.bookingNumber,
+        passengerName: ticket.booking.passengerName,
+        phoneNumber: ticket.booking.phoneNumber,
+        email: ticket.booking.email,
+        passengerCount: ticket.booking.passengerCount,
+        totalAmountRwf: ticket.booking.totalAmountRwf,
+        qrPayload: ticket.qrPayload,
+        status: ticket.status,
+        route: {
+          origin: ticket.trip.route.origin,
+          destination: ticket.trip.route.destination,
+          boardingPoint: ticket.trip.route.boardingPoint,
+          dropoffPoint: ticket.trip.route.dropoffPoint
+        },
+        trip: {
+          departureTime: ticket.trip.departureTime,
+          bookingClosesAt: ticket.trip.bookingClosesAt,
+          busPlateNumber: ticket.trip.bus.plateNumber,
+          busType: ticket.trip.bus.busType
+        },
+        operator: {
+          id: ticket.trip.operator.id,
+          tradingName: ticket.trip.operator.tradingName,
+          legalName: ticket.trip.operator.legalName,
+          phoneNumber: ticket.trip.operator.phoneNumber
+        },
+        operatorReceipt: receipt
+          ? {
+              receiptNumber: receipt.mockInvoiceNumber,
+              verificationCode: receipt.verificationCode,
+              sellerName: receipt.sellerName,
+              sellerTin: receipt.sellerTin,
+              amountRwf: receipt.grossAmountRwf,
+              taxCategory: receipt.taxCategory
+            }
+          : null,
+        smsFallback: {
+          phoneNumber: ticket.booking.phoneNumber,
+          message: smsFallbackMessage
+        }
+      },
+      message: "Ticket found"
     };
   }
 }
