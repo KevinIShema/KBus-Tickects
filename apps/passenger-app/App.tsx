@@ -30,11 +30,14 @@ type TripSearchResult = {
     dropoffPoint: string;
     estimatedMinutes?: number | null;
   };
+  
   bus: {
     id: string;
+    plateNumber?: string;
     busType?: string | null;
     amenities: string[];
   };
+
   departureTime: string;
   bookingClosesAt: string;
   priceRwf: number;
@@ -148,6 +151,15 @@ function formatPublicNumber(value?: string | null) {
 
 // Helper functions 
 
+
+function formatDateTime(value?: string | null) {
+  if (!value) {
+    return "N/A";
+  }
+
+  return new Date(value).toLocaleString();
+}
+
 function getTicketNumber(result: CheckoutResponse | null) {
   return (
     result?.passengerTicket?.ticketNumber ||
@@ -170,6 +182,40 @@ function getReceiptNumber(result: CheckoutResponse | null) {
     result?.passengerReceipt?.invoiceNumber ||
     "Pending"
   );
+}
+
+
+function getQrPayload(result: CheckoutResponse | null) {
+  return (
+    result?.passengerTicket?.qrPayload ||
+    result?.ticket?.qrPayload ||
+    ""
+  );
+}
+
+function getReadableApiError(data: unknown) {
+  if (!data || typeof data !== "object") {
+    return "Something went wrong. Please try again.";
+  }
+
+  const record = data as {
+    message?: unknown;
+    error?: {
+      message?: unknown;
+    };
+  };
+
+  const message = record.error?.message || record.message;
+
+  if (Array.isArray(message)) {
+    return message.join(", ");
+  }
+
+  if (typeof message === "string") {
+    return message;
+  }
+
+  return "Something went wrong. Please try again.";
 }
 
 
@@ -240,6 +286,10 @@ export default function App() {
   }
 
   async function completeCheckout() {
+    if (checkingOut) {
+      return;
+    }
+
     if (!selectedTrip) {
       Alert.alert("No trip selected", "Select a trip first.");
       return;
@@ -268,7 +318,7 @@ export default function App() {
       const seatHoldData = await seatHoldResponse.json();
 
       if (!seatHoldResponse.ok) {
-        Alert.alert("Seat hold failed", JSON.stringify(seatHoldData));
+        Alert.alert("Could not hold seats", getReadableApiError(seatHoldData));
         return;
       }
 
@@ -288,21 +338,38 @@ export default function App() {
       const checkoutData = await checkoutResponse.json();
 
       if (!checkoutResponse.ok) {
-        Alert.alert("Checkout failed", JSON.stringify(checkoutData));
+        const message = getReadableApiError(checkoutData);
+
+        if (
+          message.toLowerCase().includes("expired") ||
+          message.toLowerCase().includes("not found")
+        ) {
+          Alert.alert(
+            "Seat hold expired",
+            "Your temporary seat hold expired. Please select the trip again."
+          );
+
+          setStep("SEARCH");
+          await searchTrips();
+          return;
+        }
+
+        Alert.alert("Checkout failed", message);
         return;
       }
 
-      setCheckoutResult(checkoutData);
-      setStep("TICKET");
-    } catch {
-      Alert.alert(
-        "Connection error",
-        "Could not complete checkout. Check API server and Wi-Fi connection."
-      );
-    } finally {
-      setCheckingOut(false);
-    }
+    setCheckoutResult(checkoutData);
+    setStep("TICKET");
+    await searchTrips();
+  } catch {
+    Alert.alert(
+      "Connection error",
+      "Could not complete checkout. Check API server and Wi-Fi connection."
+    );
+  } finally {
+    setCheckingOut(false);
   }
+}
 
   function resetFlow() {
     setStep("SEARCH");
@@ -465,70 +532,151 @@ export default function App() {
         {step === "TICKET" && checkoutResult && selectedTrip && (
           <>
             <View style={styles.ticketCard}>
-              <Text style={styles.ticketTitle}>Ticket Confirmed</Text>
-              <Text style={styles.ticketSubtitle}>{checkoutResult.message}</Text>
+              <Text style={styles.ticketTitle}>K-BUS Ticket</Text>
+              <Text style={styles.ticketSubtitle}>
+                Booking confirmed. Keep this ticket for boarding.
+              </Text>
 
-              <View style={styles.qrBox}>
-                <QRCode value={checkoutResult.ticket.qrPayload} size={220} />
-                <Text style={styles.scanHint}>Show this QR code to the driver</Text>
+              <View style={styles.ticketNumberBox}>
+                <Text style={styles.ticketNumberLabel}>Ticket No.</Text>
+                <Text style={styles.ticketNumberValue}>
+                  {formatPublicNumber(getTicketNumber(checkoutResult))}
+                </Text>
+                <Text style={styles.ticketNumberHint}>
+                  If QR scanning fails, show this number to the driver.
+                </Text>
               </View>
 
-              <View style={styles.details}>
-                <Text style={styles.detailLabel}>Passenger</Text>
-                <Text style={styles.detailValue}>{checkoutResult.booking.passengerName}</Text>
+              {getQrPayload(checkoutResult) ? (
+                <View style={styles.qrBox}>
+                  <QRCode value={getQrPayload(checkoutResult)} size={220} />
+                  <Text style={styles.scanHint}>Show this QR code to the driver</Text>
+                </View>
+              ) : (
+                <Text style={styles.warningText}>QR code unavailable.</Text>
+              )}
 
-                <Text style={styles.detailLabel}>Route</Text>
-                <Text style={styles.detailValue}>
-                  {selectedTrip.route.origin} → {selectedTrip.route.destination}
+              <View style={styles.ticketSection}>
+                <Text style={styles.sectionTitle}>Trip Details</Text>
+
+                <Text style={styles.ticketLine}>
+                  Route:{" "}
+                  {checkoutResult.passengerTicket?.route.origin ||
+                    selectedTrip.route.origin}{" "}
+                  →{" "}
+                  {checkoutResult.passengerTicket?.route.destination ||
+                    selectedTrip.route.destination}
                 </Text>
 
-                <Text style={styles.detailLabel}>Departure</Text>
-                <Text style={styles.detailValue}>
-                  {new Date(selectedTrip.departureTime).toLocaleString()}
+                <Text style={styles.ticketLine}>
+                  Boarding:{" "}
+                  {checkoutResult.passengerTicket?.route.boardingPoint ||
+                    selectedTrip.route.boardingPoint}
                 </Text>
 
-                <Text style={styles.detailLabel}>Passenger Count</Text>
-                <Text style={styles.detailValue}>{checkoutResult.booking.passengerCount}</Text>
-
-                <Text style={styles.detailLabel}>Total Fare Paid</Text>
-                <Text style={styles.detailValue}>
-                  {formatRwf(checkoutResult.booking.totalAmountRwf)}
+                <Text style={styles.ticketLine}>
+                  Drop-off:{" "}
+                  {checkoutResult.passengerTicket?.route.dropoffPoint ||
+                    selectedTrip.route.dropoffPoint}
                 </Text>
 
-                <Text style={styles.detailLabel}>Operator / Seller</Text>
-                <Text style={styles.detailValue}>
-                  {checkoutResult.passengerReceipt?.sellerName || selectedTrip.operator.tradingName}
+                <Text style={styles.ticketLine}>
+                  Departure:{" "}
+                  {formatDateTime(
+                    checkoutResult.passengerTicket?.trip.departureTime ||
+                      selectedTrip.departureTime
+                  )}
                 </Text>
 
-                {checkoutResult.passengerReceipt && (
-                  <>
-                    <Text style={styles.detailLabel}>Seller TIN</Text>
-                    <Text style={styles.detailValue}>
-                      {checkoutResult.passengerReceipt.sellerTin}
-                    </Text>
+                <Text style={styles.ticketLine}>
+                  Bus:{" "}
+                  {checkoutResult.passengerTicket?.trip.busPlateNumber ||
+                    selectedTrip.bus.plateNumber ||
+                    "N/A"}
+                  {checkoutResult.passengerTicket?.trip.busType
+                    ? ` · ${checkoutResult.passengerTicket.trip.busType}`
+                    : selectedTrip.bus.busType
+                      ? ` · ${selectedTrip.bus.busType}`
+                      : ""}
+                </Text>
+              </View>
 
-                    <Text style={styles.detailLabel}>EBM Receipt Number</Text>
-                    <Text style={styles.detailValue}>
-                      {checkoutResult.passengerReceipt.invoiceNumber}
-                    </Text>
+              <View style={styles.ticketSection}>
+                <Text style={styles.sectionTitle}>Passenger</Text>
 
-                    <Text style={styles.detailLabel}>EBM Verification Code</Text>
-                    <Text style={styles.detailValue}>
-                      {checkoutResult.passengerReceipt.verificationCode}
-                    </Text>
+                <Text style={styles.ticketLine}>
+                  Name:{" "}
+                  {checkoutResult.passengerTicket?.passengerName ||
+                    checkoutResult.booking.passengerName}
+                </Text>
 
-                    <Text style={styles.detailLabel}>Tax Category</Text>
-                    <Text style={styles.detailValue}>
-                      {checkoutResult.passengerReceipt.taxCategory}
-                    </Text>
-                  </>
-                )}
+                <Text style={styles.ticketLine}>
+                  Phone:{" "}
+                  {checkoutResult.passengerTicket?.phoneNumber ||
+                    checkoutResult.booking.phoneNumber}
+                </Text>
 
-                <Text style={styles.detailLabel}>Booking No.</Text>
-                <Text style={styles.detailValue}>{formatPublicNumber(checkoutResult.booking.bookingNumber)}</Text>
+                <Text style={styles.ticketLine}>
+                  Passengers:{" "}
+                  {checkoutResult.passengerTicket?.passengerCount ||
+                    checkoutResult.booking.passengerCount}
+                </Text>
 
-                <Text style={styles.detailLabel}>Ticket No.</Text>
-                <Text style={styles.detailValue}>{formatPublicNumber(checkoutResult.ticket.ticketNumber)}</Text>
+                <Text style={styles.ticketLine}>
+                  Amount:{" "}
+                  {formatRwf(
+                    checkoutResult.passengerTicket?.totalAmountRwf ||
+                      checkoutResult.booking.totalAmountRwf
+                  )}
+                </Text>
+              </View>
+
+              <View style={styles.ticketSection}>
+                <Text style={styles.sectionTitle}>Operator Receipt</Text>
+
+                <Text style={styles.ticketLine}>
+                  Seller:{" "}
+                  {checkoutResult.passengerTicket?.operatorReceipt.sellerName ||
+                    checkoutResult.passengerReceipt?.sellerName ||
+                    selectedTrip.operator.tradingName}
+                </Text>
+
+                <Text style={styles.ticketLine}>
+                  Seller TIN:{" "}
+                  {checkoutResult.passengerTicket?.operatorReceipt.sellerTin ||
+                    checkoutResult.passengerReceipt?.sellerTin ||
+                    "N/A"}
+                </Text>
+
+                <Text style={styles.ticketLine}>
+                  Receipt No: {getReceiptNumber(checkoutResult)}
+                </Text>
+
+                <Text style={styles.ticketLine}>
+                  Tax Category:{" "}
+                  {checkoutResult.passengerTicket?.operatorReceipt.taxCategory ||
+                    checkoutResult.passengerReceipt?.taxCategory ||
+                    "N/A"}
+                </Text>
+              </View>
+
+              <View style={styles.ticketSection}>
+                <Text style={styles.sectionTitle}>SMS Fallback</Text>
+                <Text style={styles.smsText}>
+                  {checkoutResult.passengerTicket?.smsFallback.message ||
+                    `K-BUS Ticket ${formatPublicNumber(
+                      getTicketNumber(checkoutResult)
+                    )}. Show this number to the driver if QR is unavailable.`}
+                </Text>
+              </View>
+
+              <View style={styles.ticketFooter}>
+                <Text style={styles.ticketFooterText}>
+                  Booking No: {formatPublicNumber(getBookingNumber(checkoutResult))}
+                </Text>
+                <Text style={styles.ticketFooterText}>
+                  Status: {checkoutResult.ticket.status}
+                </Text>
               </View>
 
               <TouchableOpacity style={styles.button} onPress={resetFlow}>
@@ -604,7 +752,7 @@ const styles = StyleSheet.create({
     marginTop: 16
   },
   buttonDisabled: {
-    opacity: 0.7
+    opacity: 0.65
   },
   buttonText: {
     color: "#ffffff",
@@ -735,5 +883,73 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 24,
     textAlign: "center"
-  }
+  },
+
+
+  ticketNumberBox: {
+  backgroundColor: "#0f172a",
+  borderRadius: 18,
+  padding: 16,
+  alignItems: "center",
+  marginBottom: 18
+},
+ticketNumberLabel: {
+  color: "#cbd5e1",
+  fontSize: 13,
+  fontWeight: "700",
+  textTransform: "uppercase"
+},
+ticketNumberValue: {
+  color: "#ffffff",
+  fontSize: 34,
+  fontWeight: "900",
+  letterSpacing: 2,
+  marginTop: 4
+},
+ticketNumberHint: {
+  color: "#cbd5e1",
+  fontSize: 12,
+  textAlign: "center",
+  marginTop: 6
+},
+ticketSection: {
+  borderTopWidth: 1,
+  borderTopColor: "#e2e8f0",
+  paddingTop: 14,
+  marginTop: 14
+},
+
+ticketLine: {
+  color: "#334155",
+  fontSize: 15,
+  marginBottom: 6
+},
+smsText: {
+  backgroundColor: "#f8fafc",
+  color: "#0f172a",
+  borderRadius: 14,
+  padding: 12,
+  fontSize: 14,
+  lineHeight: 20
+},
+ticketFooter: {
+  borderTopWidth: 1,
+  borderTopColor: "#e2e8f0",
+  paddingTop: 14,
+  marginTop: 14
+},
+ticketFooterText: {
+  color: "#64748b",
+  fontSize: 13,
+  textAlign: "center",
+  marginTop: 4
+},
+warningText: {
+  color: "#b91c1c",
+  fontSize: 14,
+  textAlign: "center",
+  marginBottom: 12
+},
+
+
 });

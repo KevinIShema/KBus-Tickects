@@ -5,6 +5,7 @@
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { ConfirmCheckoutDto } from "./dto/confirm-checkout.dto";
+import { NotificationsService } from "../notifications/notifications.service";
 
 type LockedTripRow = {
   id: string;
@@ -19,7 +20,10 @@ type LockedTripRow = {
 
 @Injectable()
 export class CheckoutService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService
+  ) {}
 
   async confirm(dto: ConfirmCheckoutDto) {
     const now = new Date();
@@ -238,6 +242,21 @@ export class CheckoutService {
         `Amount: ${booking.totalAmountRwf} RWF`,
         `Show this ticket number to the driver if QR is unavailable.`
       ].join("\n");
+
+      await this.notifications.createMockSms({
+        recipient: booking.phoneNumber,
+        message: smsFallbackMessage,
+        entityType: "Booking",
+        entityId: booking.id,
+        metadata: {
+          bookingId: booking.id,
+          bookingNumber: booking.bookingNumber,
+          ticketId: ticket.id,
+          ticketNumber: ticket.ticketNumber,
+          operatorId: fullTrip.operatorId,
+          tripId: fullTrip.id
+        }
+      });
 
       return {
         booking: {

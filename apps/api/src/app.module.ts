@@ -20,6 +20,8 @@ import { AuditModule } from "./modules/audit/audit.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { OperatorDriversModule } from "./modules/operator-drivers/operator-drivers.module";
 import { InvitationsModule } from "./modules/invitations/invitations.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
+
 
 @Module({
   imports: [
@@ -50,6 +52,7 @@ import { InvitationsModule } from "./modules/invitations/invitations.module";
     AdminUsersModule,
     OperatorDriversModule,
     InvitationsModule,
+    NotificationsModule,
     AdminSettlementsModule
     
   ],

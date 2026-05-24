@@ -443,3 +443,24 @@ model OperatorStaff {
   @@index([role])
   @@index([isActive])
 }
+
+
+model NotificationLog {
+  id          String   @id @default(cuid())
+  channel     String
+  provider    String
+  recipient   String
+  subject     String?
+  message     String
+  status      String   @default("PENDING")
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([channel])
+  @@index([recipient])
+  @@index([status])
+  @@index([entityType, entityId])
+}
