@@ -168,6 +168,7 @@ export class AuthService {
     return {
       ...user,
       operatorId: membershipInfo.activeOperatorId ?? user.operatorId,
+      activeMembership: membershipInfo.activeMembership,
       memberships: membershipInfo.memberships
     };
   }
@@ -252,6 +253,7 @@ export class AuthService {
         email: user.email,
         role: user.role,
         operatorId: activeOperatorId,
+        activeMembership: membershipInfo.activeMembership,
         mustChangePassword: user.mustChangePassword ?? false,
         memberships: membershipInfo.memberships
       }
@@ -291,16 +293,28 @@ export class AuthService {
         membership.isActive && membership.operator.status === "APPROVED"
     );
 
+    const mappedMemberships = memberships.map((membership) => ({
+      id: membership.id,
+      operatorId: membership.operatorId,
+      role: membership.role,
+      isActive: membership.isActive,
+      createdAt: membership.createdAt,
+      operator: membership.operator
+    }));
+
     return {
       activeOperatorId: activeMembership?.operatorId ?? null,
-      memberships: memberships.map((membership) => ({
-        id: membership.id,
-        operatorId: membership.operatorId,
-        role: membership.role,
-        isActive: membership.isActive,
-        createdAt: membership.createdAt,
-        operator: membership.operator
-      }))
+      activeMembership: activeMembership
+        ? {
+            id: activeMembership.id,
+            operatorId: activeMembership.operatorId,
+            role: activeMembership.role,
+            isActive: activeMembership.isActive,
+            createdAt: activeMembership.createdAt,
+            operator: activeMembership.operator
+          }
+        : null,
+      memberships: mappedMemberships
     };
   }
 }

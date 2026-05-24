@@ -25,6 +25,31 @@ type AuthUser = {
   phoneNumber: string;
   role: string;
   operatorId?: string | null;
+  mustChangePassword?: boolean;
+  activeMembership?: {
+    id: string;
+    operatorId: string;
+    role: string;
+    isActive: boolean;
+    operator: {
+      id: string;
+      legalName: string;
+      tradingName: string;
+      status: string;
+    };
+  } | null;
+  memberships?: Array<{
+    id: string;
+    operatorId: string;
+    role: string;
+    isActive: boolean;
+    operator: {
+      id: string;
+      legalName: string;
+      tradingName: string;
+      status: string;
+    };
+  }>;
 };
 
 type VerifyResponse =
@@ -91,6 +116,14 @@ function extractTicketCode(scannedData: string) {
   }
 
   return trimmed;
+}
+
+function getActiveOperatorName(user: AuthUser | null) {
+  return (
+    user?.activeMembership?.operator?.tradingName ||
+    user?.activeMembership?.operator?.legalName ||
+    "No active operator"
+  );
 }
 
 export default function App() {
@@ -428,6 +461,10 @@ export default function App() {
             <Text style={styles.appTitle}>K-BUS Driver Scanner</Text>
             <Text style={styles.subtitle}>
               Logged in as {user.fullName || user.email} · {user.role}
+            </Text>
+
+            <Text style={styles.operatorText}>
+              Operating for: {getActiveOperatorName(user)}
             </Text>
           </View>
           <TouchableOpacity
@@ -787,5 +824,11 @@ const styles = StyleSheet.create({
     padding: 15,
     borderRadius: 12,
     alignItems: "center"
-  }
+  },
+
+  operatorText: {
+    color: "#93c5fd",
+    marginTop: 6,
+    fontWeight: "700"
+  },
 });
