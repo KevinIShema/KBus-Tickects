@@ -213,6 +213,32 @@ export class CheckoutService {
         }
       });
 
+
+      const fullTrip = await tx.trip.findUnique({
+        where: {
+          id: trip.id
+        },
+        include: {
+          operator: true,
+          route: true,
+          bus: true
+        }
+      });
+
+      if (!fullTrip) {
+        throw new NotFoundException("Trip not found after checkout");
+      }
+
+      const smsFallbackMessage = [
+        `K-BUS Ticket ${ticket.ticketNumber}`,
+        `Booking ${booking.bookingNumber}`,
+        `${fullTrip.route.origin} to ${fullTrip.route.destination}`,
+        `Departure: ${fullTrip.departureTime.toISOString()}`,
+        `Passengers: ${booking.passengerCount}`,
+        `Amount: ${booking.totalAmountRwf} RWF`,
+        `Show this ticket number to the driver if QR is unavailable.`
+      ].join("\n");
+
       return {
         booking: {
           id: booking.id,
@@ -242,6 +268,47 @@ export class CheckoutService {
           sellerTin: operatorReceipt.sellerTin,
           amountRwf: operatorReceipt.grossAmountRwf,
           taxCategory: operatorReceipt.taxCategory
+        },
+        passengerTicket: {
+          ticketNumber: ticket.ticketNumber,
+          bookingNumber: booking.bookingNumber,
+          passengerName: booking.passengerName,
+          phoneNumber: booking.phoneNumber,
+          email: booking.email,
+          passengerCount: booking.passengerCount,
+          totalAmountRwf: booking.totalAmountRwf,
+          qrPayload: ticket.qrPayload,
+          status: ticket.status,
+          route: {
+            origin: fullTrip.route.origin,
+            destination: fullTrip.route.destination,
+            boardingPoint: fullTrip.route.boardingPoint,
+            dropoffPoint: fullTrip.route.dropoffPoint
+          },
+          trip: {
+            departureTime: fullTrip.departureTime,
+            bookingClosesAt: fullTrip.bookingClosesAt,
+            busPlateNumber: fullTrip.bus.plateNumber,
+            busType: fullTrip.bus.busType
+          },
+          operator: {
+            id: fullTrip.operator.id,
+            tradingName: fullTrip.operator.tradingName,
+            legalName: fullTrip.operator.legalName,
+            phoneNumber: fullTrip.operator.phoneNumber
+          },
+          operatorReceipt: {
+            receiptNumber: operatorReceipt.mockInvoiceNumber,
+            verificationCode: operatorReceipt.verificationCode,
+            sellerName: operatorReceipt.sellerName,
+            sellerTin: operatorReceipt.sellerTin,
+            amountRwf: operatorReceipt.grossAmountRwf,
+            taxCategory: operatorReceipt.taxCategory
+          },
+          smsFallback: {
+            phoneNumber: booking.phoneNumber,
+            message: smsFallbackMessage
+          }
         },
         settlement: {
           grossTicketSalesRwf: totalAmountRwf,

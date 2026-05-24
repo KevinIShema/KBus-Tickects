@@ -43,6 +43,54 @@ type TripSearchResult = {
   status: string;
 };
 
+// passenger tickect validation response
+
+type PassengerTicket = {
+  ticketNumber?: string | null;
+  bookingNumber?: string | null;
+  passengerName: string;
+  phoneNumber: string;
+  email?: string | null;
+  passengerCount: number;
+  totalAmountRwf: number;
+  qrPayload: string;
+  status: string;
+  route: {
+    origin: string;
+    destination: string;
+    boardingPoint: string;
+    dropoffPoint: string;
+  };
+  trip: {
+    departureTime: string;
+    bookingClosesAt: string;
+    busPlateNumber: string;
+    busType?: string | null;
+  };
+  operator: {
+    id: string;
+    tradingName: string;
+    legalName: string;
+    phoneNumber?: string | null;
+  };
+  operatorReceipt: {
+    receiptNumber: string;
+    verificationCode: string;
+    sellerName: string;
+    sellerTin: string;
+    amountRwf: number;
+    taxCategory: string;
+  };
+  smsFallback: {
+    phoneNumber: string;
+    message: string;
+  };
+};
+
+
+
+
+
 type CheckoutResponse = {
   booking: {
     id: string;
@@ -76,6 +124,7 @@ type CheckoutResponse = {
     amountRwf: number;
     taxCategory: string;
   };
+  passengerTicket?: PassengerTicket;
   message: string;
 };
 
@@ -95,6 +144,32 @@ function formatPublicNumber(value?: string | null) {
   }
 
   return value;
+}
+
+// Helper functions 
+
+function getTicketNumber(result: CheckoutResponse | null) {
+  return (
+    result?.passengerTicket?.ticketNumber ||
+    result?.ticket?.ticketNumber ||
+    "Pending"
+  );
+}
+
+function getBookingNumber(result: CheckoutResponse | null) {
+  return (
+    result?.passengerTicket?.bookingNumber ||
+    result?.booking?.bookingNumber ||
+    "Pending"
+  );
+}
+
+function getReceiptNumber(result: CheckoutResponse | null) {
+  return (
+    result?.passengerTicket?.operatorReceipt?.receiptNumber ||
+    result?.passengerReceipt?.invoiceNumber ||
+    "Pending"
+  );
 }
 
 
