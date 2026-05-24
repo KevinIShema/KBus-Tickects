@@ -63,12 +63,16 @@ type Trip = {
 
 type DriverUser = {
   id: string;
+  membershipId?: string;
   fullName?: string | null;
   phoneNumber: string;
   email?: string | null;
   role: string;
   operatorId?: string | null;
   isActive: boolean;
+  userIsActive?: boolean;
+  membershipIsActive?: boolean;
+  mustChangePassword?: boolean;
   createdAt: string;
 };
 
@@ -108,6 +112,30 @@ function formatRwf(amount: number) {
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString();
+}
+
+function getDriverStatusLabel(driver: DriverUser) {
+  if (driver.userIsActive === false) {
+    return "Account disabled globally";
+  }
+
+  if (driver.membershipIsActive === false) {
+    return "Disabled for this operator";
+  }
+
+  return "Active for this operator";
+}
+
+function getDriverStatusClass(driver: DriverUser) {
+  if (driver.userIsActive === false) {
+    return "bg-red-900 text-red-100";
+  }
+
+  if (driver.membershipIsActive === false) {
+    return "bg-amber-900 text-amber-100";
+  }
+
+  return "bg-emerald-900 text-emerald-100";
 }
 
 export default function OperatorPortalPage() {
@@ -928,16 +956,29 @@ export default function OperatorPortalPage() {
                   </div>
 
                   <div className="flex flex-col items-end gap-2">
-                    <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold">
-                      {driver.isActive ? "ACTIVE" : "DISABLED"}
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${getDriverStatusClass(
+                        driver
+                      )}`}
+                    >
+                      {getDriverStatusLabel(driver)}
                     </span>
+                    {driver.mustChangePassword && (
+                      <span className="rounded-full bg-blue-900 px-3 py-1 text-xs font-bold text-blue-100">
+                        Temporary password
+                      </span>
+                    )}
 
                     <button
-                      onClick={() => updateDriverStatus(driver.id, !driver.isActive)}
+                      onClick={() =>
+                        updateDriverStatus(driver.id, !(driver.membershipIsActive ?? driver.isActive))
+                      }
                       className="rounded-xl bg-slate-700 px-3 py-2 text-xs font-bold text-white hover:bg-slate-600"
                     >
-                      {driver.isActive ? "Disable" : "Enable"}
+                      {driver.membershipIsActive === false ? "Enable for Operator" : "Disable for Operator"}
                     </button>
+
+
                   </div>
                 </div>
               </div>

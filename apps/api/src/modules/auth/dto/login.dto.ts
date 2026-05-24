@@ -1,10 +1,14 @@
-﻿import { IsEmail, IsString, MinLength } from "class-validator";
+﻿import { IsEmail, IsOptional, IsString } from "class-validator";
 
 export class LoginDto {
+  @IsOptional()
   @IsEmail()
-  email: string;
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  phoneNumber?: string;
 
   @IsString()
-  @MinLength(6)
-  password: string;
+  password!: string;
 }

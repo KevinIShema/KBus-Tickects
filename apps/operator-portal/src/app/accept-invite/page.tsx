@@ -1,11 +1,14 @@
 ﻿"use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 export default function AcceptInvitePage() {
+  const [token, setToken] = useState("");
+  const [pageReady, setPageReady] = useState(false);
+
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -13,13 +16,10 @@ export default function AcceptInvitePage() {
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
 
-  const token = useMemo(() => {
-    if (typeof window === "undefined") {
-      return "";
-    }
-
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get("token") || "";
+    setToken(params.get("token") || "");
+    setPageReady(true);
   }, []);
 
   async function acceptInvitation() {
@@ -57,7 +57,12 @@ export default function AcceptInvitePage() {
       const result = await response.json();
 
       if (!response.ok) {
-        setError(JSON.stringify(result));
+        const message =
+          result?.error?.message ||
+          result?.message ||
+          "Could not accept invitation.";
+
+        setError(Array.isArray(message) ? message.join(", ") : message);
         return;
       }
 
@@ -72,6 +77,18 @@ export default function AcceptInvitePage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (!pageReady) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100">
+        <section className="mx-auto flex min-h-screen max-w-lg items-center px-6 py-8">
+          <div className="w-full rounded-3xl border border-slate-800 bg-slate-900 p-6 text-center shadow-2xl">
+            <p className="text-slate-300">Loading invitation...</p>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   return (
@@ -132,7 +149,7 @@ export default function AcceptInvitePage() {
 
           <button
             onClick={acceptInvitation}
-            disabled={submitting || !token}
+            disabled={submitting || !token || Boolean(success)}
             className="mt-6 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white shadow-lg shadow-blue-900/30 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Accepting Invitation..." : "Accept Invitation"}

@@ -6,9 +6,9 @@
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
+import { ChangePasswordDto } from "./dto/change-password.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
-import { ChangePasswordDto } from "./dto/change-password.dto";
 
 @Injectable()
 export class AuthService {
@@ -40,8 +40,11 @@ export class AuthService {
       }
     }
 
-    if (dto.role === "OPERATOR_ADMIN" && !dto.operatorId) {
-      throw new BadRequestException("operatorId is required for operator admins");
+    if (
+      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER") &&
+      !dto.operatorId
+    ) {
+      throw new BadRequestException("operatorId is required for operator staff");
     }
 
     if (dto.operatorId) {
@@ -65,32 +68,70 @@ export class AuthService {
         email: dto.email,
         passwordHash,
         role: dto.role,
-        operatorId: dto.operatorId
+        operatorId: dto.operatorId,
+        isActive: true,
+        mustChangePassword: false
       }
     });
+
+    if (
+      dto.operatorId &&
+      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER")
+    ) {
+      await this.prisma.operatorStaff.upsert({
+        where: {
+          userId_operatorId_role: {
+            userId: user.id,
+            operatorId: dto.operatorId,
+            role: dto.role
+          }
+        },
+        update: {
+          isActive: true
+        },
+        create: {
+          userId: user.id,
+          operatorId: dto.operatorId,
+          role: dto.role,
+          isActive: true
+        }
+      });
+    }
 
     return this.buildAuthResponse(user);
   }
 
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({
-      where: {
-        email: dto.email
-      }
-    });
+    const user = dto.email
+      ? await this.prisma.user.findUnique({
+          where: {
+            email: dto.email
+          }
+        })
+      : await this.prisma.user.findUnique({
+          where: {
+            phoneNumber: dto.phoneNumber
+          }
+        });
 
-    if (!user || !user.passwordHash) {
-      throw new UnauthorizedException("Invalid email or password");
+    if (!user) {
+      throw new UnauthorizedException("Invalid login credentials");
     }
 
-    if (!user.isActive) {
+   if (!user.isActive) {
       throw new UnauthorizedException("User account is disabled");
+    }
+
+    if (!user.passwordHash) {
+      throw new UnauthorizedException(
+        "This account does not have a password set. Please use your invitation link or reset your password."
+      );
     }
 
     const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
 
     if (!passwordValid) {
-      throw new UnauthorizedException("Invalid email or password");
+      throw new UnauthorizedException("Invalid login credentials");
     }
 
     return this.buildAuthResponse(user);
@@ -118,8 +159,19 @@ export class AuthService {
       throw new UnauthorizedException("User not found");
     }
 
-    return user;
+    if (!user.isActive) {
+      throw new UnauthorizedException("User account is disabled");
+    }
+
+    const membershipInfo = await this.getMembershipInfo(user.id, user.role);
+
+    return {
+      ...user,
+      operatorId: membershipInfo.activeOperatorId ?? user.operatorId,
+      memberships: membershipInfo.memberships
+    };
   }
+
   async changePassword(userId: string, dto: ChangePasswordDto) {
     const user = await this.prisma.user.findUnique({
       where: {
@@ -145,7 +197,9 @@ export class AuthService {
     }
 
     if (dto.currentPassword === dto.newPassword) {
-      throw new BadRequestException("New password must be different from current password");
+      throw new BadRequestException(
+        "New password must be different from current password"
+      );
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
@@ -165,7 +219,8 @@ export class AuthService {
       message: "Password changed successfully"
     };
   }
-  private buildAuthResponse(user: {
+
+  private async buildAuthResponse(user: {
     id: string;
     fullName: string | null;
     phoneNumber: string;
@@ -173,20 +228,20 @@ export class AuthService {
     role: string;
     operatorId: string | null;
     mustChangePassword?: boolean;
-    
   }) {
+    const membershipInfo = await this.getMembershipInfo(user.id, user.role);
+
+    const activeOperatorId = membershipInfo.activeOperatorId ?? user.operatorId;
+
     const payload = {
       sub: user.id,
       email: user.email,
       phoneNumber: user.phoneNumber,
       role: user.role,
-      operatorId: user.operatorId
+      operatorId: activeOperatorId
     };
 
-    const accessToken = this.jwtService.sign(payload, {
-      secret: process.env.JWT_ACCESS_SECRET || "change_this_access_secret",
-      expiresIn: "1h"
-    });
+    const accessToken = await this.jwtService.signAsync(payload);
 
     return {
       accessToken,
@@ -196,9 +251,56 @@ export class AuthService {
         phoneNumber: user.phoneNumber,
         email: user.email,
         role: user.role,
-        operatorId: user.operatorId,
-        mustChangePassword: user.mustChangePassword ?? false
+        operatorId: activeOperatorId,
+        mustChangePassword: user.mustChangePassword ?? false,
+        memberships: membershipInfo.memberships
       }
+    };
+  }
+
+  private async getMembershipInfo(userId: string, role: string) {
+    if (role !== "OPERATOR_ADMIN" && role !== "DRIVER") {
+      return {
+        activeOperatorId: null,
+        memberships: []
+      };
+    }
+
+    const memberships = await this.prisma.operatorStaff.findMany({
+      where: {
+        userId,
+        role
+      },
+      include: {
+        operator: {
+          select: {
+            id: true,
+            legalName: true,
+            tradingName: true,
+            status: true
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    const activeMembership = memberships.find(
+      (membership) =>
+        membership.isActive && membership.operator.status === "APPROVED"
+    );
+
+    return {
+      activeOperatorId: activeMembership?.operatorId ?? null,
+      memberships: memberships.map((membership) => ({
+        id: membership.id,
+        operatorId: membership.operatorId,
+        role: membership.role,
+        isActive: membership.isActive,
+        createdAt: membership.createdAt,
+        operator: membership.operator
+      }))
     };
   }
 }
