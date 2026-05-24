@@ -93,11 +93,11 @@ export class TicketsService {
         action: "TICKET_DRIVER_VERIFY_INVALID",
         entityType: "Ticket",
         entityId: ticket.id,
-        metadata: {
-          ticketNumber: ticket.ticketNumber,
+        metadata: this.buildTicketAuditMetadata(ticket, user, {
           reason: validation.reason,
-          operatorId: ticket.trip.operatorId
-        }
+          ticketStatus: ticket.status,
+          bookingStatus: ticket.booking.status
+        })
       });
 
       return {
@@ -117,16 +117,17 @@ export class TicketsService {
       }
     });
 
-    await this.audit.log({
-      actorUserId: user.sub,
-      action: "TICKET_DRIVER_VERIFY_VALID",
-      entityType: "Ticket",
-      entityId: ticket.id,
-      metadata: {
-        ticketNumber: ticket.ticketNumber,
-        operatorId: ticket.trip.operatorId
-      }
-    });
+  await this.audit.log({
+    actorUserId: user.sub,
+    action: "TICKET_DRIVER_VERIFY_VALID",
+    entityType: "Ticket",
+    entityId: ticket.id,
+    metadata: this.buildTicketAuditMetadata(ticket, user, {
+      reason: "Ticket verified by driver",
+      ticketStatus: ticket.status,
+      bookingStatus: ticket.booking.status
+    })
+  });
 
     return {
       valid: true,
@@ -222,11 +223,13 @@ export class TicketsService {
           action: "TICKET_MARKED_USED",
           entityType: "Ticket",
           entityId: ticket.id,
-          metadata: {
-            ticketNumber: ticket.ticketNumber,
-            bookingId: ticket.bookingId,
-            operatorId: ticket.trip.operatorId
-          }
+          metadata: this.buildTicketAuditMetadata(ticket, user, {
+            reason: "Passenger boarded",
+            previousTicketStatus: ticket.status,
+            newTicketStatus: "USED",
+            previousBookingStatus: ticket.booking.status,
+            newBookingStatus: "USED"
+          })
         }
       });
 
@@ -322,5 +325,29 @@ export class TicketsService {
     throw new ForbiddenException(
       "You cannot access a ticket that belongs to another operator"
     );
+  }
+
+
+  private buildTicketAuditMetadata(ticket: {
+    id: string;
+    ticketNumber: string | null;
+    bookingId: string;
+    tripId: string;
+    trip: {
+      operatorId: string;
+    };
+  }, user: AuthUserPayload, extra?: Record<string, unknown>) {
+    return {
+      ticketId: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      bookingId: ticket.bookingId,
+      tripId: ticket.tripId,
+      ticketOperatorId: ticket.trip.operatorId,
+      activeUserOperatorId: user.operatorId ?? null,
+      operatorAccessMatched: user.operatorId === ticket.trip.operatorId,
+      driverUserId: user.sub,
+      driverRole: user.role,
+      ...extra
+    };
   }
 }
