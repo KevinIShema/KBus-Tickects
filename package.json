@@ -16,7 +16,14 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yml,yaml}\"",
     "db:migrate": "pnpm --filter @kbus/database db:migrate",
     "db:generate": "pnpm --filter @kbus/database db:generate",
-    "db:studio": "pnpm --filter @kbus/database db:studio"
+    "db:studio": "pnpm --filter @kbus/database db:studio",
+
+
+    "build:api": "pnpm --filter api build",
+    "build:admin": "pnpm --filter admin-panel build",
+    "build:operator": "pnpm --filter operator-portal build",
+    "build:web": "pnpm build:admin && pnpm build:operator",
+    "build:prod-check": "pnpm --filter api build && pnpm --filter admin-panel build && pnpm --filter operator-portal build"
   },
   "devDependencies": {
     "eslint": "latest",
