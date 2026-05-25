@@ -5,7 +5,12 @@
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { ConfirmCheckoutDto } from "./dto/confirm-checkout.dto";
-import { NotificationsService } from "../notifications/notifications.service";
+import { PaymentsService } from "../payments/payments.service";
+import { FiscalService } from "../fiscal/fiscal.service";
+import {
+  FiscalDocumentStatus,
+  PaymentStatus
+} from "@prisma/client";
 
 type LockedTripRow = {
   id: string;
@@ -15,6 +20,7 @@ type LockedTripRow = {
   confirmedCount: number;
   priceRwf: number;
   status: string;
+  departureTime: Date;
   bookingClosesAt: Date;
 };
 
@@ -22,7 +28,8 @@ type LockedTripRow = {
 export class CheckoutService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly notifications: NotificationsService
+    private readonly paymentsService: PaymentsService,
+    private readonly fiscalService: FiscalService
   ) {}
 
   async confirm(dto: ConfirmCheckoutDto) {
@@ -44,7 +51,9 @@ export class CheckoutService {
       }
 
       if (seatHold.expiresAt <= now) {
-        throw new BadRequestException("Seat hold has expired. Please search again.");
+        throw new BadRequestException(
+          "Seat hold has expired. Please search again."
+        );
       }
 
       const rows = await tx.$queryRaw<LockedTripRow[]>`
@@ -56,6 +65,7 @@ export class CheckoutService {
           "confirmedCount",
           "priceRwf",
           status,
+          "departureTime",
           "bookingClosesAt"
         FROM "Trip"
         WHERE id = ${seatHold.tripId}
@@ -72,8 +82,19 @@ export class CheckoutService {
         throw new BadRequestException("Trip is not open for booking");
       }
 
+      if (trip.departureTime <= now) {
+        throw new BadRequestException("This trip has already departed.");
+      }
+
       if (trip.bookingClosesAt <= now) {
-        throw new BadRequestException("Booking has already closed for this trip");
+        throw new BadRequestException("Booking is closed for this trip.");
+      }
+
+      const availableSeats =
+        trip.capacity - trip.confirmedCount - trip.reservedCount;
+
+      if (availableSeats < seatHold.passengerCount) {
+        throw new BadRequestException("Not enough seats available.");
       }
 
       const operator = await tx.operator.findUnique({
@@ -84,6 +105,21 @@ export class CheckoutService {
 
       if (!operator) {
         throw new NotFoundException("Operator not found");
+      }
+
+      const fullTrip = await tx.trip.findUnique({
+        where: {
+          id: trip.id
+        },
+        include: {
+          operator: true,
+          route: true,
+          bus: true
+        }
+      });
+
+      if (!fullTrip) {
+        throw new NotFoundException("Trip not found after checkout");
       }
 
       const totalAmountRwf = trip.priceRwf * seatHold.passengerCount;
@@ -100,7 +136,6 @@ export class CheckoutService {
 
       const bookingRef = this.generateReference("KB-INT");
       const ticketRef = this.generateReference("TKT-INT");
-      const providerRef = this.generateReference("MOCK-MOMO");
 
       const publicNumbers = await this.generateDailyPublicNumbers(tx);
 
@@ -121,17 +156,21 @@ export class CheckoutService {
         }
       });
 
+      const paymentResult = await this.paymentsService.initiatePayment({
+        bookingId: booking.id,
+        phoneNumber: booking.phoneNumber,
+        amountRwf: booking.totalAmountRwf,
+        description: `K-BUS ticket payment for booking ${booking.bookingNumber}`
+      });
+
       const payment = await tx.payment.create({
         data: {
           bookingId: booking.id,
-          provider: "MOCK_MOMO",
-          providerRef,
-          phoneNumber: dto.phoneNumber,
-          amountRwf: totalAmountRwf,
-          status: "SUCCESSFUL",
-          rawResponse: {
-            message: "Mock payment successful. Replace with real MoMo callback later."
-          }
+          phoneNumber: booking.phoneNumber,
+          provider: paymentResult.provider,
+          providerRef: paymentResult.providerReference,
+          amountRwf: booking.totalAmountRwf,
+          status: this.mapPaymentStatus(paymentResult.status)
         }
       });
 
@@ -152,33 +191,59 @@ export class CheckoutService {
         }
       });
 
-      const operatorReceipt = await tx.fiscalDocument.create({
-        data: {
+      const passengerReceiptProviderResult =
+        await this.fiscalService.issueDocument({
           bookingId: booking.id,
-          operatorId: operator.id,
+          operatorId: trip.operatorId,
           documentType: "OPERATOR_PASSENGER_RECEIPT",
-          status: "MOCKED",
-          sellerName: operator.legalName,
+          sellerName: operator.tradingName,
           sellerTin: operator.tin,
           buyerName: booking.passengerName,
-          buyerPhone: booking.phoneNumber,
+          buyerTin: null,
+          grossAmountRwf: booking.totalAmountRwf,
+          taxCategory: "EXEMPT"
+        });
+
+      const passengerReceipt = await tx.fiscalDocument.create({
+        data: {
+          bookingId: booking.id,
+          operatorId: trip.operatorId,
+          documentType: "OPERATOR_PASSENGER_RECEIPT",
+          status: FiscalDocumentStatus[passengerReceiptProviderResult.status],
+          sellerName: operator.tradingName,
+          sellerTin: operator.tin,
+          buyerName: booking.passengerName,
+          buyerTin: null,
           itemName: `Passenger bus ticket - ${publicNumbers.ticketNumber}`,
-          grossAmountRwf: totalAmountRwf,
+          grossAmountRwf: booking.totalAmountRwf,
           vatAmountRwf: 0,
           taxCategory: "EXEMPT",
-          platformCommissionRwf,
-          operatorPayoutRwf,
-          mockInvoiceNumber: this.generateReference("MOCK-OP-EBM"),
-          verificationCode: this.generateReference("VERIFY")
+          platformCommissionRwf: 0,
+          operatorPayoutRwf: booking.totalAmountRwf,
+          mockInvoiceNumber: passengerReceiptProviderResult.invoiceNumber,
+          verificationCode: passengerReceiptProviderResult.verificationCode
         }
       });
+
+      const platformInvoiceProviderResult =
+        await this.fiscalService.issueDocument({
+          bookingId: booking.id,
+          operatorId: trip.operatorId,
+          documentType: "PLATFORM_COMMISSION_INVOICE",
+          sellerName: "K-BUS Platform Ltd",
+          sellerTin: "PLATFORM-TIN-TBD",
+          buyerName: operator.legalName,
+          buyerTin: operator.tin,
+          grossAmountRwf: platformCommissionRwf,
+          taxCategory: "VATABLE"
+        });
 
       const platformInvoice = await tx.fiscalDocument.create({
         data: {
           bookingId: booking.id,
           operatorId: operator.id,
           documentType: "PLATFORM_COMMISSION_INVOICE",
-          status: "MOCKED",
+          status: FiscalDocumentStatus[platformInvoiceProviderResult.status],
           sellerName: "K-BUS Platform Ltd",
           sellerTin: "PLATFORM-TIN-TBD",
           buyerName: operator.legalName,
@@ -189,8 +254,8 @@ export class CheckoutService {
           taxCategory: "VATABLE",
           platformCommissionRwf,
           operatorPayoutRwf,
-          mockInvoiceNumber: this.generateReference("MOCK-KBUS-INV"),
-          verificationCode: this.generateReference("VERIFY")
+          mockInvoiceNumber: platformInvoiceProviderResult.invoiceNumber,
+          verificationCode: platformInvoiceProviderResult.verificationCode
         }
       });
 
@@ -217,22 +282,6 @@ export class CheckoutService {
         }
       });
 
-
-      const fullTrip = await tx.trip.findUnique({
-        where: {
-          id: trip.id
-        },
-        include: {
-          operator: true,
-          route: true,
-          bus: true
-        }
-      });
-
-      if (!fullTrip) {
-        throw new NotFoundException("Trip not found after checkout");
-      }
-
       const smsFallbackMessage = [
         `K-BUS Ticket ${ticket.ticketNumber}`,
         `Booking ${booking.bookingNumber}`,
@@ -243,51 +292,47 @@ export class CheckoutService {
         `Show this ticket number to the driver if QR is unavailable.`
       ].join("\n");
 
-
-      await this.notifications.createMockSms({
-        recipient: booking.phoneNumber,
-        message: smsFallbackMessage,
-        entityType: "Booking",
-        entityId: booking.id,
-        metadata: {
-          bookingId: booking.id,
-          bookingNumber: booking.bookingNumber,
-          ticketId: ticket.id,
-          ticketNumber: ticket.ticketNumber,
-          operatorId: fullTrip.operatorId,
-          tripId: fullTrip.id
+      await tx.notificationLog.create({
+        data: {
+          channel: "SMS",
+          provider: "MOCK_SMS",
+          recipient: booking.phoneNumber,
+          subject: "K-BUS Ticket",
+          message: smsFallbackMessage,
+          status: "SENT",
+          entityType: "Ticket",
+          entityId: ticket.id,
+          metadata: {
+            bookingId: booking.id,
+            bookingNumber: booking.bookingNumber,
+            ticketId: ticket.id,
+            ticketNumber: ticket.ticketNumber,
+            operatorId: trip.operatorId,
+            tripId: trip.id
+          }
         }
       });
 
       return {
-        booking: {
-          id: booking.id,
-          bookingNumber: booking.bookingNumber,
-          passengerName: booking.passengerName,
-          phoneNumber: booking.phoneNumber,
-          passengerCount: booking.passengerCount,
-          totalAmountRwf: booking.totalAmountRwf,
-          status: booking.status
-        },
-        payment: {
-          id: payment.id,
-          provider: payment.provider,
-          amountRwf: payment.amountRwf,
-          status: payment.status
-        },
-        ticket: {
-          id: ticket.id,
-          ticketNumber: ticket.ticketNumber,
-          qrPayload: ticket.qrPayload,
-          status: ticket.status
-        },
+        message: "Checkout completed successfully",
+        booking,
+        payment,
+        ticket,
         passengerReceipt: {
-          invoiceNumber: operatorReceipt.mockInvoiceNumber,
-          verificationCode: operatorReceipt.verificationCode,
-          sellerName: operatorReceipt.sellerName,
-          sellerTin: operatorReceipt.sellerTin,
-          amountRwf: operatorReceipt.grossAmountRwf,
-          taxCategory: operatorReceipt.taxCategory
+          invoiceNumber: passengerReceipt.mockInvoiceNumber,
+          verificationCode: passengerReceipt.verificationCode,
+          sellerName: passengerReceipt.sellerName,
+          sellerTin: passengerReceipt.sellerTin,
+          amountRwf: passengerReceipt.grossAmountRwf,
+          taxCategory: passengerReceipt.taxCategory
+        },
+        platformInvoice: {
+          invoiceNumber: platformInvoice.mockInvoiceNumber,
+          verificationCode: platformInvoice.verificationCode,
+          sellerName: platformInvoice.sellerName,
+          sellerTin: platformInvoice.sellerTin,
+          amountRwf: platformInvoice.grossAmountRwf,
+          taxCategory: platformInvoice.taxCategory
         },
         passengerTicket: {
           ticketNumber: ticket.ticketNumber,
@@ -318,81 +363,95 @@ export class CheckoutService {
             phoneNumber: fullTrip.operator.phoneNumber
           },
           operatorReceipt: {
-            receiptNumber: operatorReceipt.mockInvoiceNumber,
-            verificationCode: operatorReceipt.verificationCode,
-            sellerName: operatorReceipt.sellerName,
-            sellerTin: operatorReceipt.sellerTin,
-            amountRwf: operatorReceipt.grossAmountRwf,
-            taxCategory: operatorReceipt.taxCategory
+            receiptNumber: passengerReceipt.mockInvoiceNumber,
+            verificationCode: passengerReceipt.verificationCode,
+            sellerName: passengerReceipt.sellerName,
+            sellerTin: passengerReceipt.sellerTin,
+            amountRwf: passengerReceipt.grossAmountRwf,
+            taxCategory: passengerReceipt.taxCategory
           },
           smsFallback: {
             phoneNumber: booking.phoneNumber,
             message: smsFallbackMessage
           }
-        },
-        settlement: {
-          grossTicketSalesRwf: totalAmountRwf,
-          platformCommissionRwf,
-          operatorPayoutRwf,
-          platformInvoiceNumber: platformInvoice.mockInvoiceNumber
-        },
-        message: "Booking confirmed, ticket issued, and mock EBM documents created."
+        }
       };
     });
   }
 
-  private async generateDailyPublicNumbers(tx: any) {
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const numericCode = this.generateRandomNumericCode(8);
+  private mapPaymentStatus(status: "PENDING" | "SUCCESS" | "FAILED") {
+    if (status === "SUCCESS") {
+      return PaymentStatus.SUCCESSFUL;
+    }
 
-      const existingTicket = await tx.ticket.findUnique({
-        where: {
-          ticketNumber: numericCode
+    if (status === "FAILED") {
+      return PaymentStatus.FAILED;
+    }
+
+    return PaymentStatus.PENDING;
+  }
+
+    
+
+    private generateReference(prefix: string) {
+      return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+    }
+
+    private async generateDailyPublicNumbers(tx: any) {
+      const bookingNumber = await this.generateUniqueEightDigitNumber(
+        tx,
+        "booking"
+      );
+
+      const ticketNumber = await this.generateUniqueEightDigitNumber(
+        tx,
+        "ticket"
+      );
+
+      return {
+        bookingNumber,
+        ticketNumber
+      };
+   }
+
+  private async generateUniqueEightDigitNumber(
+    tx: any,
+    type: "booking" | "ticket"
+  ) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const value = String(Math.floor(10000000 + Math.random() * 90000000));
+
+      if (type === "booking") {
+        const existing = await tx.booking.findFirst({
+          where: {
+            bookingNumber: value
+          },
+          select: {
+            id: true
+          }
+        });
+
+        if (!existing) {
+          return value;
         }
-      });
+      }
 
-      const existingBooking = await tx.booking.findUnique({
-        where: {
-          bookingNumber: numericCode
+      if (type === "ticket") {
+        const existing = await tx.ticket.findFirst({
+          where: {
+            ticketNumber: value
+          },
+          select: {
+            id: true
+          }
+        });
+
+        if (!existing) {
+          return value;
         }
-      });
-
-      if (!existingTicket && !existingBooking) {
-        return {
-          ticketNumber: numericCode,
-          bookingNumber: numericCode
-        };
       }
     }
 
-    throw new BadRequestException("Could not generate a unique public ticket number");
-  }
-
-  private generateRandomNumericCode(length: number) {
-    let code = "";
-
-    for (let index = 0; index < length; index++) {
-      code += Math.floor(Math.random() * 10).toString();
-    }
-
-    if (code.startsWith("0")) {
-      code = "1" + code.slice(1);
-    }
-
-    return code;
-  }
-  private getDateCode() {
-    const now = new Date();
-    const yy = String(now.getFullYear()).slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const dd = String(now.getDate()).padStart(2, "0");
-
-    return `${yy}${mm}${dd}`;
-  }
-
-  private generateReference(prefix: string) {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substring(2, 8).toUpperCase();
-    return `${prefix}-${timestamp}-${random}`;
+    throw new BadRequestException("Could not generate public ticket number.");
   }
 }
