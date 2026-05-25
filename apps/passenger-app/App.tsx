@@ -1103,6 +1103,9 @@
 
 
 import { useState } from "react";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { Picker } from "@react-native-picker/picker";
+import { RWANDA_DISTRICTS } from "./src/constants/rwandaDistricts";
 import {
   ActivityIndicator,
   Alert,
@@ -1311,7 +1314,7 @@ function getQrPayload(result: CheckoutResponse | null) {
 export default function App() {
   const [step, setStep] = useState<AppStep>("SEARCH");
 
-  const [origin, setOrigin] = useState("Kigali");
+  const [origin, setOrigin] = useState("Nyarugenge");
   const [destination, setDestination] = useState("Musanze");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [passengers, setPassengers] = useState("1");
@@ -1336,6 +1339,8 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
   const [lookingUpTicket, setLookingUpTicket] = useState(false);
+
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   async function fetchTripsFromEndpoint(path: string) {
     const response = await fetch(`${API_BASE_URL}${path}`);
@@ -1585,27 +1590,54 @@ export default function App() {
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Search Trips</Text>
 
-              <Text style={styles.label}>From</Text>
-              <TextInput
-                value={origin}
-                onChangeText={setOrigin}
-                style={styles.input}
-              />
+              <Text style={styles.label}>From District</Text>
+              <View style={styles.pickerBox}>
+                <Picker
+                  selectedValue={origin}
+                  onValueChange={(value) => setOrigin(value)}
+                  style={styles.picker}
+                >
+                  {RWANDA_DISTRICTS.map((district) => (
+                    <Picker.Item key={district} label={district} value={district} />
+                  ))}
+                </Picker>
+              </View>
 
-              <Text style={styles.label}>To</Text>
-              <TextInput
-                value={destination}
-                onChangeText={setDestination}
-                style={styles.input}
-              />
+              <Text style={styles.label}>To District</Text>
+              <View style={styles.pickerBox}>
+                <Picker
+                  selectedValue={destination}
+                  onValueChange={(value) => setDestination(value)}
+                  style={styles.picker}
+                >
+                  {RWANDA_DISTRICTS.map((district) => (
+                    <Picker.Item key={district} label={district} value={district} />
+                  ))}
+                </Picker>
+              </View>
 
-              <Text style={styles.label}>Date</Text>
-              <TextInput
-                value={date}
-                onChangeText={setDate}
-                placeholder="YYYY-MM-DD"
-                style={styles.input}
-              />
+              <Text style={styles.label}>Travel Date</Text>
+              <TouchableOpacity
+                style={styles.dateButton}
+                onPress={() => setShowDatePicker(true)}
+              >
+                <Text style={styles.dateButtonText}>{date}</Text>
+              </TouchableOpacity>
+
+              {showDatePicker && (
+                <DateTimePicker
+                  value={new Date(`${date}T12:00:00`)}
+                  mode="date"
+                  minimumDate={new Date()}
+                  onChange={(_, selectedDate) => {
+                    setShowDatePicker(false);
+
+                    if (selectedDate) {
+                      setDate(selectedDate.toISOString().slice(0, 10));
+                    }
+                  }}
+                />
+              )}
 
               <Text style={styles.label}>Passengers</Text>
               <TextInput
@@ -2198,5 +2230,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 24,
     textAlign: "center"
-  }
+  },
+
+  pickerBox: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#ffffff"
+  },
+  picker: {
+    color: "#0f172a"
+  },
+  dateButton: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 12,
+    padding: 14,
+    backgroundColor: "#ffffff"
+  },
+  dateButtonText: {
+    color: "#0f172a",
+    fontSize: 16,
+    fontWeight: "700"
+  },
 });

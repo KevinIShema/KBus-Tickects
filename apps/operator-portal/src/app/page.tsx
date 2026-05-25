@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
@@ -105,6 +106,37 @@ type CreateDriverInvitationResponse = DriverInvitation & {
 };
 
 type OperatorTab = "OVERVIEW" | "TRIPS" | "DRIVERS" | "SETTLEMENT" | "ACCOUNT";
+
+
+const BOOKING_CLOSE_OPTIONS = [
+  { label: "15 minutes before departure", value: "15" },
+  { label: "30 minutes before departure", value: "30" },
+  { label: "1 hour before departure", value: "60" },
+  { label: "2 hours before departure", value: "120" },
+  { label: "3 hours before departure", value: "180" },
+  { label: "6 hours before departure", value: "360" },
+  { label: "1 day before departure", value: "1440" }
+];
+
+function getTodayDateInputValue() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function combineDateAndTimeToIso(dateValue: string, timeValue: string) {
+  const localDate = new Date(`${dateValue}T${timeValue}:00`);
+
+  if (Number.isNaN(localDate.getTime())) {
+    throw new Error("Invalid departure date or time.");
+  }
+
+  return localDate.toISOString();
+}
+
+function subtractMinutesFromIso(isoValue: string, minutes: number) {
+  const date = new Date(isoValue);
+  date.setMinutes(date.getMinutes() - minutes);
+  return date.toISOString();
+}
 
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
@@ -211,8 +243,9 @@ export default function OperatorPortalPage() {
   const [tripForm, setTripForm] = useState({
     routeId: "",
     busId: "",
-    departureTime: "2026-06-03T08:00:00.000Z",
-    bookingClosesAt: "2026-06-03T07:30:00.000Z",
+    departureDate: getTodayDateInputValue(),
+    departureTime: "08:00",
+    bookingClosesMinutesBefore: "30",
     priceRwf: "5000"
   });
 
@@ -239,6 +272,31 @@ export default function OperatorPortalPage() {
     () => trips.filter((trip) => trip.operatorId === user?.operatorId),
     [trips, user?.operatorId]
   );
+
+
+  const upcomingOperatorTrips = useMemo(() => {
+    const now = Date.now();
+
+    return operatorTrips
+      .filter((trip) => new Date(trip.departureTime).getTime() >= now)
+      .sort(
+        (a, b) =>
+          new Date(a.departureTime).getTime() -
+          new Date(b.departureTime).getTime()
+      );
+  }, [operatorTrips]);
+
+  const pastOperatorTrips = useMemo(() => {
+    const now = Date.now();
+
+    return operatorTrips
+      .filter((trip) => new Date(trip.departureTime).getTime() < now)
+      .sort(
+        (a, b) =>
+          new Date(b.departureTime).getTime() -
+          new Date(a.departureTime).getTime()
+      );
+  }, [operatorTrips]);
 
   useEffect(() => {
     restoreSession();
@@ -528,7 +586,9 @@ export default function OperatorPortalPage() {
           destination: routeForm.destination.trim(),
           boardingPoint: routeForm.boardingPoint.trim(),
           dropoffPoint: routeForm.dropoffPoint.trim(),
-          estimatedMinutes: Number(routeForm.estimatedMinutes),
+          estimatedMinutes: routeForm.estimatedMinutes.trim()
+            ? Number(routeForm.estimatedMinutes)
+            : undefined,
           basePriceRwf: Number(routeForm.basePriceRwf)
         })
       });
@@ -554,20 +614,47 @@ export default function OperatorPortalPage() {
       return;
     }
 
+    if (!tripForm.departureDate || !tripForm.departureTime) {
+      setError("Choose a departure date and departure time.");
+      return;
+    }
+
+    const price = Number(tripForm.priceRwf);
+
+    if (!Number.isFinite(price) || price <= 0) {
+      setError("Trip price must be a valid amount greater than zero.");
+      return;
+    }
+
     setLoading(true);
     setError("");
     setMessage("");
 
     try {
+      const departureTimeIso = combineDateAndTimeToIso(
+        tripForm.departureDate,
+        tripForm.departureTime
+      );
+
+      const bookingClosesAtIso = subtractMinutesFromIso(
+        departureTimeIso,
+        Number(tripForm.bookingClosesMinutesBefore)
+      );
+
+      if (new Date(departureTimeIso).getTime() <= Date.now()) {
+        setError("Departure time must be in the future.");
+        return;
+      }
+
       await requestJson("/api/trips", {
         method: "POST",
         body: JSON.stringify({
           operatorId: user.operatorId,
           routeId: tripForm.routeId,
           busId: tripForm.busId,
-          departureTime: tripForm.departureTime.trim(),
-          bookingClosesAt: tripForm.bookingClosesAt.trim(),
-          priceRwf: Number(tripForm.priceRwf)
+          departureTime: departureTimeIso,
+          bookingClosesAt: bookingClosesAtIso,
+          priceRwf: price
         })
       });
 
@@ -946,20 +1033,23 @@ export default function OperatorPortalPage() {
               </Panel>
 
               <Panel title="Create Route">
-                <Field
-                  label="Origin"
+
+                <SelectField
+                  label="Origin District"
                   value={routeForm.origin}
                   onChange={(value) =>
                     setRouteForm({ ...routeForm, origin: value })
                   }
+                  options={RWANDA_DISTRICTS}
                 />
 
-                <Field
-                  label="Destination"
+                <SelectField
+                  label="Destination District"
                   value={routeForm.destination}
                   onChange={(value) =>
                     setRouteForm({ ...routeForm, destination: value })
                   }
+                  options={RWANDA_DISTRICTS}
                 />
 
                 <Field
@@ -1036,21 +1126,51 @@ export default function OperatorPortalPage() {
                   ))}
                 </select>
 
-                <Field
-                  label="Departure Time ISO"
-                  value={tripForm.departureTime}
-                  onChange={(value) =>
-                    setTripForm({ ...tripForm, departureTime: value })
+                <label className="mt-3 block text-sm font-bold text-slate-300">
+                  Departure Date
+                </label>
+                <input
+                  type="date"
+                  min={getTodayDateInputValue()}
+                  value={tripForm.departureDate}
+                  onChange={(event) =>
+                    setTripForm({ ...tripForm, departureDate: event.target.value })
                   }
+                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
                 />
 
-                <Field
-                  label="Booking Closes At ISO"
-                  value={tripForm.bookingClosesAt}
-                  onChange={(value) =>
-                    setTripForm({ ...tripForm, bookingClosesAt: value })
+                <label className="mt-3 block text-sm font-bold text-slate-300">
+                  Departure Time
+                </label>
+                <input
+                  type="time"
+                  step={300}
+                  value={tripForm.departureTime}
+                  onChange={(event) =>
+                    setTripForm({ ...tripForm, departureTime: event.target.value })
                   }
+                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
                 />
+
+                <label className="mt-3 block text-sm font-bold text-slate-300">
+                  Booking Closes
+                </label>
+                <select
+                  value={tripForm.bookingClosesMinutesBefore}
+                  onChange={(event) =>
+                    setTripForm({
+                      ...tripForm,
+                      bookingClosesMinutesBefore: event.target.value
+                    })
+                  }
+                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                >
+                  {BOOKING_CLOSE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
 
                 <Field
                   label="Price RWF"
@@ -1064,26 +1184,10 @@ export default function OperatorPortalPage() {
                   Create Trip
                 </ActionButton>
               </Panel>
-            </div>
 
-            <div className="mt-8 grid gap-6 lg:grid-cols-3">
-              <ListPanel title={`Buses (${operatorBuses.length})`}>
-                {operatorBuses.map((bus) => (
-                  <div key={bus.id} className="rounded-2xl bg-slate-950 p-4">
-                    <p className="font-black">{bus.plateNumber}</p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {bus.capacity} seats · {bus.busType || "Bus"}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {bus.amenities?.join(", ") || "No amenities"}
-                    </p>
-                  </div>
-                ))}
+             
 
-                {operatorBuses.length === 0 && (
-                  <EmptyText>No buses yet.</EmptyText>
-                )}
-              </ListPanel>
+
 
               <ListPanel title={`Routes (${operatorRoutes.length})`}>
                 {operatorRoutes.map((route) => (
@@ -1105,13 +1209,14 @@ export default function OperatorPortalPage() {
                 )}
               </ListPanel>
 
-              <ListPanel title={`Trips (${operatorTrips.length})`}>
-                {operatorTrips.map((trip) => (
+              <ListPanel title={`Upcoming Trips (${upcomingOperatorTrips.length})`}>
+                {upcomingOperatorTrips.map((trip) => (
                   <div key={trip.id} className="rounded-2xl bg-slate-950 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-black">
                         {trip.route.origin} → {trip.route.destination}
                       </p>
+
                       <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
                         {trip.status}
                       </span>
@@ -1126,8 +1231,8 @@ export default function OperatorPortalPage() {
                     </p>
 
                     <p className="mt-1 text-sm text-slate-400">
-                      Seats: {trip.confirmedCount} confirmed ·{" "}
-                      {trip.reservedCount} held · {trip.capacity} capacity
+                      Seats: {trip.confirmedCount} confirmed · {trip.reservedCount} held ·{" "}
+                      {trip.capacity} capacity
                     </p>
 
                     <p className="mt-1 text-sm font-bold text-emerald-300">
@@ -1136,10 +1241,54 @@ export default function OperatorPortalPage() {
                   </div>
                 ))}
 
-                {operatorTrips.length === 0 && (
-                  <EmptyText>No trips yet.</EmptyText>
+                {upcomingOperatorTrips.length === 0 && (
+                  <EmptyText>No upcoming trips.</EmptyText>
                 )}
               </ListPanel>
+            </div>
+
+
+            <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+              <h2 className="text-2xl font-black">Trip History</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Past trips  details no confusing daily operations.
+              </p>
+
+              <div className="mt-5 space-y-3">
+                {pastOperatorTrips.map((trip) => (
+                  <div key={trip.id} className="rounded-2xl bg-slate-950 p-4 opacity-80">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-black">
+                        {trip.route.origin} → {trip.route.destination}
+                      </p>
+
+                      <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-300">
+                       TRIP HISTORY
+                      </span>
+                    </div>
+
+                    <p className="mt-1 text-sm text-slate-400">
+                      Departed: {formatDate(trip.departureTime)}
+                    </p>
+
+                    <p className="mt-1 text-sm text-slate-400">
+                      Bus: {trip.bus.plateNumber}
+                    </p>
+
+                    <p className="mt-1 text-sm text-slate-400">
+                      Boarded/Sold: {trip.confirmedCount} confirmed
+                    </p>
+
+                    <p className="mt-1 text-sm font-bold text-emerald-300">
+                      {formatRwf(trip.priceRwf)}
+                    </p>
+                  </div>
+                ))}
+
+                {pastOperatorTrips.length === 0 && (
+                  <EmptyText>No trip history yet.</EmptyText>
+                )}
+              </div>
             </div>
           </>
         )}
@@ -1432,6 +1581,8 @@ export default function OperatorPortalPage() {
   );
 }
 
+
+
 function TabButton({
   label,
   active,
@@ -1475,6 +1626,46 @@ function Field({
     </label>
   );
 }
+
+function SelectField({
+  label,
+  value,
+  onChange,
+  options
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+}) {
+  return (
+    <label className="mt-3 block">
+      <span className="text-sm font-bold text-slate-300">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
 
 function Panel({
   title,

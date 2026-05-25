@@ -6,18 +6,22 @@
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateSeatHoldDto } from "./dto/create-seat-hold.dto";
 
+
 type LockedTripRow = {
   id: string;
   capacity: number;
   reservedCount: number;
   confirmedCount: number;
   status: string;
+  departureTime: Date;
   bookingClosesAt: Date;
 };
 
 @Injectable()
 export class SeatHoldsService {
   constructor(private readonly prisma: PrismaService) {}
+
+
 
   async create(dto: CreateSeatHoldDto) {
     const holdMinutes = 5;
@@ -65,6 +69,7 @@ export class SeatHoldsService {
           capacity,
           "reservedCount",
           "confirmedCount",
+          "departureTime",
           status,
           "bookingClosesAt"
         FROM "Trip"
@@ -81,11 +86,20 @@ export class SeatHoldsService {
       if (trip.status !== "OPEN") {
         throw new BadRequestException("Trip is not open for booking");
       }
+      
+      if (trip.departureTime <= now) {
+        throw new BadRequestException("This trip has already departed.");
+      }
+
 
       if (trip.bookingClosesAt <= now) {
         throw new BadRequestException("Booking has already closed for this trip");
       }
+      
 
+      if (trip.status !== "OPEN") {
+        throw new BadRequestException("This trip is not open for booking.");
+      }
       const availableSeats =
         trip.capacity - trip.confirmedCount - trip.reservedCount;
 

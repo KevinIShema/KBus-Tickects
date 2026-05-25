@@ -21,29 +21,18 @@ export class SearchService {
     const trips = await this.prisma.trip.findMany({
       where: {
         status: "OPEN",
-        operator: {
-          status: "APPROVED"
+        departureTime: {
+          gte: startOfDay,
+          lte: endOfDay,
+          gt: now
         },
-    
         bookingClosesAt: {
           gt: now
         },
-        departureTime: {
-          gte: startOfDay,
-          lte: endOfDay
-        },
         route: {
-          origin: {
-            contains: query.origin,
-            mode: "insensitive"
-          },
-          destination: {
-            contains: query.destination,
-            mode: "insensitive"
-          }
-      
+          origin: query.origin,
+          destination: query.destination
         }
-        
       },
       include: {
         operator: true,
@@ -76,6 +65,7 @@ export class SearchService {
           },
           bus: {
             id: trip.bus.id,
+            plateNumber: trip.bus.plateNumber,
             busType: trip.bus.busType,
             amenities: trip.bus.amenities
           },
