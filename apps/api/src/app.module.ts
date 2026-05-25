@@ -21,7 +21,8 @@ import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
 import { OperatorDriversModule } from "./modules/operator-drivers/operator-drivers.module";
 import { InvitationsModule } from "./modules/invitations/invitations.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
-
+import { PaymentsModule } from "./modules/payments/payments.module";
+import { FiscalModule } from "./modules/fiscal/fiscal.module";
 
 @Module({
   imports: [
@@ -53,7 +54,9 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
     OperatorDriversModule,
     InvitationsModule,
     NotificationsModule,
-    AdminSettlementsModule
+    AdminSettlementsModule,
+    PaymentsModule,
+    FiscalModule
     
   ],
   controllers: [],
