@@ -133,30 +133,38 @@ export class TicketsService {
 
     return {
       valid: true,
-      reason: "Ticket is valid",
+      message: "Ticket is valid for boarding",
       ticket: {
         id: ticket.id,
         ticketNumber: ticket.ticketNumber,
         status: ticket.status,
-        passengerName: ticket.booking.passengerName,
-        phoneNumber: ticket.booking.phoneNumber,
-        passengerCount: ticket.booking.passengerCount,
-        bookingNumber: ticket.booking.bookingNumber,
-        route: {
-          origin: ticket.trip.route.origin,
-          destination: ticket.trip.route.destination,
-          boardingPoint: ticket.trip.route.boardingPoint,
-          dropoffPoint: ticket.trip.route.dropoffPoint
+        usedAt: ticket.usedAt,
+        booking: {
+          id: ticket.booking.id,
+          bookingNumber: ticket.booking.bookingNumber,
+          passengerName: ticket.booking.passengerName,
+          phoneNumber: ticket.booking.phoneNumber,
+          passengerCount: ticket.booking.passengerCount,
+          totalAmountRwf: ticket.booking.totalAmountRwf,
+          status: ticket.booking.status
         },
-        operator: {
-          id: ticket.trip.operator.id,
-          tradingName: ticket.trip.operator.tradingName
-        },
-        bus: {
-          plateNumber: ticket.trip.bus.plateNumber,
-          busType: ticket.trip.bus.busType
-        },
-        departureTime: ticket.trip.departureTime
+        trip: {
+          id: ticket.trip.id,
+          departureTime: ticket.trip.departureTime,
+          operatorId: ticket.trip.operatorId,
+          operatorName:
+            ticket.trip.operator?.tradingName || ticket.trip.operator?.legalName,
+          route: {
+            origin: ticket.trip.route?.origin,
+            destination: ticket.trip.route?.destination,
+            boardingPoint: ticket.trip.route?.boardingPoint,
+            dropoffPoint: ticket.trip.route?.dropoffPoint
+          },
+          bus: {
+            plateNumber: ticket.trip.bus?.plateNumber,
+            busType: ticket.trip.bus?.busType
+          }
+        }
       }
     };
   }
@@ -169,7 +177,13 @@ export class TicketsService {
         },
         include: {
           booking: true,
-          trip: true
+          trip: {
+            include: {
+              operator: true,
+              route: true,
+              bus: true
+            }
+          }
         }
       });
 

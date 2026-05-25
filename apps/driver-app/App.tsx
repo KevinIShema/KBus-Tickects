@@ -52,6 +52,43 @@ type AuthUser = {
   }>;
 };
 
+type DriverVerifyResponse = {
+  valid: boolean;
+  message: string;
+  reason?: string;
+  ticket?: {
+    id: string;
+    ticketNumber?: string | null;
+    status: string;
+    usedAt?: string | null;
+    booking: {
+      id: string;
+      bookingNumber?: string | null;
+      passengerName: string;
+      phoneNumber: string;
+      passengerCount: number;
+      totalAmountRwf: number;
+      status: string;
+    };
+    trip: {
+      id: string;
+      departureTime: string;
+      operatorId: string;
+      operatorName?: string | null;
+      route?: {
+        origin?: string | null;
+        destination?: string | null;
+        boardingPoint?: string | null;
+        dropoffPoint?: string | null;
+      };
+      bus?: {
+        plateNumber?: string | null;
+        busType?: string | null;
+      };
+    };
+  };
+};
+
 type VerifyResponse =
   | {
       valid: true;
@@ -126,6 +163,57 @@ function getActiveOperatorName(user: AuthUser | null) {
   );
 }
 
+function formatRwf(value?: number | null) {
+  return `${Number(value || 0).toLocaleString()} RWF`;
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return "N/A";
+  return new Date(value).toLocaleString();
+}
+
+function formatPublicNumber(value?: string | null) {
+  if (!value) return "N/A";
+
+  const clean = value.replace(/\D/g, "");
+
+  if (clean.length === 8) {
+    return `${clean.slice(0, 4)} ${clean.slice(4)}`;
+  }
+
+  return value;
+}
+
+function getReadableApiError(data: unknown) {
+  if (!data || typeof data !== "object") {
+    return "Something went wrong. Please try again.";
+  }
+
+  const record = data as {
+    message?: unknown;
+    error?: {
+      message?: unknown;
+    };
+    reason?: unknown;
+  };
+
+  const message = record.error?.message || record.message || record.reason;
+
+  if (Array.isArray(message)) {
+    return message.join(", ");
+  }
+
+  if (typeof message === "string") {
+    return message;
+  }
+
+  return "Something went wrong. Please try again.";
+}
+
+function cleanTicketInput(value: string) {
+  return value.replace(/\s+/g, "").trim();
+}
+
 export default function App() {
   const [email, setEmail] = useState("driver@example.test");
   const [password, setPassword] = useState("password123");
@@ -135,10 +223,9 @@ export default function App() {
   const [restoringSession, setRestoringSession] = useState(true);
 
   const [ticketCode, setTicketCode] = useState("");
-  const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
-  const [markingUsed, setMarkingUsed] = useState(false);
-  const [result, setResult] = useState<VerifyResponse | null>(null);
+
+  
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
@@ -150,7 +237,11 @@ export default function App() {
   const [newPassword, setNewPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
 
-  
+  const [verifyResult, setVerifyResult] = useState<DriverVerifyResponse | null>(
+  null
+);
+const [verifying, setVerifying] = useState(false);
+const [boarding, setBoarding] = useState(false);
 
   useEffect(() => {
     restoreSession();
@@ -222,7 +313,7 @@ export default function App() {
     setToken("");
     setUser(null);
     setTicketCode("");
-    setResult(null);
+    setVerifyResult(null);
   }
 
   async function changePassword() {
@@ -287,7 +378,7 @@ export default function App() {
   }
 
   async function verifyTicket(codeFromScan?: string) {
-    const cleanedTicketCode = (codeFromScan || ticketCode).trim();
+    const cleanedTicketCode = cleanTicketInput(codeFromScan || ticketCode);
 
     if (!cleanedTicketCode) {
       Alert.alert("Missing ticket number", "Enter or scan a ticket number.");
@@ -299,8 +390,8 @@ export default function App() {
       return;
     }
 
-    setLoading(true);
-    setResult(null);
+    setVerifying(true);
+    setVerifyResult(null);
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/tickets/verify-driver`, {
@@ -323,33 +414,52 @@ export default function App() {
           return;
         }
 
-        Alert.alert("Verification failed", JSON.stringify(data));
+        const message = getReadableApiError(data);
+
+        setVerifyResult({
+          valid: false,
+          message,
+          reason: message
+        });
+
+        Alert.alert("Verification failed", message);
         return;
       }
 
       setTicketCode(cleanedTicketCode);
-      setResult(data);
+      setVerifyResult(data);
     } catch {
-      Alert.alert(
-        "Connection error",
-        "Could not connect to the K-BUS API. Check API server, Wi-Fi, IP address, and Windows Firewall."
-      );
+      const message =
+        "Could not connect to the K-BUS API. Check API server, Wi-Fi, IP address, and Windows Firewall.";
+
+      setVerifyResult({
+        valid: false,
+        message,
+        reason: message
+      });
+
+      Alert.alert("Connection error", message);
     } finally {
-      setLoading(false);
+      setVerifying(false);
     }
   }
 
-  async function markTicketUsed() {
+  async function boardPassenger() {
+    const cleanedTicketCode =
+      cleanTicketInput(verifyResult?.ticket?.ticketNumber || "") ||
+      cleanTicketInput(ticketCode);
+
     if (!token) {
-      Alert.alert("Login required", "Please login before marking tickets as boarded.");
+      Alert.alert("Login required", "Please login before boarding passengers.");
       return;
     }
 
-    if (!result || !result.valid || !result.ticket.ticketNumber) {
+    if (!cleanedTicketCode) {
+      Alert.alert("Ticket number required", "Verify a ticket first.");
       return;
     }
 
-    setMarkingUsed(true);
+    setBoarding(true);
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/tickets/mark-used`, {
@@ -359,7 +469,7 @@ export default function App() {
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
-          ticketRef: result.ticket.ticketNumber
+          ticketRef: cleanedTicketCode
         })
       });
 
@@ -372,20 +482,47 @@ export default function App() {
           return;
         }
 
-        Alert.alert("Could not mark ticket used", JSON.stringify(data));
+        const message = getReadableApiError(data);
+
+        setVerifyResult((previous) =>
+          previous
+            ? {
+                ...previous,
+                valid: false,
+                message,
+                reason: message
+              }
+            : {
+                valid: false,
+                message,
+                reason: message
+              }
+        );
+
+        Alert.alert("Could not board passenger", message);
         return;
       }
 
-      Alert.alert("Boarding confirmed", "Ticket marked as used.");
-      setTicketCode(result.ticket.ticketNumber);
-      await verifyTicket(result.ticket.ticketNumber);
-    } catch {
-      Alert.alert(
-        "Connection error",
-        "Could not mark ticket as used. Check API connection."
+      Alert.alert("Passenger boarded", "Ticket marked as used successfully.");
+
+      setVerifyResult((previous) =>
+        previous?.ticket
+          ? {
+              ...previous,
+              valid: false,
+              message: "Passenger already boarded with this ticket.",
+              ticket: {
+                ...previous.ticket,
+                status: "USED",
+                usedAt: new Date().toISOString()
+              }
+            }
+          : previous
       );
+    } catch {
+      Alert.alert("Connection error", "Could not connect to the API.");
     } finally {
-      setMarkingUsed(false);
+      setBoarding(false);
     }
   }
 
@@ -483,8 +620,11 @@ export default function App() {
 
           <TextInput
             value={ticketCode}
-            onChangeText={setTicketCode}
-            placeholder="Example: 19545438"
+            onChangeText={(value) => {
+              setTicketCode(value);
+              setVerifyResult(null);
+            }}
+            placeholder="Enter ticket number e.g. 19545438"
             keyboardType="number-pad"
             style={styles.input}
           />
@@ -494,80 +634,114 @@ export default function App() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
+            style={[styles.button, verifying && styles.buttonDisabled]}
             onPress={() => verifyTicket()}
-            disabled={loading}
+            disabled={verifying || boarding}
           >
-            {loading ? (
+            {verifying ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Text style={styles.buttonText}>Verify Ticket Manually</Text>
+              <Text style={styles.buttonText}>Verify Ticket</Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.useButton,
+              (!verifyResult?.valid || boarding || verifying) && styles.buttonDisabled
+            ]}
+            onPress={boardPassenger}
+            disabled={!verifyResult?.valid || boarding || verifying}
+          >
+            {boarding ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.buttonText}>Board Passenger</Text>
             )}
           </TouchableOpacity>
         </View>
 
-        {result && (
+        {verifyResult && (
           <View
             style={[
               styles.resultCard,
-              result.valid ? styles.validCard : styles.invalidCard
+              verifyResult.valid ? styles.validCard : styles.invalidCard
             ]}
           >
             <Text style={styles.resultTitle}>
-              {result.valid ? "VALID TICKET" : "INVALID TICKET"}
+              {verifyResult.valid ? "TICKET VALID" : "TICKET NOT VALID"}
             </Text>
 
-            <Text style={styles.resultReason}>{result.reason}</Text>
+            <Text style={styles.resultReason}>
+              {verifyResult.message || verifyResult.reason}
+            </Text>
 
-            {result.valid ? (
+            {verifyResult.ticket && (
               <View style={styles.details}>
+                <Text style={styles.detailTitle}>Ticket Details</Text>
+
                 <Text style={styles.detailText}>
-                  Passenger: {result.ticket.passengerName}
-                </Text>
-                <Text style={styles.detailText}>
-                  Passengers: {result.ticket.passengerCount}
-                </Text>
-                <Text style={styles.detailText}>
-                  Route: {result.ticket.route.origin} → {result.ticket.route.destination}
-                </Text>
-                <Text style={styles.detailText}>
-                  Boarding: {result.ticket.route.boardingPoint}
-                </Text>
-                <Text style={styles.detailText}>
-                  Drop-off: {result.ticket.route.dropoffPoint}
-                </Text>
-                <Text style={styles.detailText}>
-                  Operator: {result.ticket.operator.tradingName}
-                </Text>
-                <Text style={styles.detailText}>
-                  Bus: {result.ticket.bus.plateNumber}
-                </Text>
-                <Text style={styles.detailText}>
-                  Departure: {new Date(result.ticket.departureTime).toLocaleString()}
-                </Text>
-                <Text style={styles.detailText}>
-                  Booking No: {result.ticket.bookingNumber || "N/A"}
-                </Text>
-                <Text style={styles.detailText}>
-                  Ticket No: {result.ticket.ticketNumber || "N/A"}
+                  Ticket No: {formatPublicNumber(verifyResult.ticket.ticketNumber)}
                 </Text>
 
-                <TouchableOpacity
-                  style={[styles.useButton, markingUsed && styles.buttonDisabled]}
-                  onPress={markTicketUsed}
-                  disabled={markingUsed}
-                >
-                  {markingUsed ? (
-                    <ActivityIndicator color="#ffffff" />
-                  ) : (
-                    <Text style={styles.buttonText}>Mark Passenger Boarded</Text>
-                  )}
-                </TouchableOpacity>
+                <Text style={styles.detailText}>
+                  Status: {verifyResult.ticket.status}
+                </Text>
+
+                {verifyResult.ticket.usedAt && (
+                  <Text style={styles.detailText}>
+                    Used At: {formatDateTime(verifyResult.ticket.usedAt)}
+                  </Text>
+                )}
+
+                <Text style={styles.detailTitle}>Passenger</Text>
+
+                <Text style={styles.detailText}>
+                  Passenger: {verifyResult.ticket.booking.passengerName}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Phone: {verifyResult.ticket.booking.phoneNumber}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Passengers: {verifyResult.ticket.booking.passengerCount}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Fare: {formatRwf(verifyResult.ticket.booking.totalAmountRwf)}
+                </Text>
+
+                <Text style={styles.detailTitle}>Trip</Text>
+
+                <Text style={styles.detailText}>
+                  Route: {verifyResult.ticket.trip.route?.origin || "N/A"} →{" "}
+                  {verifyResult.ticket.trip.route?.destination || "N/A"}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Boarding: {verifyResult.ticket.trip.route?.boardingPoint || "N/A"}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Drop-off: {verifyResult.ticket.trip.route?.dropoffPoint || "N/A"}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Departure: {formatDateTime(verifyResult.ticket.trip.departureTime)}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Operator: {verifyResult.ticket.trip.operatorName || "N/A"}
+                </Text>
+
+                <Text style={styles.detailText}>
+                  Bus: {verifyResult.ticket.trip.bus?.plateNumber || "N/A"}
+                  {verifyResult.ticket.trip.bus?.busType
+                    ? ` · ${verifyResult.ticket.trip.bus.busType}`
+                    : ""}
+                </Text>
               </View>
-            ) : (
-              <Text style={styles.detailText}>
-                Ticket No: {result.ticketNumber || ticketCode}
-              </Text>
             )}
           </View>
         )}
@@ -764,29 +938,38 @@ const styles = StyleSheet.create({
     marginTop: 20
   },
   validCard: {
-    backgroundColor: "#dcfce7"
+    backgroundColor: "#064e3b"
   },
   invalidCard: {
-    backgroundColor: "#fee2e2"
+    backgroundColor: "#7f1d1d"
   },
   resultTitle: {
     fontSize: 24,
     fontWeight: "900",
-    color: "#0f172a",
+    color: "#ffffff",
     marginBottom: 6
   },
   resultReason: {
     fontSize: 16,
-    color: "#334155",
+    color: "#e2e8f0",
     marginBottom: 12
   },
+  detailText: {
+    color: "#e2e8f0",
+    fontSize: 15
+  },
+  detailTitle: {
+    color: "#ffffff",
+    fontSize: 17,
+    fontWeight: "900",
+    marginTop: 10,
+    marginBottom: 4
+  },
+
   details: {
     gap: 6
   },
-  detailText: {
-    color: "#0f172a",
-    fontSize: 15
-  },
+
   footer: {
     color: "#94a3b8",
     fontSize: 12,
