@@ -106,6 +106,8 @@ type CreateDriverInvitationResponse = DriverInvitation & {
   message: string;
 };
 
+type OperatorTab = "OVERVIEW" | "TRIPS" | "DRIVERS" | "SETTLEMENT" | "ACCOUNT";
+
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
 }
@@ -160,6 +162,7 @@ export default function OperatorPortalPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
+  const [activeTab, setActiveTab] = useState<OperatorTab>("OVERVIEW");
 
   const [busForm, setBusForm] = useState({
     plateNumber: "TEST-789-C",
@@ -727,10 +730,10 @@ export default function OperatorPortalPage() {
               Refresh
             </button>
             <button
-              onClick={() => setShowPasswordPanel(!showPasswordPanel)}
+              onClick={() => setActiveTab("ACCOUNT")}
               className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
             >
-              Password
+              Account
             </button>
             <button
               onClick={logout}
@@ -753,34 +756,68 @@ export default function OperatorPortalPage() {
           </div>
         )}
 
-        {showPasswordPanel && (
+        {activeTab === "ACCOUNT" && (
           <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Change Password</h2>
+            <h2 className="text-2xl font-black">Account Security</h2>
             <p className="mt-1 text-sm text-slate-400">
-              Use this after receiving a temporary password from an admin.
+              Manage your operator portal password.
             </p>
 
-            <Field
-              label="Current Password"
-              value={currentPassword}
-              onChange={setCurrentPassword}
-            />
+            <div className="mt-5">
+              <Field
+                label="Current Password"
+                value={currentPassword}
+                onChange={setCurrentPassword}
+              />
 
-            <Field
-              label="New Password"
-              value={newPassword}
-              onChange={setNewPassword}
-            />
+              <Field
+                label="New Password"
+                value={newPassword}
+                onChange={setNewPassword}
+              />
 
-            <button
-              onClick={changePassword}
-              disabled={changingPassword}
-              className="mt-5 rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {changingPassword ? "Changing..." : "Change Password"}
-            </button>
+              <button
+                onClick={changePassword}
+                disabled={changingPassword}
+                className="mt-5 rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {changingPassword ? "Changing..." : "Change Password"}
+              </button>
+            </div>
           </div>
         )}
+
+        <div className="mb-8 flex flex-wrap gap-3">
+          <TabButton
+            label="Overview"
+            active={activeTab === "OVERVIEW"}
+            onClick={() => setActiveTab("OVERVIEW")}
+          />
+
+          <TabButton
+            label="Trips"
+            active={activeTab === "TRIPS"}
+            onClick={() => setActiveTab("TRIPS")}
+          />
+
+          <TabButton
+            label="Drivers"
+            active={activeTab === "DRIVERS"}
+            onClick={() => setActiveTab("DRIVERS")}
+          />
+
+          <TabButton
+            label="Settlement"
+            active={activeTab === "SETTLEMENT"}
+            onClick={() => setActiveTab("SETTLEMENT")}
+          />
+
+          <TabButton
+            label="Account"
+            active={activeTab === "ACCOUNT"}
+            onClick={() => setActiveTab("ACCOUNT")}
+          />
+        </div>
 
         {loading && (
           <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-6 text-slate-300">
@@ -818,65 +855,187 @@ export default function OperatorPortalPage() {
             />
           </div>
         )}
-        <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Invite Driver</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Invite a driver to create their own account and password.
-            </p>
-
-            <Field
-              label="Full Name"
-              value={driverInviteForm.fullName}
-              onChange={(value) =>
-                setDriverInviteForm({ ...driverInviteForm, fullName: value })
-              }
-            />
-
-            <Field
-              label="Phone Number"
-              value={driverInviteForm.phoneNumber}
-              onChange={(value) =>
-                setDriverInviteForm({ ...driverInviteForm, phoneNumber: value })
-              }
-            />
-
-            <Field
-              label="Email"
-              value={driverInviteForm.email}
-              onChange={(value) =>
-                setDriverInviteForm({ ...driverInviteForm, email: value })
-              }
-            />
-
-            <button
-              onClick={createDriverInvitation}
-              disabled={creatingDriverInvite}
-              className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {creatingDriverInvite ? "Creating Invitation..." : "Create Invite Link"}
-            </button>
-
-            {latestInviteLink && (
-              <div className="mt-5 rounded-2xl border border-blue-800 bg-blue-950 p-4">
-                <p className="text-sm font-bold text-blue-100">Invite Link</p>
-                <p className="mt-2 break-all text-sm text-blue-200">
-                  {latestInviteLink}
+        {activeTab === "DRIVERS" && (
+          <>
+            <div className="mt-8 grid gap-6 lg:grid-cols-2">
+              <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+                <h2 className="text-2xl font-black">Invite Driver</h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  Invite a driver to create their own account and password.
                 </p>
+
+                <Field
+                  label="Full Name"
+                  value={driverInviteForm.fullName}
+                  onChange={(value) =>
+                    setDriverInviteForm({ ...driverInviteForm, fullName: value })
+                  }
+                />
+
+                <Field
+                  label="Phone Number"
+                  value={driverInviteForm.phoneNumber}
+                  onChange={(value) =>
+                    setDriverInviteForm({ ...driverInviteForm, phoneNumber: value })
+                  }
+                />
+
+                <Field
+                  label="Email"
+                  value={driverInviteForm.email}
+                  onChange={(value) =>
+                    setDriverInviteForm({ ...driverInviteForm, email: value })
+                  }
+                />
 
                 <button
-                  onClick={() => navigator.clipboard.writeText(latestInviteLink)}
-                  className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"
+                  onClick={createDriverInvitation}
+                  disabled={creatingDriverInvite}
+                  className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Copy Link
+                  {creatingDriverInvite ? "Creating Invitation..." : "Create Invite Link"}
                 </button>
 
-                <p className="mt-3 text-xs text-blue-300">
-                  Email/SMS sending will be connected later. For now, copy this link for testing.
-                </p>
+                {latestInviteLink && (
+                  <div className="mt-5 rounded-2xl border border-blue-800 bg-blue-950 p-4">
+                    <p className="text-sm font-bold text-blue-100">Invite Link</p>
+                    <p className="mt-2 break-all text-sm text-blue-200">
+                      {latestInviteLink}
+                    </p>
+
+                    <button
+                      onClick={() => navigator.clipboard.writeText(latestInviteLink)}
+                      className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"
+                    >
+                      Copy Link
+                    </button>
+
+                    <p className="mt-3 text-xs text-blue-300">
+                      Email/SMS sending will be connected later. For now, copy this link for testing.
+                    </p>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+
+              <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+                <h2 className="text-2xl font-black">Driver Invitations</h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  Pending, accepted, revoked, and expired invitations.
+                </p>
+
+                <div className="mt-5 space-y-3">
+                  {driverInvitations.map((invitation) => (
+                    <div key={invitation.id} className="rounded-2xl bg-slate-950 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-black">
+                            {invitation.fullName || invitation.email}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-400">
+                            {invitation.email}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Phone: {invitation.phoneNumber || "N/A"}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Expires: {formatDate(invitation.expiresAt)}
+                          </p>
+                          {invitation.acceptedAt && (
+                            <p className="mt-1 text-xs text-slate-500">
+                              Accepted: {formatDate(invitation.acceptedAt)}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-col items-end gap-2">
+                          <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold">
+                            {invitation.status}
+                          </span>
+
+                          {invitation.status === "PENDING" && (
+                            <button
+                              onClick={() => revokeDriverInvitation(invitation.id)}
+                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  {driverInvitations.length === 0 && (
+                    <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
+                      No driver invitations found.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+              <h2 className="text-2xl font-black">Drivers</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Accepted driver accounts linked to your operator.
+              </p>
+
+              <div className="mt-5 grid gap-3 md:grid-cols-2">
+                {drivers.map((driver) => (
+                  <div key={driver.id} className="rounded-2xl bg-slate-950 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-black">{driver.fullName || driver.email}</p>
+                        <p className="mt-1 text-sm text-slate-400">
+                          {driver.email || "No email"}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Phone: {driver.phoneNumber}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-2">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-bold ${getDriverStatusClass(
+                            driver
+                          )}`}
+                        >
+                          {getDriverStatusLabel(driver)}
+                        </span>
+
+                        {driver.mustChangePassword && (
+                          <span className="rounded-full bg-blue-900 px-3 py-1 text-xs font-bold text-blue-100">
+                            Temporary password
+                          </span>
+                        )}
+
+                        <button
+                          onClick={() =>
+                            updateDriverStatus(
+                              driver.id,
+                              !(driver.membershipIsActive ?? driver.isActive)
+                            )
+                          }
+                          className="rounded-xl bg-slate-700 px-3 py-2 text-xs font-bold text-white hover:bg-slate-600"
+                        >
+                          {driver.membershipIsActive === false
+                            ? "Enable for Operator"
+                            : "Disable for Operator"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {drivers.length === 0 && (
+                  <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
+                    No accepted drivers found.
+                  </p>
+                )}
+              </div>
+            </div>
+          </>
+        )}
 
           <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
             <h2 className="text-2xl font-black">Driver Invitations</h2>
@@ -933,7 +1092,6 @@ export default function OperatorPortalPage() {
               )}
             </div>
           </div>
-        </div>
 
         <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
           <h2 className="text-2xl font-black">Drivers</h2>
@@ -991,7 +1149,44 @@ export default function OperatorPortalPage() {
             )}
           </div>
         </div>
-        <div className="grid gap-6 lg:grid-cols-3">
+
+
+        {activeTab === "OVERVIEW" && (
+          <div className="grid gap-5 md:grid-cols-3">
+            <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
+              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
+                Operator
+              </p>
+              <p className="mt-3 text-2xl font-black text-white">
+                {operator?.tradingName || "N/A"}
+              </p>
+              <p className="mt-2 text-sm text-slate-400">
+                Status: {operator?.status || "N/A"}
+              </p>
+            </div>
+
+            <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
+              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
+                Trips
+              </p>
+              <p className="mt-3 text-2xl font-black text-white">{trips.length}</p>
+              <p className="mt-2 text-sm text-slate-400">
+                Created trips in your operator account.
+              </p>
+            </div>
+
+            <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
+              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
+                Drivers
+              </p>
+              <p className="mt-3 text-2xl font-black text-white">{drivers.length}</p>
+              <p className="mt-2 text-sm text-slate-400">
+                Accepted driver accounts linked to this operator.
+              </p>
+            </div>
+          </div>
+        )}
+        {/* <div className="grid gap-6 lg:grid-cols-3">
           <Panel title="Create Bus">
             <Field
               label="Plate Number"
@@ -1115,7 +1310,7 @@ export default function OperatorPortalPage() {
               Create Trip
             </ActionButton>
           </Panel>
-        </div>
+        </div> */}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-3">
           <ListPanel title={`Buses (${operatorBuses.length})`}>
@@ -1212,6 +1407,31 @@ function ListPanel({
     </div>
   );
 }
+function TabButton({
+  label,
+  active,
+  onClick
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${
+        active
+          ? "bg-blue-500 text-slate-950"
+          : "bg-slate-900 text-slate-300 hover:bg-slate-800"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+
+
 
 function Field({
   label,
