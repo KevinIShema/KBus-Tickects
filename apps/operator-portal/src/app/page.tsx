@@ -76,8 +76,6 @@ type DriverUser = {
   createdAt: string;
 };
 
-
-
 type SettlementResponse = {
   summary: {
     grossTicketSalesRwf: number;
@@ -114,6 +112,31 @@ function formatRwf(amount: number) {
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString();
+}
+
+function getReadableApiError(data: unknown) {
+  if (!data || typeof data !== "object") {
+    return "Something went wrong.";
+  }
+
+  const record = data as {
+    message?: unknown;
+    error?: {
+      message?: unknown;
+    };
+  };
+
+  const message = record.error?.message || record.message;
+
+  if (Array.isArray(message)) {
+    return message.join(", ");
+  }
+
+  if (typeof message === "string") {
+    return message;
+  }
+
+  return "Something went wrong.";
 }
 
 function getDriverStatusLabel(driver: DriverUser) {
@@ -153,15 +176,20 @@ export default function OperatorPortalPage() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [settlement, setSettlement] = useState<SettlementResponse | null>(null);
 
+  const [drivers, setDrivers] = useState<DriverUser[]>([]);
+  const [driverInvitations, setDriverInvitations] = useState<DriverInvitation[]>(
+    []
+  );
+
   const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  
-  const [showPasswordPanel, setShowPasswordPanel] = useState(false);
+
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
+
   const [activeTab, setActiveTab] = useState<OperatorTab>("OVERVIEW");
 
   const [busForm, setBusForm] = useState({
@@ -188,8 +216,6 @@ export default function OperatorPortalPage() {
     priceRwf: "5000"
   });
 
-  const [drivers, setDrivers] = useState<DriverUser[]>([]);
-  const [driverInvitations, setDriverInvitations] = useState<DriverInvitation[]>([]);
   const [creatingDriverInvite, setCreatingDriverInvite] = useState(false);
   const [latestInviteLink, setLatestInviteLink] = useState("");
 
@@ -201,22 +227,64 @@ export default function OperatorPortalPage() {
 
   const operatorBuses = useMemo(
     () => buses.filter((bus) => bus.operatorId === user?.operatorId),
-    [buses, user]
+    [buses, user?.operatorId]
   );
 
   const operatorRoutes = useMemo(
     () => routes.filter((route) => route.operatorId === user?.operatorId),
-    [routes, user]
+    [routes, user?.operatorId]
   );
 
   const operatorTrips = useMemo(
     () => trips.filter((trip) => trip.operatorId === user?.operatorId),
-    [trips, user]
+    [trips, user?.operatorId]
   );
 
   useEffect(() => {
     restoreSession();
   }, []);
+
+  useEffect(() => {
+    if (token && user?.operatorId) {
+      loadDashboard(token, user.operatorId);
+    }
+  }, [token, user?.operatorId]);
+
+  useEffect(() => {
+    const firstRoute = routes.find(
+      (route) => route.operatorId === user?.operatorId
+    );
+    const firstBus = buses.find((bus) => bus.operatorId === user?.operatorId);
+
+    setTripForm((current) => ({
+      ...current,
+      routeId: current.routeId || firstRoute?.id || "",
+      busId: current.busId || firstBus?.id || ""
+    }));
+  }, [routes, buses, user?.operatorId]);
+
+  async function requestJson<T>(
+    path: string,
+    init?: RequestInit,
+    accessToken = token
+  ): Promise<T> {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(init?.headers || {})
+      }
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(getReadableApiError(data));
+    }
+
+    return data as T;
+  }
 
   async function restoreSession() {
     const savedToken = localStorage.getItem("kbus_operator_token");
@@ -258,46 +326,6 @@ export default function OperatorPortalPage() {
     }
   }
 
-  useEffect(() => {
-    if (token && user?.operatorId) {
-      loadDashboard(token, user.operatorId);
-    }
-  }, [token, user?.operatorId]);
-
-  useEffect(() => {
-    const firstRoute = routes.find((route) => route.operatorId === user?.operatorId);
-    const firstBus = buses.find((bus) => bus.operatorId === user?.operatorId);
-
-    setTripForm((current) => ({
-      ...current,
-      routeId: current.routeId || firstRoute?.id || "",
-      busId: current.busId || firstBus?.id || ""
-    }));
-  }, [routes, buses, user?.operatorId]);
-
-  async function requestJson<T>(
-  path: string,
-  init?: RequestInit,
-  accessToken = token
-): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      ...(init?.headers || {})
-    }
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(JSON.stringify(data));
-  }
-
-  return data as T;
-}
-
   async function login() {
     setLoggingIn(true);
     setError("");
@@ -316,10 +344,8 @@ export default function OperatorPortalPage() {
 
       const result = await response.json();
 
-      console.log("Operator login result:", result);
-
       if (!response.ok) {
-        setError(JSON.stringify(result));
+        setError(getReadableApiError(result));
         return;
       }
 
@@ -339,9 +365,7 @@ export default function OperatorPortalPage() {
       setToken(result.accessToken);
       setUser(result.user);
 
-      setTimeout(() => {
-        loadDashboard(result.accessToken, result.user.operatorId);
-      }, 0);
+      await loadDashboard(result.accessToken, result.user.operatorId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not connect to API.");
     } finally {
@@ -352,6 +376,7 @@ export default function OperatorPortalPage() {
   function logout() {
     localStorage.removeItem("kbus_operator_token");
     localStorage.removeItem("kbus_operator_user");
+
     setToken("");
     setUser(null);
     setOperator(null);
@@ -359,44 +384,17 @@ export default function OperatorPortalPage() {
     setRoutes([]);
     setTrips([]);
     setSettlement(null);
+    setDrivers([]);
+    setDriverInvitations([]);
+    setLatestInviteLink("");
     setMessage("");
     setError("");
   }
 
-
-  async function changePassword() {
-    if (!token) return;
-
-    if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
-      return;
-    }
-
-    setChangingPassword(true);
-    setError("");
-    setMessage("");
-
-    try {
-      await requestJson("/api/auth/change-password", {
-        method: "POST",
-        body: JSON.stringify({
-          currentPassword,
-          newPassword
-        })
-      });
-
-      setMessage("Password changed successfully.");
-      setCurrentPassword("");
-      setNewPassword("");
-      setShowPasswordPanel(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not change password.");
-    } finally {
-      setChangingPassword(false);
-    }
-  }
-
-  async function loadDashboard(accessToken = token, operatorId = user?.operatorId || "") {
+  async function loadDashboard(
+    accessToken = token,
+    operatorId = user?.operatorId || ""
+  ) {
     if (!operatorId) return;
 
     setLoading(true);
@@ -422,19 +420,57 @@ export default function OperatorPortalPage() {
       setRoutes(routesData);
       setTrips(tripsData);
       setSettlement(settlementData);
-      await loadDrivers(accessToken);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load dashboard";
 
-      if (message.includes("401") || message.includes("403")) {
+      await Promise.all([
+        loadDrivers(accessToken),
+        loadDriverInvitations(accessToken)
+      ]);
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to load dashboard";
+
+      if (errorMessage.includes("401") || errorMessage.includes("403")) {
         logout();
         setError("Session expired or not authorized. Please login again.");
         return;
       }
 
-      setError(message);
+      setError(errorMessage);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function changePassword() {
+    if (!token) return;
+
+    if (newPassword.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
+
+    setChangingPassword(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          currentPassword,
+          newPassword
+        })
+      });
+
+      setMessage("Password changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not change password."
+      );
+    } finally {
+      setChangingPassword(false);
     }
   }
 
@@ -464,6 +500,7 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Bus created successfully.");
+      setActiveTab("TRIPS");
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create bus");
@@ -497,14 +534,13 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Route created successfully.");
-      
+      setActiveTab("TRIPS");
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create route");
     } finally {
       setLoading(false);
     }
-    
   }
 
   async function createTrip() {
@@ -536,8 +572,8 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Trip created successfully and is now searchable by passengers.");
+      setActiveTab("TRIPS");
       await loadDashboard();
-      
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create trip");
     } finally {
@@ -584,6 +620,7 @@ export default function OperatorPortalPage() {
 
     setCreatingDriverInvite(true);
     setError("");
+    setMessage("");
     setLatestInviteLink("");
 
     try {
@@ -597,6 +634,7 @@ export default function OperatorPortalPage() {
 
       setLatestInviteLink(result.inviteLink);
       setMessage("Driver invitation created. Copy the invite link for testing.");
+      setActiveTab("DRIVERS");
       await loadDriverInvitations();
     } catch (err) {
       setError(
@@ -611,6 +649,7 @@ export default function OperatorPortalPage() {
     if (!token) return;
 
     setError("");
+    setMessage("");
 
     try {
       await requestJson(`/api/operator/driver-invitations/${invitationId}/revoke`, {
@@ -618,6 +657,7 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Driver invitation revoked.");
+      setActiveTab("DRIVERS");
       await loadDriverInvitations();
     } catch (err) {
       setError(
@@ -625,10 +665,12 @@ export default function OperatorPortalPage() {
       );
     }
   }
+
   async function updateDriverStatus(driverId: string, isActive: boolean) {
     if (!token) return;
 
     setError("");
+    setMessage("");
 
     try {
       await requestJson(`/api/operator/drivers/${driverId}/status`, {
@@ -638,6 +680,12 @@ export default function OperatorPortalPage() {
         })
       });
 
+      setMessage(
+        isActive
+          ? "Driver enabled for this operator."
+          : "Driver disabled for this operator."
+      );
+      setActiveTab("DRIVERS");
       await loadDrivers();
     } catch (err) {
       setError(
@@ -714,27 +762,32 @@ export default function OperatorPortalPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.3em] text-blue-300">
               K-BUS Operator Portal
             </p>
+
             <h1 className="mt-2 text-4xl font-black tracking-tight">
-              Trip Management
+              Operator Dashboard
             </h1>
+
             <p className="mt-2 max-w-3xl text-slate-300">
-              Logged in as {user.fullName || user.email} · {operator?.tradingName || "Operator"}
+              Logged in as {user.fullName || user.email} ·{" "}
+              {operator?.tradingName || "Operator"}
             </p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               onClick={() => loadDashboard()}
               className="rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white shadow-lg shadow-blue-900/30 hover:bg-blue-500"
             >
               Refresh
             </button>
+
             <button
               onClick={() => setActiveTab("ACCOUNT")}
               className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
             >
               Account
             </button>
+
             <button
               onClick={logout}
               className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
@@ -753,37 +806,6 @@ export default function OperatorPortalPage() {
         {error && (
           <div className="mb-6 rounded-2xl border border-red-800 bg-red-950 p-4 text-red-100">
             {error}
-          </div>
-        )}
-
-        {activeTab === "ACCOUNT" && (
-          <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Account Security</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Manage your operator portal password.
-            </p>
-
-            <div className="mt-5">
-              <Field
-                label="Current Password"
-                value={currentPassword}
-                onChange={setCurrentPassword}
-              />
-
-              <Field
-                label="New Password"
-                value={newPassword}
-                onChange={setNewPassword}
-              />
-
-              <button
-                onClick={changePassword}
-                disabled={changingPassword}
-                className="mt-5 rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {changingPassword ? "Changing..." : "Change Password"}
-              </button>
-            </div>
           </div>
         )}
 
@@ -825,39 +847,306 @@ export default function OperatorPortalPage() {
           </div>
         )}
 
-        {operator && (
-          <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-            <div className="grid gap-3 md:grid-cols-4">
-              <InfoPill label="Legal Name" value={operator.legalName} />
-              <InfoPill label="Trading Name" value={operator.tradingName} />
-              <InfoPill label="TIN" value={operator.tin} />
-              <InfoPill label="Status" value={operator.status} />
+        {activeTab === "OVERVIEW" && (
+          <>
+            {operator && (
+              <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+                <div className="grid gap-3 md:grid-cols-4">
+                  <InfoPill label="Legal Name" value={operator.legalName} />
+                  <InfoPill label="Trading Name" value={operator.tradingName} />
+                  <InfoPill label="TIN" value={operator.tin} />
+                  <InfoPill label="Status" value={operator.status} />
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-5 md:grid-cols-3">
+              <MetricCard
+                label="Trips"
+                value={String(operatorTrips.length)}
+                description="Created trips in your operator account"
+              />
+
+              <MetricCard
+                label="Buses"
+                value={String(operatorBuses.length)}
+                description="Buses registered for this operator"
+              />
+
+              <MetricCard
+                label="Drivers"
+                value={String(drivers.length)}
+                description="Accepted driver accounts linked to this operator"
+              />
             </div>
-          </div>
+
+            {settlement && (
+              <div className="mt-5 grid gap-5 md:grid-cols-3">
+                <MetricCard
+                  label="Gross Ticket Sales"
+                  value={formatRwf(settlement.summary.grossTicketSalesRwf)}
+                  description="Total passenger fares sold"
+                />
+
+                <MetricCard
+                  label="Platform Commission"
+                  value={formatRwf(settlement.summary.platformCommissionRwf)}
+                  description="K-BUS commission invoices"
+                />
+
+                <MetricCard
+                  label="Operator Payout"
+                  value={formatRwf(settlement.summary.operatorPayoutRwf)}
+                  description="Amount payable to operator"
+                />
+              </div>
+            )}
+          </>
         )}
 
-        {settlement && (
-          <div className="mb-8 grid gap-5 md:grid-cols-3">
-            <MetricCard
-              label="Gross Ticket Sales"
-              value={formatRwf(settlement.summary.grossTicketSalesRwf)}
-              description="Total passenger fares sold"
-            />
-            <MetricCard
-              label="Platform Commission"
-              value={formatRwf(settlement.summary.platformCommissionRwf)}
-              description="K-BUS commission invoices"
-            />
-            <MetricCard
-              label="Operator Payout"
-              value={formatRwf(settlement.summary.operatorPayoutRwf)}
-              description="Amount payable to operator"
-            />
-          </div>
+        {activeTab === "TRIPS" && (
+          <>
+            <div className="grid gap-6 lg:grid-cols-3">
+              <Panel title="Create Bus">
+                <Field
+                  label="Plate Number"
+                  value={busForm.plateNumber}
+                  onChange={(value) =>
+                    setBusForm({ ...busForm, plateNumber: value })
+                  }
+                />
+
+                <Field
+                  label="Capacity"
+                  value={busForm.capacity}
+                  onChange={(value) =>
+                    setBusForm({ ...busForm, capacity: value })
+                  }
+                />
+
+                <Field
+                  label="Bus Type"
+                  value={busForm.busType}
+                  onChange={(value) =>
+                    setBusForm({ ...busForm, busType: value })
+                  }
+                />
+
+                <Field
+                  label="Amenities comma separated"
+                  value={busForm.amenities}
+                  onChange={(value) =>
+                    setBusForm({ ...busForm, amenities: value })
+                  }
+                />
+
+                <ActionButton disabled={loading} onClick={createBus}>
+                  Create Bus
+                </ActionButton>
+              </Panel>
+
+              <Panel title="Create Route">
+                <Field
+                  label="Origin"
+                  value={routeForm.origin}
+                  onChange={(value) =>
+                    setRouteForm({ ...routeForm, origin: value })
+                  }
+                />
+
+                <Field
+                  label="Destination"
+                  value={routeForm.destination}
+                  onChange={(value) =>
+                    setRouteForm({ ...routeForm, destination: value })
+                  }
+                />
+
+                <Field
+                  label="Boarding Point"
+                  value={routeForm.boardingPoint}
+                  onChange={(value) =>
+                    setRouteForm({ ...routeForm, boardingPoint: value })
+                  }
+                />
+
+                <Field
+                  label="Drop-off Point"
+                  value={routeForm.dropoffPoint}
+                  onChange={(value) =>
+                    setRouteForm({ ...routeForm, dropoffPoint: value })
+                  }
+                />
+
+                <Field
+                  label="Estimated Minutes"
+                  value={routeForm.estimatedMinutes}
+                  onChange={(value) =>
+                    setRouteForm({ ...routeForm, estimatedMinutes: value })
+                  }
+                />
+
+                <Field
+                  label="Base Price RWF"
+                  value={routeForm.basePriceRwf}
+                  onChange={(value) =>
+                    setRouteForm({ ...routeForm, basePriceRwf: value })
+                  }
+                />
+
+                <ActionButton disabled={loading} onClick={createRoute}>
+                  Create Route
+                </ActionButton>
+              </Panel>
+
+              <Panel title="Create Trip">
+                <label className="mt-3 block text-sm font-bold text-slate-300">
+                  Route
+                </label>
+                <select
+                  value={tripForm.routeId}
+                  onChange={(event) =>
+                    setTripForm({ ...tripForm, routeId: event.target.value })
+                  }
+                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                >
+                  <option value="">Select route</option>
+                  {operatorRoutes.map((route) => (
+                    <option key={route.id} value={route.id}>
+                      {route.origin} → {route.destination}
+                    </option>
+                  ))}
+                </select>
+
+                <label className="mt-3 block text-sm font-bold text-slate-300">
+                  Bus
+                </label>
+                <select
+                  value={tripForm.busId}
+                  onChange={(event) =>
+                    setTripForm({ ...tripForm, busId: event.target.value })
+                  }
+                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                >
+                  <option value="">Select bus</option>
+                  {operatorBuses.map((bus) => (
+                    <option key={bus.id} value={bus.id}>
+                      {bus.plateNumber} · {bus.capacity} seats
+                    </option>
+                  ))}
+                </select>
+
+                <Field
+                  label="Departure Time ISO"
+                  value={tripForm.departureTime}
+                  onChange={(value) =>
+                    setTripForm({ ...tripForm, departureTime: value })
+                  }
+                />
+
+                <Field
+                  label="Booking Closes At ISO"
+                  value={tripForm.bookingClosesAt}
+                  onChange={(value) =>
+                    setTripForm({ ...tripForm, bookingClosesAt: value })
+                  }
+                />
+
+                <Field
+                  label="Price RWF"
+                  value={tripForm.priceRwf}
+                  onChange={(value) =>
+                    setTripForm({ ...tripForm, priceRwf: value })
+                  }
+                />
+
+                <ActionButton disabled={loading} onClick={createTrip}>
+                  Create Trip
+                </ActionButton>
+              </Panel>
+            </div>
+
+            <div className="mt-8 grid gap-6 lg:grid-cols-3">
+              <ListPanel title={`Buses (${operatorBuses.length})`}>
+                {operatorBuses.map((bus) => (
+                  <div key={bus.id} className="rounded-2xl bg-slate-950 p-4">
+                    <p className="font-black">{bus.plateNumber}</p>
+                    <p className="mt-1 text-sm text-slate-400">
+                      {bus.capacity} seats · {bus.busType || "Bus"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {bus.amenities?.join(", ") || "No amenities"}
+                    </p>
+                  </div>
+                ))}
+
+                {operatorBuses.length === 0 && (
+                  <EmptyText>No buses yet.</EmptyText>
+                )}
+              </ListPanel>
+
+              <ListPanel title={`Routes (${operatorRoutes.length})`}>
+                {operatorRoutes.map((route) => (
+                  <div key={route.id} className="rounded-2xl bg-slate-950 p-4">
+                    <p className="font-black">
+                      {route.origin} → {route.destination}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-400">
+                      {route.boardingPoint} → {route.dropoffPoint}
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-emerald-300">
+                      {formatRwf(route.basePriceRwf)}
+                    </p>
+                  </div>
+                ))}
+
+                {operatorRoutes.length === 0 && (
+                  <EmptyText>No routes yet.</EmptyText>
+                )}
+              </ListPanel>
+
+              <ListPanel title={`Trips (${operatorTrips.length})`}>
+                {operatorTrips.map((trip) => (
+                  <div key={trip.id} className="rounded-2xl bg-slate-950 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-black">
+                        {trip.route.origin} → {trip.route.destination}
+                      </p>
+                      <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
+                        {trip.status}
+                      </span>
+                    </div>
+
+                    <p className="mt-1 text-sm text-slate-400">
+                      {formatDate(trip.departureTime)}
+                    </p>
+
+                    <p className="mt-1 text-sm text-slate-400">
+                      Bus: {trip.bus.plateNumber}
+                    </p>
+
+                    <p className="mt-1 text-sm text-slate-400">
+                      Seats: {trip.confirmedCount} confirmed ·{" "}
+                      {trip.reservedCount} held · {trip.capacity} capacity
+                    </p>
+
+                    <p className="mt-1 text-sm font-bold text-emerald-300">
+                      {formatRwf(trip.priceRwf)}
+                    </p>
+                  </div>
+                ))}
+
+                {operatorTrips.length === 0 && (
+                  <EmptyText>No trips yet.</EmptyText>
+                )}
+              </ListPanel>
+            </div>
+          </>
         )}
+
         {activeTab === "DRIVERS" && (
           <>
-            <div className="mt-8 grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2">
               <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
                 <h2 className="text-2xl font-black">Invite Driver</h2>
                 <p className="mt-1 text-sm text-slate-400">
@@ -868,7 +1157,10 @@ export default function OperatorPortalPage() {
                   label="Full Name"
                   value={driverInviteForm.fullName}
                   onChange={(value) =>
-                    setDriverInviteForm({ ...driverInviteForm, fullName: value })
+                    setDriverInviteForm({
+                      ...driverInviteForm,
+                      fullName: value
+                    })
                   }
                 />
 
@@ -876,7 +1168,10 @@ export default function OperatorPortalPage() {
                   label="Phone Number"
                   value={driverInviteForm.phoneNumber}
                   onChange={(value) =>
-                    setDriverInviteForm({ ...driverInviteForm, phoneNumber: value })
+                    setDriverInviteForm({
+                      ...driverInviteForm,
+                      phoneNumber: value
+                    })
                   }
                 />
 
@@ -884,7 +1179,10 @@ export default function OperatorPortalPage() {
                   label="Email"
                   value={driverInviteForm.email}
                   onChange={(value) =>
-                    setDriverInviteForm({ ...driverInviteForm, email: value })
+                    setDriverInviteForm({
+                      ...driverInviteForm,
+                      email: value
+                    })
                   }
                 />
 
@@ -893,25 +1191,32 @@ export default function OperatorPortalPage() {
                   disabled={creatingDriverInvite}
                   className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {creatingDriverInvite ? "Creating Invitation..." : "Create Invite Link"}
+                  {creatingDriverInvite
+                    ? "Creating Invitation..."
+                    : "Create Invite Link"}
                 </button>
 
                 {latestInviteLink && (
                   <div className="mt-5 rounded-2xl border border-blue-800 bg-blue-950 p-4">
-                    <p className="text-sm font-bold text-blue-100">Invite Link</p>
+                    <p className="text-sm font-bold text-blue-100">
+                      Invite Link
+                    </p>
                     <p className="mt-2 break-all text-sm text-blue-200">
                       {latestInviteLink}
                     </p>
 
                     <button
-                      onClick={() => navigator.clipboard.writeText(latestInviteLink)}
+                      onClick={() =>
+                        navigator.clipboard.writeText(latestInviteLink)
+                      }
                       className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"
                     >
                       Copy Link
                     </button>
 
                     <p className="mt-3 text-xs text-blue-300">
-                      Email/SMS sending will be connected later. For now, copy this link for testing.
+                      Email/SMS sending will be connected later. For now, copy
+                      this link for testing.
                     </p>
                   </div>
                 )}
@@ -925,7 +1230,10 @@ export default function OperatorPortalPage() {
 
                 <div className="mt-5 space-y-3">
                   {driverInvitations.map((invitation) => (
-                    <div key={invitation.id} className="rounded-2xl bg-slate-950 p-4">
+                    <div
+                      key={invitation.id}
+                      className="rounded-2xl bg-slate-950 p-4"
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-black">
@@ -954,7 +1262,9 @@ export default function OperatorPortalPage() {
 
                           {invitation.status === "PENDING" && (
                             <button
-                              onClick={() => revokeDriverInvitation(invitation.id)}
+                              onClick={() =>
+                                revokeDriverInvitation(invitation.id)
+                              }
                               className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
                             >
                               Revoke
@@ -985,7 +1295,9 @@ export default function OperatorPortalPage() {
                   <div key={driver.id} className="rounded-2xl bg-slate-950 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="font-black">{driver.fullName || driver.email}</p>
+                        <p className="font-black">
+                          {driver.fullName || driver.email}
+                        </p>
                         <p className="mt-1 text-sm text-slate-400">
                           {driver.email || "No email"}
                         </p>
@@ -1037,376 +1349,89 @@ export default function OperatorPortalPage() {
           </>
         )}
 
+        {activeTab === "SETTLEMENT" && (
+          <>
+            {settlement ? (
+              <div className="grid gap-5 md:grid-cols-3">
+                <MetricCard
+                  label="Gross Ticket Sales"
+                  value={formatRwf(settlement.summary.grossTicketSalesRwf)}
+                  description="Total passenger fares sold"
+                />
+
+                <MetricCard
+                  label="Platform Commission"
+                  value={formatRwf(settlement.summary.platformCommissionRwf)}
+                  description="K-BUS commission invoices"
+                />
+
+                <MetricCard
+                  label="Operator Payout"
+                  value={formatRwf(settlement.summary.operatorPayoutRwf)}
+                  description="Amount payable to operator"
+                />
+
+                <MetricCard
+                  label="Passenger Receipts"
+                  value={String(settlement.summary.passengerReceiptCount)}
+                  description="Receipts issued to passengers"
+                />
+
+                <MetricCard
+                  label="Platform Invoices"
+                  value={String(settlement.summary.platformInvoiceCount)}
+                  description="Invoices from K-BUS to operator"
+                />
+
+                <MetricCard
+                  label="Fiscal Documents"
+                  value={String(settlement.summary.fiscalDocumentCount)}
+                  description="Total fiscal records"
+                />
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 text-slate-400">
+                Settlement data is not available yet.
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "ACCOUNT" && (
           <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Driver Invitations</h2>
+            <h2 className="text-2xl font-black">Account Security</h2>
             <p className="mt-1 text-sm text-slate-400">
-              Pending, accepted, revoked, and expired invitations.
+              Manage your operator portal password.
             </p>
 
-            <div className="mt-5 space-y-3">
-              {driverInvitations.map((invitation) => (
-                <div key={invitation.id} className="rounded-2xl bg-slate-950 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-black">
-                        {invitation.fullName || invitation.email}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-400">
-                        {invitation.email}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Phone: {invitation.phoneNumber || "N/A"}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Expires: {formatDate(invitation.expiresAt)}
-                      </p>
-                      {invitation.acceptedAt && (
-                        <p className="mt-1 text-xs text-slate-500">
-                          Accepted: {formatDate(invitation.acceptedAt)}
-                        </p>
-                      )}
-                    </div>
+            <div className="mt-5">
+              <Field
+                label="Current Password"
+                value={currentPassword}
+                onChange={setCurrentPassword}
+              />
 
-                    <div className="flex flex-col items-end gap-2">
-                      <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold">
-                        {invitation.status}
-                      </span>
+              <Field
+                label="New Password"
+                value={newPassword}
+                onChange={setNewPassword}
+              />
 
-                      {invitation.status === "PENDING" && (
-                        <button
-                          onClick={() => revokeDriverInvitation(invitation.id)}
-                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {driverInvitations.length === 0 && (
-                <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
-                  No driver invitations found.
-                </p>
-              )}
-            </div>
-          </div>
-
-        <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-          <h2 className="text-2xl font-black">Drivers</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Accepted driver accounts linked to your operator.
-          </p>
-
-          <div className="mt-5 grid gap-3 md:grid-cols-2">
-            {drivers.map((driver) => (
-              <div key={driver.id} className="rounded-2xl bg-slate-950 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-black">{driver.fullName || driver.email}</p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {driver.email || "No email"}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Phone: {driver.phoneNumber}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col items-end gap-2">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-bold ${getDriverStatusClass(
-                        driver
-                      )}`}
-                    >
-                      {getDriverStatusLabel(driver)}
-                    </span>
-                    {driver.mustChangePassword && (
-                      <span className="rounded-full bg-blue-900 px-3 py-1 text-xs font-bold text-blue-100">
-                        Temporary password
-                      </span>
-                    )}
-
-                    <button
-                      onClick={() =>
-                        updateDriverStatus(driver.id, !(driver.membershipIsActive ?? driver.isActive))
-                      }
-                      className="rounded-xl bg-slate-700 px-3 py-2 text-xs font-bold text-white hover:bg-slate-600"
-                    >
-                      {driver.membershipIsActive === false ? "Enable for Operator" : "Disable for Operator"}
-                    </button>
-
-
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {drivers.length === 0 && (
-              <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
-                No accepted drivers found.
-              </p>
-            )}
-          </div>
-        </div>
-
-
-        {activeTab === "OVERVIEW" && (
-          <div className="grid gap-5 md:grid-cols-3">
-            <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
-                Operator
-              </p>
-              <p className="mt-3 text-2xl font-black text-white">
-                {operator?.tradingName || "N/A"}
-              </p>
-              <p className="mt-2 text-sm text-slate-400">
-                Status: {operator?.status || "N/A"}
-              </p>
-            </div>
-
-            <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
-                Trips
-              </p>
-              <p className="mt-3 text-2xl font-black text-white">{trips.length}</p>
-              <p className="mt-2 text-sm text-slate-400">
-                Created trips in your operator account.
-              </p>
-            </div>
-
-            <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
-                Drivers
-              </p>
-              <p className="mt-3 text-2xl font-black text-white">{drivers.length}</p>
-              <p className="mt-2 text-sm text-slate-400">
-                Accepted driver accounts linked to this operator.
-              </p>
+              <button
+                onClick={changePassword}
+                disabled={changingPassword}
+                className="mt-5 rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {changingPassword ? "Changing..." : "Change Password"}
+              </button>
             </div>
           </div>
         )}
-        {/* <div className="grid gap-6 lg:grid-cols-3">
-          <Panel title="Create Bus">
-            <Field
-              label="Plate Number"
-              value={busForm.plateNumber}
-              onChange={(value) => setBusForm({ ...busForm, plateNumber: value })}
-            />
-            <Field
-              label="Capacity"
-              value={busForm.capacity}
-              onChange={(value) => setBusForm({ ...busForm, capacity: value })}
-            />
-            <Field
-              label="Bus Type"
-              value={busForm.busType}
-              onChange={(value) => setBusForm({ ...busForm, busType: value })}
-            />
-            <Field
-              label="Amenities comma separated"
-              value={busForm.amenities}
-              onChange={(value) => setBusForm({ ...busForm, amenities: value })}
-            />
-
-            <ActionButton disabled={loading} onClick={createBus}>
-              Create Bus
-            </ActionButton>
-          </Panel>
-
-          <Panel title="Create Route">
-            <Field
-              label="Origin"
-              value={routeForm.origin}
-              onChange={(value) => setRouteForm({ ...routeForm, origin: value })}
-            />
-            <Field
-              label="Destination"
-              value={routeForm.destination}
-              onChange={(value) => setRouteForm({ ...routeForm, destination: value })}
-            />
-            <Field
-              label="Boarding Point"
-              value={routeForm.boardingPoint}
-              onChange={(value) => setRouteForm({ ...routeForm, boardingPoint: value })}
-            />
-            <Field
-              label="Drop-off Point"
-              value={routeForm.dropoffPoint}
-              onChange={(value) => setRouteForm({ ...routeForm, dropoffPoint: value })}
-            />
-            <Field
-              label="Estimated Minutes"
-              value={routeForm.estimatedMinutes}
-              onChange={(value) =>
-                setRouteForm({ ...routeForm, estimatedMinutes: value })
-              }
-            />
-            <Field
-              label="Base Price RWF"
-              value={routeForm.basePriceRwf}
-              onChange={(value) => setRouteForm({ ...routeForm, basePriceRwf: value })}
-            />
-
-            <ActionButton disabled={loading} onClick={createRoute}>
-              Create Route
-            </ActionButton>
-          </Panel>
-
-          <Panel title="Create Trip">
-            <label className="mt-3 block text-sm font-bold text-slate-300">
-              Route
-            </label>
-            <select
-              value={tripForm.routeId}
-              onChange={(event) =>
-                setTripForm({ ...tripForm, routeId: event.target.value })
-              }
-              className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-            >
-              <option value="">Select route</option>
-              {operatorRoutes.map((route) => (
-                <option key={route.id} value={route.id}>
-                  {route.origin} → {route.destination}
-                </option>
-              ))}
-            </select>
-
-            <label className="mt-3 block text-sm font-bold text-slate-300">
-              Bus
-            </label>
-            <select
-              value={tripForm.busId}
-              onChange={(event) =>
-                setTripForm({ ...tripForm, busId: event.target.value })
-              }
-              className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-            >
-              <option value="">Select bus</option>
-              {operatorBuses.map((bus) => (
-                <option key={bus.id} value={bus.id}>
-                  {bus.plateNumber} · {bus.capacity} seats
-                </option>
-              ))}
-            </select>
-
-            <Field
-              label="Departure Time ISO"
-              value={tripForm.departureTime}
-              onChange={(value) => setTripForm({ ...tripForm, departureTime: value })}
-            />
-            <Field
-              label="Booking Closes At ISO"
-              value={tripForm.bookingClosesAt}
-              onChange={(value) => setTripForm({ ...tripForm, bookingClosesAt: value })}
-            />
-            <Field
-              label="Price RWF"
-              value={tripForm.priceRwf}
-              onChange={(value) => setTripForm({ ...tripForm, priceRwf: value })}
-            />
-
-            <ActionButton disabled={loading} onClick={createTrip}>
-              Create Trip
-            </ActionButton>
-          </Panel>
-        </div> */}
-
-        <div className="mt-8 grid gap-6 lg:grid-cols-3">
-          <ListPanel title={`Buses (${operatorBuses.length})`}>
-            {operatorBuses.map((bus) => (
-              <div key={bus.id} className="rounded-2xl bg-slate-950 p-4">
-                <p className="font-black">{bus.plateNumber}</p>
-                <p className="mt-1 text-sm text-slate-400">
-                  {bus.capacity} seats · {bus.busType || "Bus"}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {bus.amenities?.join(", ") || "No amenities"}
-                </p>
-              </div>
-            ))}
-            {operatorBuses.length === 0 && <EmptyText>No buses yet.</EmptyText>}
-          </ListPanel>
-
-          <ListPanel title={`Routes (${operatorRoutes.length})`}>
-            {operatorRoutes.map((route) => (
-              <div key={route.id} className="rounded-2xl bg-slate-950 p-4">
-                <p className="font-black">
-                  {route.origin} → {route.destination}
-                </p>
-                <p className="mt-1 text-sm text-slate-400">
-                  {route.boardingPoint} → {route.dropoffPoint}
-                </p>
-                <p className="mt-1 text-sm font-bold text-emerald-300">
-                  {formatRwf(route.basePriceRwf)}
-                </p>
-              </div>
-            ))}
-            {operatorRoutes.length === 0 && <EmptyText>No routes yet.</EmptyText>}
-          </ListPanel>
-
-          <ListPanel title={`Trips (${operatorTrips.length})`}>
-            {operatorTrips.map((trip) => (
-              <div key={trip.id} className="rounded-2xl bg-slate-950 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="font-black">
-                    {trip.route.origin} → {trip.route.destination}
-                  </p>
-                  <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
-                    {trip.status}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm text-slate-400">
-                  {formatDate(trip.departureTime)}
-                </p>
-                <p className="mt-1 text-sm text-slate-400">
-                  Bus: {trip.bus.plateNumber}
-                </p>
-                <p className="mt-1 text-sm text-slate-400">
-                  Seats: {trip.confirmedCount} confirmed · {trip.reservedCount} held · {trip.capacity} capacity
-                </p>
-                <p className="mt-1 text-sm font-bold text-emerald-300">
-                  {formatRwf(trip.priceRwf)}
-                </p>
-              </div>
-            ))}
-            {operatorTrips.length === 0 && <EmptyText>No trips yet.</EmptyText>}
-          </ListPanel>
-        </div>
       </section>
     </main>
   );
 }
 
-function Panel({
-  title,
-  children
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-      <h2 className="text-2xl font-black">{title}</h2>
-      {children}
-    </div>
-  );
-}
-
-function ListPanel({
-  title,
-  children
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-      <h2 className="text-2xl font-black">{title}</h2>
-      {children}
-    </div>
-  );
-}
 function TabButton({
   label,
   active,
@@ -1430,9 +1455,6 @@ function TabButton({
   );
 }
 
-
-
-
 function Field({
   label,
   value,
@@ -1454,23 +1476,68 @@ function Field({
   );
 }
 
+function Panel({
+  title,
+  children
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+      <h2 className="text-2xl font-black">{title}</h2>
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+function ListPanel({
+  title,
+  children
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+      <h2 className="text-2xl font-black">{title}</h2>
+      <div className="mt-5 space-y-3">{children}</div>
+    </div>
+  );
+}
+
+function EmptyText({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">{children}</p>;
+}
+
 function ActionButton({
   children,
-  onClick,
-  disabled
+  disabled,
+  onClick
 }: {
   children: React.ReactNode;
-  onClick: () => void;
   disabled?: boolean;
+  onClick: () => void;
 }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white shadow-lg shadow-blue-900/30 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+      className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {children}
     </button>
+  );
+}
+
+function InfoPill({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-slate-950 p-4">
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        {label}
+      </p>
+      <p className="mt-2 font-black text-white">{value}</p>
+    </div>
   );
 }
 
@@ -1492,19 +1559,4 @@ function MetricCard({
       <p className="mt-2 text-sm text-slate-400">{description}</p>
     </div>
   );
-}
-
-function InfoPill({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
-      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-        {label}
-      </p>
-      <p className="mt-1 font-bold text-white">{value}</p>
-    </div>
-  );
-}
-
-function EmptyText({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">{children}</p>;
 }
