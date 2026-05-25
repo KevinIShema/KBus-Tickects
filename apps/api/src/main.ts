@@ -9,9 +9,35 @@ async function bootstrap() {
 
   app.use(helmet());
 
+  const allowedOrigins = [
+    process.env.ADMIN_PANEL_URL,
+    process.env.OPERATOR_PORTAL_URL,
+    process.env.PASSENGER_APP_URL,
+    process.env.DRIVER_APP_URL,
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://localhost:3002",
+    "http://localhost:8081",
+    "http://localhost:19006"
+  ].filter(Boolean);
+
   app.enableCors({
-    origin: true,
-    credentials: true
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error(`CORS blocked origin: ${origin}`));
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
   });
 
   app.setGlobalPrefix("api");
