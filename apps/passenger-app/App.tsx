@@ -1100,7 +1100,12 @@
 // });
 
 
-
+import {
+  DistrictPicker,
+  PrimaryButton,
+  TextField,
+  TicketNumber
+} from "./src/components";
 
 import { useState } from "react";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -1590,31 +1595,17 @@ export default function App() {
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Search Trips</Text>
 
-              <Text style={styles.label}>From District</Text>
-              <View style={styles.pickerBox}>
-                <Picker
-                  selectedValue={origin}
-                  onValueChange={(value) => setOrigin(value)}
-                  style={styles.picker}
-                >
-                  {RWANDA_DISTRICTS.map((district) => (
-                    <Picker.Item key={district} label={district} value={district} />
-                  ))}
-                </Picker>
-              </View>
+              <DistrictPicker
+                label="From District"
+                value={origin}
+                onChange={setOrigin}
+              />
 
-              <Text style={styles.label}>To District</Text>
-              <View style={styles.pickerBox}>
-                <Picker
-                  selectedValue={destination}
-                  onValueChange={(value) => setDestination(value)}
-                  style={styles.picker}
-                >
-                  {RWANDA_DISTRICTS.map((district) => (
-                    <Picker.Item key={district} label={district} value={district} />
-                  ))}
-                </Picker>
-              </View>
+              <DistrictPicker
+                label="To District"
+                value={destination}
+                onChange={setDestination}
+              />
 
               <Text style={styles.label}>Travel Date</Text>
               <TouchableOpacity
@@ -1639,25 +1630,19 @@ export default function App() {
                 />
               )}
 
-              <Text style={styles.label}>Passengers</Text>
-              <TextInput
+              <TextField
+                label="Passengers"
                 value={passengers}
                 onChangeText={setPassengers}
                 keyboardType="number-pad"
-                style={styles.input}
               />
 
-              <TouchableOpacity
-                style={[styles.button, searching && styles.buttonDisabled]}
+              <PrimaryButton
+                label="Search Available Buses"
                 onPress={searchTrips}
+                loading={searching}
                 disabled={searching}
-              >
-                {searching ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <Text style={styles.buttonText}>Search Available Buses</Text>
-                )}
-              </TouchableOpacity>
+              />
             </View>
 
             <View style={styles.card}>
@@ -1667,35 +1652,28 @@ export default function App() {
                 recover your ticket.
               </Text>
 
-              <Text style={styles.label}>Phone Number</Text>
-              <TextInput
+              <TextField
+                label="Phone Number"
                 value={lookupPhoneNumber}
                 onChangeText={setLookupPhoneNumber}
                 placeholder="078..."
                 keyboardType="phone-pad"
-                style={styles.input}
               />
 
-              <Text style={styles.label}>Ticket Number</Text>
-              <TextInput
+              <TextField
+                label="Ticket Number"
                 value={lookupTicketNumber}
                 onChangeText={setLookupTicketNumber}
                 placeholder="19545438"
                 keyboardType="number-pad"
-                style={styles.input}
               />
 
-              <TouchableOpacity
-                style={[styles.button, lookingUpTicket && styles.buttonDisabled]}
+              <PrimaryButton
+                label="Find My Ticket"
                 onPress={lookupTicket}
+                loading={lookingUpTicket}
                 disabled={lookingUpTicket}
-              >
-                {lookingUpTicket ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <Text style={styles.buttonText}>Find My Ticket</Text>
-                )}
-              </TouchableOpacity>
+              />
             </View>
 
             {trips.length > 0 && (
@@ -1761,58 +1739,54 @@ export default function App() {
                 <Text style={styles.summaryTitle}>
                   {selectedTrip.route.origin} → {selectedTrip.route.destination}
                 </Text>
+
                 <Text style={styles.summaryText}>
                   {formatDateTime(selectedTrip.departureTime)}
                 </Text>
+
                 <Text style={styles.summaryText}>
                   {selectedTrip.operator.tradingName}
                 </Text>
+
                 <Text style={styles.summaryText}>
                   {passengerCount} passenger(s) ×{" "}
                   {formatRwf(selectedTrip.priceRwf)}
                 </Text>
+
                 <Text style={styles.totalText}>
                   Total: {formatRwf(selectedTrip.priceRwf * passengerCount)}
                 </Text>
               </View>
 
-              <Text style={styles.label}>Passenger Name</Text>
-              <TextInput
+              <TextField
+                label="Passenger Name"
                 value={passengerName}
                 onChangeText={setPassengerName}
-                style={styles.input}
+                placeholder="Enter passenger name"
               />
 
-              <Text style={styles.label}>Phone Number</Text>
-              <TextInput
+              <TextField
+                label="Phone Number"
                 value={phoneNumber}
                 onChangeText={setPhoneNumber}
+                placeholder="078..."
                 keyboardType="phone-pad"
-                style={styles.input}
               />
 
-              <Text style={styles.label}>Email Optional</Text>
-              <TextInput
+              <TextField
+                label="Email Optional"
                 value={email}
                 onChangeText={setEmail}
+                placeholder="name@example.com"
                 keyboardType="email-address"
-                autoCapitalize="none"
-                style={styles.input}
               />
 
-              <TouchableOpacity
-                style={[styles.payButton, checkingOut && styles.buttonDisabled]}
+              <PrimaryButton
+                label="Mock Pay with MoMo & Get Ticket"
                 onPress={completeCheckout}
+                loading={checkingOut}
                 disabled={checkingOut}
-              >
-                {checkingOut ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <Text style={styles.buttonText}>
-                    Mock Pay with MoMo & Get Ticket
-                  </Text>
-                )}
-              </TouchableOpacity>
+              />
 
               <Text style={styles.smallNote}>
                 In production, this button will trigger the MoMo PIN prompt.
@@ -1829,159 +1803,153 @@ export default function App() {
             </Text>
 
             <View style={styles.ticketNumberBox}>
-              <Text style={styles.ticketNumberLabel}>Ticket No.</Text>
-              <Text style={styles.ticketNumberValue}>
-                {formatPublicNumber(getTicketNumber(checkoutResult))}
-              </Text>
-              <Text style={styles.ticketNumberHint}>
-                If QR scanning fails, show this number to the driver.
-              </Text>
+              <TicketNumber
+                label="Ticket No."
+                value={
+                  checkoutResult.passengerTicket?.ticketNumber ||
+                  checkoutResult.ticket?.ticketNumber
+                }
+              />
+
+              <TicketNumber
+                label="Booking No."
+                value={
+                  checkoutResult.passengerTicket?.bookingNumber ||
+                  checkoutResult.booking?.bookingNumber
+                }
+              />
             </View>
 
-            {getQrPayload(checkoutResult) ? (
-              <View style={styles.qrBox}>
-                <QRCode value={getQrPayload(checkoutResult)} size={220} />
-                <Text style={styles.scanHint}>Show this QR code to the driver</Text>
-              </View>
-            ) : (
-              <Text style={styles.warningText}>QR code unavailable.</Text>
-            )}
+            <View style={styles.qrBox}>
+              <QRCode
+                value={
+                  checkoutResult.passengerTicket?.qrPayload ||
+                  checkoutResult.ticket?.qrPayload ||
+                  ""
+                }
+                size={220}
+              />
+              <Text style={styles.scanHint}>Show this QR code to the driver</Text>
+            </View>
 
-            <View style={styles.ticketSection}>
-              <Text style={styles.sectionTitle}>Trip Details</Text>
-
-              <Text style={styles.ticketLine}>
-                Route:{" "}
-                {checkoutResult.passengerTicket?.route.origin ||
-                  selectedTrip?.route.origin ||
-                  "N/A"}{" "}
-                →{" "}
-                {checkoutResult.passengerTicket?.route.destination ||
-                  selectedTrip?.route.destination ||
-                  "N/A"}
+            <View style={styles.details}>
+              <Text style={styles.detailLabel}>Passenger</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerTicket?.passengerName ||
+                  checkoutResult.booking?.passengerName}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Boarding:{" "}
-                {checkoutResult.passengerTicket?.route.boardingPoint ||
+              <Text style={styles.detailLabel}>Phone Number</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerTicket?.phoneNumber ||
+                  checkoutResult.booking?.phoneNumber}
+              </Text>
+
+              <Text style={styles.detailLabel}>Route</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerTicket?.route?.origin ||
+                  selectedTrip?.route.origin}{" "}
+                →{" "}
+                {checkoutResult.passengerTicket?.route?.destination ||
+                  selectedTrip?.route.destination}
+              </Text>
+
+              <Text style={styles.detailLabel}>Boarding Point</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerTicket?.route?.boardingPoint ||
                   selectedTrip?.route.boardingPoint ||
                   "N/A"}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Drop-off:{" "}
-                {checkoutResult.passengerTicket?.route.dropoffPoint ||
+              <Text style={styles.detailLabel}>Drop-off Point</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerTicket?.route?.dropoffPoint ||
                   selectedTrip?.route.dropoffPoint ||
                   "N/A"}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Departure:{" "}
+              <Text style={styles.detailLabel}>Departure</Text>
+              <Text style={styles.detailValue}>
                 {formatDateTime(
-                  checkoutResult.passengerTicket?.trip.departureTime ||
+                  checkoutResult.passengerTicket?.trip?.departureTime ||
                     selectedTrip?.departureTime
                 )}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Bus:{" "}
-                {checkoutResult.passengerTicket?.trip.busPlateNumber ||
-                  selectedTrip?.bus.plateNumber ||
+              <Text style={styles.detailLabel}>Bus</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerTicket?.trip?.busPlateNumber ||
+                  selectedTrip?.bus?.plateNumber ||
                   "N/A"}
-                {checkoutResult.passengerTicket?.trip.busType
-                  ? ` · ${checkoutResult.passengerTicket.trip.busType}`
-                  : selectedTrip?.bus.busType
-                    ? ` · ${selectedTrip.bus.busType}`
-                    : ""}
-              </Text>
-            </View>
-
-            <View style={styles.ticketSection}>
-              <Text style={styles.sectionTitle}>Passenger</Text>
-
-              <Text style={styles.ticketLine}>
-                Name:{" "}
-                {checkoutResult.passengerTicket?.passengerName ||
-                  checkoutResult.booking.passengerName}
+                {checkoutResult.passengerTicket?.trip?.busType ||
+                selectedTrip?.bus?.busType
+                  ? ` · ${
+                      checkoutResult.passengerTicket?.trip?.busType ||
+                      selectedTrip?.bus?.busType
+                    }`
+                  : ""}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Phone:{" "}
-                {checkoutResult.passengerTicket?.phoneNumber ||
-                  checkoutResult.booking.phoneNumber}
-              </Text>
-
-              <Text style={styles.ticketLine}>
-                Passengers:{" "}
+              <Text style={styles.detailLabel}>Passenger Count</Text>
+              <Text style={styles.detailValue}>
                 {checkoutResult.passengerTicket?.passengerCount ||
-                  checkoutResult.booking.passengerCount}
+                  checkoutResult.booking?.passengerCount}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Amount:{" "}
+              <Text style={styles.detailLabel}>Total Fare Paid</Text>
+              <Text style={styles.detailValue}>
                 {formatRwf(
                   checkoutResult.passengerTicket?.totalAmountRwf ||
-                    checkoutResult.booking.totalAmountRwf
+                    checkoutResult.booking?.totalAmountRwf ||
+                    0
                 )}
               </Text>
-            </View>
 
-            <View style={styles.ticketSection}>
-              <Text style={styles.sectionTitle}>Operator Receipt</Text>
-
-              <Text style={styles.ticketLine}>
-                Seller:{" "}
-                {checkoutResult.passengerTicket?.operatorReceipt?.sellerName ||
-                  checkoutResult.passengerReceipt?.sellerName ||
+              <Text style={styles.detailLabel}>Operator / Seller</Text>
+              <Text style={styles.detailValue}>
+                {checkoutResult.passengerReceipt?.sellerName ||
+                  checkoutResult.passengerTicket?.operator?.tradingName ||
                   selectedTrip?.operator.tradingName ||
                   "N/A"}
               </Text>
 
-              <Text style={styles.ticketLine}>
-                Seller TIN:{" "}
-                {checkoutResult.passengerTicket?.operatorReceipt?.sellerTin ||
-                  checkoutResult.passengerReceipt?.sellerTin ||
-                  "N/A"}
-              </Text>
+              {checkoutResult.passengerReceipt && (
+                <>
+                  <Text style={styles.detailLabel}>Seller TIN</Text>
+                  <Text style={styles.detailValue}>
+                    {checkoutResult.passengerReceipt.sellerTin}
+                  </Text>
 
-              <Text style={styles.ticketLine}>
-                Receipt No: {getReceiptNumber(checkoutResult)}
-              </Text>
+                  <Text style={styles.detailLabel}>EBM Receipt Number</Text>
+                  <Text style={styles.detailValue}>
+                    {checkoutResult.passengerReceipt.invoiceNumber}
+                  </Text>
 
-              <Text style={styles.ticketLine}>
-                Tax Category:{" "}
-                {checkoutResult.passengerTicket?.operatorReceipt?.taxCategory ||
-                  checkoutResult.passengerReceipt?.taxCategory ||
-                  "N/A"}
-              </Text>
+                  <Text style={styles.detailLabel}>EBM Verification Code</Text>
+                  <Text style={styles.detailValue}>
+                    {checkoutResult.passengerReceipt.verificationCode}
+                  </Text>
+
+                  <Text style={styles.detailLabel}>Tax Category</Text>
+                  <Text style={styles.detailValue}>
+                    {checkoutResult.passengerReceipt.taxCategory}
+                  </Text>
+                </>
+              )}
+
+              {checkoutResult.passengerTicket?.smsFallback && (
+                <>
+                  <Text style={styles.detailLabel}>SMS Backup</Text>
+                  <Text style={styles.detailValue}>
+                    Sent to {checkoutResult.passengerTicket.smsFallback.phoneNumber}
+                  </Text>
+                </>
+              )}
             </View>
 
-            <View style={styles.ticketSection}>
-              <Text style={styles.sectionTitle}>SMS Fallback</Text>
-              <Text style={styles.smsText}>
-                {checkoutResult.passengerTicket?.smsFallback.message ||
-                  `K-BUS Ticket ${formatPublicNumber(
-                    getTicketNumber(checkoutResult)
-                  )}. Show this number to the driver if QR is unavailable.`}
-              </Text>
-            </View>
-
-            <View style={styles.ticketFooter}>
-              <Text style={styles.ticketFooterText}>
-                Booking No: {formatPublicNumber(getBookingNumber(checkoutResult))}
-              </Text>
-              <Text style={styles.ticketFooterText}>
-                Status: {checkoutResult.ticket.status}
-              </Text>
-            </View>
-
-            <TouchableOpacity style={styles.button} onPress={resetFlow}>
-              <Text style={styles.buttonText}>Book Another Ticket</Text>
-            </TouchableOpacity>
+            <PrimaryButton label="Book Another Ticket" onPress={resetFlow} />
           </View>
         )}
-
-        <Text style={styles.footer}>API: {API_BASE_URL}</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -2253,5 +2221,24 @@ const styles = StyleSheet.create({
     color: "#0f172a",
     fontSize: 16,
     fontWeight: "700"
+  },
+
+  details: {
+    marginTop: 20,
+    borderTopWidth: 1,
+    borderTopColor: "#e2e8f0",
+    paddingTop: 16
+  },
+  detailLabel: {
+    color: "#64748b",
+    fontSize: 13,
+    fontWeight: "900",
+    marginTop: 12
+  },
+  detailValue: {
+    color: "#0f172a",
+    fontSize: 16,
+    fontWeight: "800",
+    marginTop: 4
   },
 });

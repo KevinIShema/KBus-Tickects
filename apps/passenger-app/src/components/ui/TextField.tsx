@@ -1,0 +1,50 @@
+﻿import React from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
+
+export function TextField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType = "default"
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder?: string;
+  keyboardType?: "default" | "email-address" | "number-pad" | "phone-pad";
+}) {
+  return (
+    <View style={styles.wrapper}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        keyboardType={keyboardType}
+        style={styles.input}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: {
+    marginTop: 12
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#334155",
+    marginBottom: 6
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 14,
+    padding: 14,
+    backgroundColor: "#ffffff",
+    color: "#0f172a",
+    fontSize: 16
+  }
+});
