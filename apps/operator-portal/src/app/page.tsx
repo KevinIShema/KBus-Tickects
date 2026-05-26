@@ -1,6 +1,18 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  ActionButton,
+  Button,
+  EmptyText,
+  Field,
+  ListPanel,
+  MetricCard,
+  Panel,
+  SelectField,
+  TabButton
+} from "../components/ui";
+
 import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
 
 const API_BASE_URL =
@@ -1037,19 +1049,25 @@ export default function OperatorPortalPage() {
                 <SelectField
                   label="Origin District"
                   value={routeForm.origin}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setRouteForm({ ...routeForm, origin: value })
                   }
-                  options={RWANDA_DISTRICTS}
+                  options={RWANDA_DISTRICTS.map((district) => ({
+                    label: district,
+                    value: district
+                  }))}
                 />
 
                 <SelectField
                   label="Destination District"
                   value={routeForm.destination}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setRouteForm({ ...routeForm, destination: value })
                   }
-                  options={RWANDA_DISTRICTS}
+                  options={RWANDA_DISTRICTS.map((district) => ({
+                    label: district,
+                    value: district
+                  }))}
                 />
 
                 <Field
@@ -1581,146 +1599,6 @@ export default function OperatorPortalPage() {
   );
 }
 
-
-
-function TabButton({
-  label,
-  active,
-  onClick
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${
-        active
-          ? "bg-blue-500 text-slate-950"
-          : "bg-slate-900 text-slate-300 hover:bg-slate-800"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="mt-3 block">
-      <span className="text-sm font-bold text-slate-300">{label}</span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-      />
-    </label>
-  );
-}
-
-function SelectField({
-  label,
-  value,
-  onChange,
-  options
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: string[];
-}) {
-  return (
-    <label className="mt-3 block">
-      <span className="text-sm font-bold text-slate-300">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-
-
-
-
-
-
-
-
-
-
-
-function Panel({
-  title,
-  children
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-      <h2 className="text-2xl font-black">{title}</h2>
-      <div className="mt-2">{children}</div>
-    </div>
-  );
-}
-
-function ListPanel({
-  title,
-  children
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-      <h2 className="text-2xl font-black">{title}</h2>
-      <div className="mt-5 space-y-3">{children}</div>
-    </div>
-  );
-}
-
-function EmptyText({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">{children}</p>;
-}
-
-function ActionButton({
-  children,
-  disabled,
-  onClick
-}: {
-  children: React.ReactNode;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      {children}
-    </button>
-  );
-}
-
 function InfoPill({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-slate-950 p-4">
@@ -1732,22 +1610,3 @@ function InfoPill({ label, value }: { label: string; value: string }) {
   );
 }
 
-function MetricCard({
-  label,
-  value,
-  description
-}: {
-  label: string;
-  value: string;
-  description: string;
-}) {
-  return (
-    <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
-      <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
-        {label}
-      </p>
-      <p className="mt-3 text-3xl font-black text-white">{value}</p>
-      <p className="mt-2 text-sm text-slate-400">{description}</p>
-    </div>
-  );
-}
