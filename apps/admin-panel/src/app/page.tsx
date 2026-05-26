@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from "react";
 
+import {
+  Button,
+  Field,
+  MetricCard,
+  Panel,
+  SelectField,
+  TabButton
+} from "../components/ui";
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
@@ -538,13 +547,11 @@ export default function AdminPage() {
               />
             </label>
 
-            <button
-              onClick={login}
-              disabled={loggingIn}
-              className="mt-6 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white shadow-lg shadow-emerald-900/30 hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loggingIn ? "Logging in..." : "Login"}
-            </button>
+            <div className="mt-6">
+              <Button fullWidth onClick={login} disabled={loggingIn}>
+                {loggingIn ? "Logging in..." : "Login"}
+              </Button>
+            </div>
 
             <p className="mt-4 text-center text-xs text-zinc-500">
               Test admin: admin@example.test / password123
@@ -574,19 +581,11 @@ export default function AdminPage() {
           </div>
 
           <div className="flex gap-3">
-            <button
-              onClick={() => loadOverview()}
-              className="rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500"
-            >
-              Refresh
-            </button>
+            <Button onClick={() => loadOverview()}>Refresh</Button>
 
-            <button
-              onClick={logout}
-              className="rounded-2xl bg-zinc-800 px-5 py-3 font-bold text-white hover:bg-zinc-700"
-            >
+            <Button variant="secondary" onClick={logout}>
               Logout
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -778,7 +777,7 @@ export default function AdminPage() {
               <Field
                 label="Legal Name"
                 value={operatorForm.legalName}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setOperatorForm({ ...operatorForm, legalName: value })
                 }
               />
@@ -786,7 +785,7 @@ export default function AdminPage() {
               <Field
                 label="Trading Name"
                 value={operatorForm.tradingName}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setOperatorForm({ ...operatorForm, tradingName: value })
                 }
               />
@@ -794,7 +793,7 @@ export default function AdminPage() {
               <Field
                 label="TIN"
                 value={operatorForm.tin}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setOperatorForm({ ...operatorForm, tin: value })
                 }
               />
@@ -802,7 +801,7 @@ export default function AdminPage() {
               <Field
                 label="RURA License No."
                 value={operatorForm.ruraLicenseNo}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setOperatorForm({ ...operatorForm, ruraLicenseNo: value })
                 }
               />
@@ -810,7 +809,7 @@ export default function AdminPage() {
               <Field
                 label="Phone Number"
                 value={operatorForm.phoneNumber}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setOperatorForm({ ...operatorForm, phoneNumber: value })
                 }
               />
@@ -818,25 +817,24 @@ export default function AdminPage() {
               <Field
                 label="Email"
                 value={operatorForm.email}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setOperatorForm({ ...operatorForm, email: value })
                 }
               />
 
-              <button
-                onClick={createOperator}
-                disabled={creatingOperator}
-                className="mt-5 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {creatingOperator ? "Creating..." : "Create Operator"}
-              </button>
-            </div>
+              <div className="mt-5">
+                <Button fullWidth onClick={createOperator} disabled={creatingOperator}>
+                  {creatingOperator ? "Creating..." : "Create Operator"}
+                </Button>
+              
+              </div>
 
             <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
               <h2 className="text-2xl font-black">Operators</h2>
               <p className="mt-1 text-sm text-zinc-400">
                 Registered operators visible only to platform admin.
               </p>
+            </div>  
 
               <div className="mt-5 space-y-3">
                 {operators.map((operator) => (
@@ -867,32 +865,26 @@ export default function AdminPage() {
                         </span>
 
                         <div className="flex flex-wrap justify-end gap-2">
-                          <button
-                            onClick={() =>
-                              updateOperatorStatus(operator.id, "APPROVED")
-                            }
-                            className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-600"
+                          <Button
+                            variant="primary"
+                            onClick={() => updateOperatorStatus(operator.id, "APPROVED")}
                           >
                             Approve
-                          </button>
+                          </Button>
 
-                          <button
-                            onClick={() =>
-                              updateOperatorStatus(operator.id, "SUSPENDED")
-                            }
-                            className="rounded-xl bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600"
+                          <Button
+                            variant="warning"
+                            onClick={() => updateOperatorStatus(operator.id, "SUSPENDED")}
                           >
                             Suspend
-                          </button>
+                          </Button>
 
-                          <button
-                            onClick={() =>
-                              updateOperatorStatus(operator.id, "REJECTED")
-                            }
-                            className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
+                          <Button
+                            variant="danger"
+                            onClick={() => updateOperatorStatus(operator.id, "REJECTED")}
                           >
                             Reject
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -920,7 +912,7 @@ export default function AdminPage() {
               <Field
                 label="Full Name"
                 value={userForm.fullName}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setUserForm({ ...userForm, fullName: value })
                 }
               />
@@ -928,7 +920,7 @@ export default function AdminPage() {
               <Field
                 label="Phone Number"
                 value={userForm.phoneNumber}
-                onChange={(value) =>
+                onChange={(value: string  ) =>
                   setUserForm({ ...userForm, phoneNumber: value })
                 }
               />
@@ -936,7 +928,7 @@ export default function AdminPage() {
               <Field
                 label="Email"
                 value={userForm.email}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setUserForm({ ...userForm, email: value })
                 }
               />
@@ -944,58 +936,47 @@ export default function AdminPage() {
               <Field
                 label="Temporary Password"
                 value={userForm.password}
-                onChange={(value) =>
+                onChange={(value: string) =>
                   setUserForm({ ...userForm, password: value })
                 }
               />
 
-              <label className="mt-3 block">
-                <span className="text-sm font-bold text-zinc-300">Role</span>
-                <select
-                  value={userForm.role}
-                  onChange={(event) =>
-                    setUserForm({ ...userForm, role: event.target.value })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
-                >
-                  <option value="DRIVER">DRIVER</option>
-                  <option value="OPERATOR_ADMIN">OPERATOR_ADMIN</option>
-                  <option value="PLATFORM_ADMIN">PLATFORM_ADMIN</option>
-                </select>
-              </label>
+              <SelectField
+                label="Role"
+                value={userForm.role}
+                onChange={(value: string) => setUserForm({ ...userForm, role: value })}
+                options={[
+                  { label: "DRIVER", value: "DRIVER" },
+                  { label: "OPERATOR_ADMIN", value: "OPERATOR_ADMIN" },
+                  { label: "PLATFORM_ADMIN", value: "PLATFORM_ADMIN" }
+                ]}
+              />
 
               {userForm.role !== "PLATFORM_ADMIN" && (
-                <label className="mt-3 block">
-                  <span className="text-sm font-bold text-zinc-300">
-                    Operator
-                  </span>
-                  <select
+                <SelectField
+                    label="Operator"
                     value={userForm.operatorId}
-                    onChange={(event) =>
+                    onChange={(value: string) =>
                       setUserForm({
                         ...userForm,
-                        operatorId: event.target.value
+                        operatorId: value 
                       })
                     }
-                    className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
-                  >
-                    <option value="">Select operator</option>
-                    {operators.map((operator) => (
-                      <option key={operator.id} value={operator.id}>
-                        {operator.tradingName} · {operator.status}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { label: "Select operator", value: "" },
+                      ...operators.map((operator) => ({
+                        label: `${operator.tradingName} · ${operator.status}`,
+                        value: operator.id
+                      }))
+                    ]}
+                  />
               )}
 
-              <button
-                onClick={createAdminUser}
-                disabled={creatingUser}
-                className="mt-5 w-full rounded-2xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {creatingUser ? "Creating..." : "Create User"}
-              </button>
+              <div className="mt-5">
+                <Button fullWidth onClick={createAdminUser} disabled={creatingUser}>
+                  {creatingUser ? "Creating..." : "Create User"}
+                </Button>
+              </div>
             </div>
 
             <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
@@ -1317,71 +1298,8 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+        
       </section>
     </main>
-  );
-}
-
-function TabButton({
-  label,
-  active,
-  onClick
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-2xl px-4 py-3 text-sm font-black transition ${
-        active
-          ? "bg-emerald-500 text-zinc-950"
-          : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  description
-}: {
-  label: string;
-  value: string;
-  description: string;
-}) {
-  return (
-    <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl">
-      <p className="text-sm font-bold uppercase tracking-wider text-zinc-400">
-        {label}
-      </p>
-      <p className="mt-3 text-3xl font-black text-white">{value}</p>
-      <p className="mt-2 text-sm text-zinc-400">{description}</p>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="mt-3 block">
-      <span className="text-sm font-bold text-zinc-300">{label}</span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
-      />
-    </label>
   );
 }
