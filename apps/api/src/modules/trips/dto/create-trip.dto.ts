@@ -1,22 +1,33 @@
-﻿import { IsDateString, IsInt, IsString, Min } from "class-validator";
+﻿import {
+  IsDateString,
+  IsInt,
+  IsOptional,
+  IsString,
+  Min
+} from "class-validator";
 
 export class CreateTripDto {
   @IsString()
-  operatorId: string;
+  operatorId!: string;
 
   @IsString()
-  routeId: string;
+  routeId!: string;
 
   @IsString()
-  busId: string;
+  busId!: string;
 
   @IsDateString()
-  departureTime: string;
+  departureTime!: string;
 
   @IsDateString()
-  bookingClosesAt: string;
+  bookingClosesAt!: string;
 
   @IsInt()
   @Min(1)
-  priceRwf: number;
+  priceRwf!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  capacity?: number;
 }

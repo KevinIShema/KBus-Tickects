@@ -1,4 +1,12 @@
-﻿import { IsDateString, IsInt, IsOptional, IsString, Min } from "class-validator";
+﻿import {
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Min
+} from "class-validator";
+import { TripStatus } from "@prisma/client";
 
 export class UpdateTripDto {
   @IsOptional()
@@ -23,6 +31,11 @@ export class UpdateTripDto {
   priceRwf?: number;
 
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsInt()
+  @Min(1)
+  capacity?: number;
+
+  @IsOptional()
+  @IsEnum(TripStatus)
+  status?: TripStatus;
 }

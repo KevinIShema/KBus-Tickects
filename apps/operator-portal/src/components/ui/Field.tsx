@@ -1,4 +1,4 @@
-﻿export function Field({
+export function Field({
   label,
   value,
   onChange,

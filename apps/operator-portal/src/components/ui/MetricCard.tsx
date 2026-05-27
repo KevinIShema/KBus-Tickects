@@ -1,4 +1,5 @@
-﻿export function MetricCard({
+﻿import React from "react";
+export function MetricCard({
   label,
   value,
   description
@@ -17,3 +18,4 @@
     </div>
   );
 }
+

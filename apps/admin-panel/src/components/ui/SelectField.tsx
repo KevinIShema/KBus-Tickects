@@ -1,4 +1,4 @@
-﻿export function SelectField({
+export function SelectField({
   label,
   value,
   onChange,

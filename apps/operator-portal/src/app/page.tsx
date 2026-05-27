@@ -18,6 +18,12 @@ import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
+const BOARDING_POINT_OPTIONS = [
+  "Nyabugogo Bus Station",
+  "Remera Bus Station",
+  "Other / Custom"
+];  
+
 type AuthUser = {
   id: string;
   fullName?: string | null;
@@ -224,7 +230,12 @@ export default function OperatorPortalPage() {
   const [driverInvitations, setDriverInvitations] = useState<DriverInvitation[]>(
     []
   );
+  
 
+  const [boardingPointChoice, setBoardingPointChoice] = useState(
+    "Nyabugogo Bus Station"
+  );
+  const [customBoardingPoint, setCustomBoardingPoint] = useState("");
   const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [message, setMessage] = useState("");
@@ -255,6 +266,7 @@ export default function OperatorPortalPage() {
   const [tripForm, setTripForm] = useState({
     routeId: "",
     busId: "",
+    capacity: "",
     departureDate: getTodayDateInputValue(),
     departureTime: "08:00",
     bookingClosesMinutesBefore: "30",
@@ -275,6 +287,10 @@ export default function OperatorPortalPage() {
     [buses, user?.operatorId]
   );
 
+  const selectedTripBus = useMemo(() => {
+    return operatorBuses.find((bus) => bus.id === tripForm.busId) || null;
+  }, [operatorBuses, tripForm.busId]);
+
   const operatorRoutes = useMemo(
     () => routes.filter((route) => route.operatorId === user?.operatorId),
     [routes, user?.operatorId]
@@ -284,7 +300,12 @@ export default function OperatorPortalPage() {
     () => trips.filter((trip) => trip.operatorId === user?.operatorId),
     [trips, user?.operatorId]
   );
-
+  
+  const BOARDING_POINT_OPTIONS = [
+    "Nyabugogo Bus Station",
+    "Remera Bus Station",
+    "Other / Custom"
+  ];
 
   const upcomingOperatorTrips = useMemo(() => {
     const now = Date.now();
@@ -1070,11 +1091,49 @@ export default function OperatorPortalPage() {
                   }))}
                 />
 
-                <Field
+                <SelectField
                   label="Boarding Point"
-                  value={routeForm.boardingPoint}
-                  onChange={(value) =>
-                    setRouteForm({ ...routeForm, boardingPoint: value })
+                  value={boardingPointChoice}
+                  onChange={(value: string) => {
+                    setBoardingPointChoice(value);
+
+                    if (value !== "Other / Custom") {
+                      setRouteForm({ ...routeForm, boardingPoint: value });
+                      setCustomBoardingPoint("");
+                    }
+                  }}
+                  options={BOARDING_POINT_OPTIONS.map((point) => ({
+                    label: point,
+                    value: point
+                  }))}
+                />
+
+                {boardingPointChoice === "Other / Custom" && (
+                  <Field
+                    label="Custom Boarding Point"
+                    value={customBoardingPoint}
+                    onChange={(value: string) => {
+                      setCustomBoardingPoint(value);
+                      setRouteForm({ ...routeForm, boardingPoint: value });
+                    }}
+                    placeholder="Example: Kicukiro Centre, Rubavu Main Station..."
+                  />
+                )}
+
+                <Field
+                  label={
+                    selectedTripBus
+                      ? `Seats to sell on K-BUS Max ${selectedTripBus.capacity}`
+                      : "Seats to sell on K-BUS"
+                  }
+                  value={tripForm.capacity}
+                  onChange={(value: string) =>
+                    setTripForm({ ...tripForm, capacity: value })
+                  }
+                  placeholder={
+                    selectedTripBus
+                      ? `Leave blank to use full bus capacity ${selectedTripBus.capacity}`
+                      : "Select a bus first"
                   }
                 />
 
@@ -1129,6 +1188,8 @@ export default function OperatorPortalPage() {
                 <label className="mt-3 block text-sm font-bold text-slate-300">
                   Bus
                 </label>
+
+                
                 <select
                   value={tripForm.busId}
                   onChange={(event) =>
@@ -1197,6 +1258,8 @@ export default function OperatorPortalPage() {
                     setTripForm({ ...tripForm, priceRwf: value })
                   }
                 />
+
+                
 
                 <ActionButton disabled={loading} onClick={createTrip}>
                   Create Trip

@@ -1,4 +1,4 @@
-﻿export function MetricCard({
+export function MetricCard({
   label,
   value,
   description

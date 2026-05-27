@@ -1,4 +1,5 @@
-﻿export function Panel({
+﻿import React from "react";
+export function Panel({
   title,
   description,
   children
@@ -17,3 +18,4 @@
     </div>
   );
 }
+

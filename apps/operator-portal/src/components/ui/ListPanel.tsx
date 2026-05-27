@@ -1,4 +1,5 @@
-﻿export function ListPanel({
+﻿import React from "react";
+export function ListPanel({
   title,
   children
 }: {
@@ -12,3 +13,4 @@
     </div>
   );
 }
+

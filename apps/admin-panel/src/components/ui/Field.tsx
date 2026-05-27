@@ -1,4 +1,5 @@
-﻿export function Field({
+﻿import React from "react";
+export function Field({
   label,
   value,
   onChange,
@@ -24,3 +25,4 @@
     </label>
   );
 }
+

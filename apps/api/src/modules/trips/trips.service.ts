@@ -1,11 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException
+} from "@nestjs/common";
+import { TripStatus } from "@prisma/client";
+import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
 import { assertOperatorAccess } from "../../common/security/assert-operator-access";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
+import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateTripDto } from "./dto/create-trip.dto";
 import { UpdateTripDto } from "./dto/update-trip.dto";
-import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
-import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class TripsService {
@@ -18,16 +23,21 @@ export class TripsService {
     assertOperatorAccess(user, dto.operatorId);
 
     const operator = await this.prisma.operator.findUnique({
-      where: { id: dto.operatorId }
+      where: {
+        id: dto.operatorId
+      }
     });
 
     if (!operator) {
       throw new NotFoundException("Operator not found");
     }
+
     assertOperatorApproved(operator);
 
     const route = await this.prisma.route.findUnique({
-      where: { id: dto.routeId }
+      where: {
+        id: dto.routeId
+      }
     });
 
     if (!route) {
@@ -35,11 +45,13 @@ export class TripsService {
     }
 
     if (route.operatorId !== dto.operatorId) {
-      throw new BadRequestException("Route does not belong to this operator");
+      throw new BadRequestException("Route does not belong to this operator.");
     }
 
     const bus = await this.prisma.bus.findUnique({
-      where: { id: dto.busId }
+      where: {
+        id: dto.busId
+      }
     });
 
     if (!bus) {
@@ -47,14 +59,40 @@ export class TripsService {
     }
 
     if (bus.operatorId !== dto.operatorId) {
-      throw new BadRequestException("Bus does not belong to this operator");
+      throw new BadRequestException("Bus does not belong to this operator.");
+    }
+
+    const platformSeatCapacity = dto.capacity ?? bus.capacity;
+
+    if (!Number.isFinite(platformSeatCapacity) || platformSeatCapacity <= 0) {
+      throw new BadRequestException("Platform seats must be greater than zero.");
+    }
+
+    if (platformSeatCapacity > bus.capacity) {
+      throw new BadRequestException(
+        "Platform seats cannot be greater than the physical bus capacity."
+      );
     }
 
     const departureTime = new Date(dto.departureTime);
     const bookingClosesAt = new Date(dto.bookingClosesAt);
 
+    if (Number.isNaN(departureTime.getTime())) {
+      throw new BadRequestException("Invalid departure time.");
+    }
+
+    if (Number.isNaN(bookingClosesAt.getTime())) {
+      throw new BadRequestException("Invalid booking close time.");
+    }
+
+    if (departureTime <= new Date()) {
+      throw new BadRequestException("Departure time must be in the future.");
+    }
+
     if (bookingClosesAt >= departureTime) {
-      throw new BadRequestException("Booking close time must be before departure time");
+      throw new BadRequestException(
+        "Booking close time must be before departure time."
+      );
     }
 
     const createdTrip = await this.prisma.trip.create({
@@ -65,8 +103,8 @@ export class TripsService {
         departureTime,
         bookingClosesAt,
         priceRwf: dto.priceRwf,
-        capacity: bus.capacity,
-        status: "OPEN"
+        capacity: platformSeatCapacity,
+        status: TripStatus.OPEN
       },
       include: {
         operator: true,
@@ -80,14 +118,16 @@ export class TripsService {
       action: "TRIP_CREATED",
       entityType: "Trip",
       entityId: createdTrip.id,
-      metadata: {
+      metadata: this.toAuditMetadata({
         operatorId: createdTrip.operatorId,
         routeId: createdTrip.routeId,
         busId: createdTrip.busId,
         departureTime: createdTrip.departureTime,
+        bookingClosesAt: createdTrip.bookingClosesAt,
         priceRwf: createdTrip.priceRwf,
-        capacity: createdTrip.capacity
-      }
+        platformSeatCapacity: createdTrip.capacity,
+        physicalBusCapacity: bus.capacity
+      })
     });
 
     return createdTrip;
@@ -114,7 +154,9 @@ export class TripsService {
 
   async findOne(id: string, user: AuthUserPayload) {
     const trip = await this.prisma.trip.findUnique({
-      where: { id },
+      where: {
+        id
+      },
       include: {
         operator: true,
         route: true,
@@ -134,11 +176,37 @@ export class TripsService {
   async update(id: string, dto: UpdateTripDto, user: AuthUserPayload) {
     const existingTrip = await this.findOne(id, user);
 
-    const updateData: Record<string, unknown> = {};
+    if (
+      existingTrip.status === TripStatus.CANCELLED ||
+      existingTrip.status === TripStatus.DEPARTED
+    ) {
+      throw new BadRequestException("This trip can no longer be edited.");
+    }
+
+    const hasSoldOrHeldSeats =
+      existingTrip.confirmedCount > 0 || existingTrip.reservedCount > 0;
+
+    const updateData: {
+      routeId?: string;
+      busId?: string;
+      departureTime?: Date;
+      bookingClosesAt?: Date;
+      priceRwf?: number;
+      capacity?: number;
+      status?: TripStatus;
+    } = {};
 
     if (dto.routeId) {
+      if (hasSoldOrHeldSeats) {
+        throw new BadRequestException(
+          "Route cannot be changed after seats have been sold or held."
+        );
+      }
+
       const route = await this.prisma.route.findUnique({
-        where: { id: dto.routeId }
+        where: {
+          id: dto.routeId
+        }
       });
 
       if (!route) {
@@ -146,7 +214,7 @@ export class TripsService {
       }
 
       if (route.operatorId !== existingTrip.operatorId) {
-        throw new BadRequestException("Route does not belong to this operator");
+        throw new BadRequestException("Route does not belong to this operator.");
       }
 
       updateData.routeId = dto.routeId;
@@ -154,7 +222,9 @@ export class TripsService {
 
     if (dto.busId) {
       const bus = await this.prisma.bus.findUnique({
-        where: { id: dto.busId }
+        where: {
+          id: dto.busId
+        }
       });
 
       if (!bus) {
@@ -162,22 +232,110 @@ export class TripsService {
       }
 
       if (bus.operatorId !== existingTrip.operatorId) {
-        throw new BadRequestException("Bus does not belong to this operator");
+        throw new BadRequestException("Bus does not belong to this operator.");
+      }
+
+      if (bus.capacity < existingTrip.confirmedCount + existingTrip.reservedCount) {
+        throw new BadRequestException(
+          "Selected bus does not have enough capacity for existing bookings."
+        );
       }
 
       updateData.busId = dto.busId;
-      updateData.capacity = bus.capacity;
+
+      if (dto.capacity === undefined) {
+        updateData.capacity = Math.min(existingTrip.capacity, bus.capacity);
+      }
+    }
+
+    if (dto.capacity !== undefined) {
+      const busId = dto.busId || existingTrip.busId;
+
+      const bus = await this.prisma.bus.findUnique({
+        where: {
+          id: busId
+        }
+      });
+
+      if (!bus) {
+        throw new NotFoundException("Bus not found");
+      }
+
+      if (bus.operatorId !== existingTrip.operatorId) {
+        throw new BadRequestException("Bus does not belong to this operator.");
+      }
+
+      if (dto.capacity <= 0) {
+        throw new BadRequestException("Platform seats must be greater than zero.");
+      }
+
+      if (dto.capacity > bus.capacity) {
+        throw new BadRequestException(
+          "Platform seats cannot be greater than the physical bus capacity."
+        );
+      }
+
+      if (dto.capacity < existingTrip.confirmedCount + existingTrip.reservedCount) {
+        throw new BadRequestException(
+          "Platform seats cannot be less than already sold or held seats."
+        );
+      }
+
+      updateData.capacity = dto.capacity;
     }
 
     if (dto.departureTime) {
-      updateData.departureTime = new Date(dto.departureTime);
+      if (hasSoldOrHeldSeats) {
+        throw new BadRequestException(
+          "Departure time cannot be changed after seats have been sold or held."
+        );
+      }
+
+      const departureTime = new Date(dto.departureTime);
+
+      if (Number.isNaN(departureTime.getTime())) {
+        throw new BadRequestException("Invalid departure time.");
+      }
+
+      if (departureTime <= new Date()) {
+        throw new BadRequestException("Departure time must be in the future.");
+      }
+
+      updateData.departureTime = departureTime;
     }
 
     if (dto.bookingClosesAt) {
-      updateData.bookingClosesAt = new Date(dto.bookingClosesAt);
+      const bookingClosesAt = new Date(dto.bookingClosesAt);
+
+      if (Number.isNaN(bookingClosesAt.getTime())) {
+        throw new BadRequestException("Invalid booking close time.");
+      }
+
+      const finalDepartureTime =
+        updateData.departureTime instanceof Date
+          ? updateData.departureTime
+          : existingTrip.departureTime;
+
+      if (bookingClosesAt >= finalDepartureTime) {
+        throw new BadRequestException(
+          "Booking close time must be before departure time."
+        );
+      }
+
+      updateData.bookingClosesAt = bookingClosesAt;
     }
 
-    if (dto.priceRwf) {
+    if (dto.priceRwf !== undefined) {
+      if (hasSoldOrHeldSeats) {
+        throw new BadRequestException(
+          "Price cannot be changed after seats have been sold or held."
+        );
+      }
+
+      if (dto.priceRwf <= 0) {
+        throw new BadRequestException("Price must be greater than zero.");
+      }
+
       updateData.priceRwf = dto.priceRwf;
     }
 
@@ -185,8 +343,10 @@ export class TripsService {
       updateData.status = dto.status;
     }
 
-    return this.prisma.trip.update({
-      where: { id },
+    const updatedTrip = await this.prisma.trip.update({
+      where: {
+        id
+      },
       data: updateData,
       include: {
         operator: true,
@@ -194,5 +354,181 @@ export class TripsService {
         bus: true
       }
     });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "TRIP_UPDATED",
+      entityType: "Trip",
+      entityId: updatedTrip.id,
+      metadata: this.toAuditMetadata({
+        operatorId: updatedTrip.operatorId,
+        updatedFields: updateData
+      })
+    });
+
+    return updatedTrip;
+  }
+
+  async closeTrip(id: string, user: AuthUserPayload) {
+    const trip = await this.findOne(id, user);
+
+    if (trip.status !== TripStatus.OPEN && trip.status !== TripStatus.FULL) {
+      throw new BadRequestException("Only open or full trips can be closed.");
+    }
+
+    const updatedTrip = await this.prisma.trip.update({
+      where: {
+        id
+      },
+      data: {
+        status: TripStatus.CLOSED
+      },
+      include: {
+        operator: true,
+        route: true,
+        bus: true
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "TRIP_CLOSED",
+      entityType: "Trip",
+      entityId: updatedTrip.id,
+      metadata: this.toAuditMetadata({
+        operatorId: updatedTrip.operatorId,
+        routeId: updatedTrip.routeId,
+        busId: updatedTrip.busId,
+        status: updatedTrip.status
+      })
+    });
+
+    return updatedTrip;
+  }
+
+  async cancelTrip(id: string, reason: string, user: AuthUserPayload) {
+    const trip = await this.findOne(id, user);
+
+    if (trip.status === TripStatus.DEPARTED) {
+      throw new BadRequestException("Departed trips cannot be cancelled.");
+    }
+
+    if (trip.status === TripStatus.CANCELLED) {
+      throw new BadRequestException("Trip is already cancelled.");
+    }
+
+    if (!reason || reason.trim().length < 3) {
+      throw new BadRequestException("Cancellation reason is required.");
+    }
+
+    const updatedTrip = await this.prisma.trip.update({
+      where: {
+        id
+      },
+      data: {
+        status: TripStatus.CANCELLED,
+        cancellationReason: reason.trim()
+      },
+      include: {
+        operator: true,
+        route: true,
+        bus: true
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "TRIP_CANCELLED",
+      entityType: "Trip",
+      entityId: updatedTrip.id,
+      metadata: this.toAuditMetadata({
+        operatorId: updatedTrip.operatorId,
+        routeId: updatedTrip.routeId,
+        busId: updatedTrip.busId,
+        reason: reason.trim(),
+        confirmedCount: updatedTrip.confirmedCount,
+        reservedCount: updatedTrip.reservedCount
+      })
+    });
+
+    return updatedTrip;
+  }
+
+  async changeBus(id: string, busId: string, user: AuthUserPayload) {
+    const trip = await this.findOne(id, user);
+
+    if (trip.status === TripStatus.CANCELLED) {
+      throw new BadRequestException("Cancelled trips cannot be changed.");
+    }
+
+    if (trip.status === TripStatus.DEPARTED) {
+      throw new BadRequestException("Departed trips cannot be changed.");
+    }
+
+    if (!busId) {
+      throw new BadRequestException("Bus id is required.");
+    }
+
+    const bus = await this.prisma.bus.findUnique({
+      where: {
+        id: busId
+      }
+    });
+
+    if (!bus) {
+      throw new NotFoundException("Bus not found");
+    }
+
+    if (bus.operatorId !== trip.operatorId) {
+      throw new BadRequestException("Bus does not belong to this operator.");
+    }
+
+    const occupiedSeats = trip.confirmedCount + trip.reservedCount;
+
+    if (bus.capacity < occupiedSeats) {
+      throw new BadRequestException(
+        "Selected bus does not have enough capacity for existing bookings."
+      );
+    }
+
+    const newPlatformCapacity = Math.min(trip.capacity, bus.capacity);
+
+    const updatedTrip = await this.prisma.trip.update({
+      where: {
+        id
+      },
+      data: {
+        busId,
+        capacity: newPlatformCapacity
+      },
+      include: {
+        operator: true,
+        route: true,
+        bus: true
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "TRIP_BUS_CHANGED",
+      entityType: "Trip",
+      entityId: updatedTrip.id,
+      metadata: this.toAuditMetadata({
+        operatorId: updatedTrip.operatorId,
+        oldBusId: trip.busId,
+        newBusId: busId,
+        previousPlatformCapacity: trip.capacity,
+        newPlatformCapacity,
+        physicalBusCapacity: bus.capacity,
+        confirmedCount: trip.confirmedCount,
+        reservedCount: trip.reservedCount
+      })
+    });
+
+    return updatedTrip;
+  }
+
+  private toAuditMetadata(value: unknown) {
+    return JSON.parse(JSON.stringify(value));
   }
 }

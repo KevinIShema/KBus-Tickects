@@ -1,4 +1,6 @@
-﻿export function Button({
+type ButtonVariant = "primary" | "secondary" | "danger" | "warning";
+
+export function Button({
   children,
   onClick,
   disabled,
@@ -10,7 +12,7 @@
   onClick?: () => void;
   disabled?: boolean;
   type?: "button" | "submit";
-  variant?: "primary" | "secondary" | "danger" | "warning";
+  variant?: ButtonVariant;
   fullWidth?: boolean;
 }) {
   const variantClass =

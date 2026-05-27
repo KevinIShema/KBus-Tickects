@@ -1,4 +1,4 @@
-﻿export function TabButton({
+export function TabButton({
   label,
   active,
   onClick

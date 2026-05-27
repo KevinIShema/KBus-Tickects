@@ -1,4 +1,4 @@
-﻿export function Panel({
+export function Panel({
   title,
   description,
   children

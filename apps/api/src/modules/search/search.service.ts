@@ -20,7 +20,9 @@ export class SearchService {
 
     const trips = await this.prisma.trip.findMany({
       where: {
-        status: "OPEN",
+        status: {
+          in: ["OPEN", "FULL"]
+        },
         departureTime: {
           gte: startOfDay,
           lte: endOfDay,
@@ -44,39 +46,40 @@ export class SearchService {
       }
     });
 
-    return trips
-      .map((trip) => {
-        const availableSeats =
-          trip.capacity - trip.confirmedCount - trip.reservedCount;
+    return trips.map((trip) => {
+      const availableSeats =
+        trip.capacity - trip.confirmedCount - trip.reservedCount;
 
-        return {
-          id: trip.id,
-          operator: {
-            id: trip.operator.id,
-            tradingName: trip.operator.tradingName
-          },
-          route: {
-            id: trip.route.id,
-            origin: trip.route.origin,
-            destination: trip.route.destination,
-            boardingPoint: trip.route.boardingPoint,
-            dropoffPoint: trip.route.dropoffPoint,
-            estimatedMinutes: trip.route.estimatedMinutes
-          },
-          bus: {
-            id: trip.bus.id,
-            plateNumber: trip.bus.plateNumber,
-            busType: trip.bus.busType,
-            amenities: trip.bus.amenities
-          },
-          departureTime: trip.departureTime,
-          bookingClosesAt: trip.bookingClosesAt,
-          priceRwf: trip.priceRwf,
-          capacity: trip.capacity,
-          availableSeats,
-          status: trip.status
-        };
-      })
-      .filter((trip) => trip.availableSeats >= passengers);
+      const isFull = trip.status === "FULL" || availableSeats < passengers;
+
+      return {
+        id: trip.id,
+        operator: {
+          id: trip.operator.id,
+          tradingName: trip.operator.tradingName
+        },
+        route: {
+          id: trip.route.id,
+          origin: trip.route.origin,
+          destination: trip.route.destination,
+          boardingPoint: trip.route.boardingPoint,
+          dropoffPoint: trip.route.dropoffPoint,
+          estimatedMinutes: trip.route.estimatedMinutes
+        },
+        bus: {
+          id: trip.bus.id,
+          plateNumber: trip.bus.plateNumber,
+          busType: trip.bus.busType,
+          amenities: trip.bus.amenities
+        },
+        departureTime: trip.departureTime,
+        bookingClosesAt: trip.bookingClosesAt,
+        priceRwf: trip.priceRwf,
+        capacity: trip.capacity,
+        availableSeats: Math.max(availableSeats, 0),
+        status: isFull ? "FULL" : trip.status,
+        canBook: !isFull
+      };
+    });
   }
 }
