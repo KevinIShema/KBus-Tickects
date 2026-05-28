@@ -1,40 +1,74 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
-import { CurrentUser } from "../../common/decorators/current-user.decorator";
-import { Roles } from "../../common/decorators/roles.decorator";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Req,
+  UseGuards
+} from "@nestjs/common";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
-import { RolesGuard } from "../../common/guards/roles.guard";
-import type { AuthUserPayload } from "../../common/types/auth-user-payload";
+import { AuthUserPayload } from "../../common/types/auth-user-payload";
+import { ChangeTripBusDto } from "./dto/change-trip-bus.dto";
+import { CancelTripDto } from "./dto/cancel-trip.dto";
 import { CreateTripDto } from "./dto/create-trip.dto";
-import { TripsService } from "./trips.service";
 import { UpdateTripDto } from "./dto/update-trip.dto";
+import { TripsService } from "./trips.service";
+
+type RequestWithUser = {
+  user: AuthUserPayload;
+};
 
 @Controller("trips")
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN")
+@UseGuards(JwtAuthGuard)
 export class TripsController {
   constructor(private readonly tripsService: TripsService) {}
 
   @Post()
-  create(@Body() dto: CreateTripDto, @CurrentUser() user: AuthUserPayload) {
-    return this.tripsService.create(dto, user);
+  create(@Body() dto: CreateTripDto, @Req() req: RequestWithUser) {
+    return this.tripsService.create(dto, req.user);
   }
 
   @Get()
-  findAll(@CurrentUser() user: AuthUserPayload) {
-    return this.tripsService.findAll(user);
+  findAll(@Req() req: RequestWithUser) {
+    return this.tripsService.findAll(req.user);
   }
 
   @Get(":id")
-  findOne(@Param("id") id: string, @CurrentUser() user: AuthUserPayload) {
-    return this.tripsService.findOne(id, user);
+  findOne(@Param("id") id: string, @Req() req: RequestWithUser) {
+    return this.tripsService.findOne(id, req.user);
+  }
+
+  @Patch(":id/close")
+  closeTrip(@Param("id") id: string, @Req() req: RequestWithUser) {
+    return this.tripsService.closeTrip(id, req.user);
+  }
+
+  @Patch(":id/cancel")
+  cancelTrip(
+    @Param("id") id: string,
+    @Body() dto: CancelTripDto,
+    @Req() req: RequestWithUser
+  ) {
+    return this.tripsService.cancelTrip(id, dto.reason, req.user);
+  }
+
+  @Patch(":id/change-bus")
+  changeBus(
+    @Param("id") id: string,
+    @Body() dto: ChangeTripBusDto,
+    @Req() req: RequestWithUser
+  ) {
+    return this.tripsService.changeBus(id, dto.busId, req.user);
   }
 
   @Patch(":id")
   update(
     @Param("id") id: string,
     @Body() dto: UpdateTripDto,
-    @CurrentUser() user: AuthUserPayload
+    @Req() req: RequestWithUser
   ) {
-    return this.tripsService.update(id, dto, user);
+    return this.tripsService.update(id, dto, req.user);
   }
 }

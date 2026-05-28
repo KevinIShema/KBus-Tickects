@@ -701,6 +701,114 @@ export default function OperatorPortalPage() {
     }
   }
 
+
+  //close trip 
+
+  async function closeTrip(tripId: string) {
+    if (!token) return;
+
+    const confirmed = window.confirm(
+      "Close booking for this trip? Passengers will no longer see or book it, but existing tickets remain valid."
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/trips/${tripId}/close`, {
+        method: "PATCH"
+      });
+
+      setMessage("Trip booking closed successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not close trip.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function cancelTrip(tripId: string) {
+    if (!token) return;
+
+    const reason = window.prompt("Enter cancellation reason:");
+
+    if (!reason || reason.trim().length < 3) {
+      setError("Cancellation reason must be at least 3 characters.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/trips/${tripId}/cancel`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          reason: reason.trim()
+        })
+      });
+
+      setMessage("Trip cancelled successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not cancel trip.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function changeTripBus(tripId: string) {
+    if (!token) return;
+
+    if (operatorBuses.length === 0) {
+      setError("Create a bus before changing trip bus.");
+      return;
+    }
+
+    const busOptions = operatorBuses
+      .map((bus, index) => `${index + 1}. ${bus.plateNumber} (${bus.capacity} seats)`)
+      .join("\n");
+
+    const choice = window.prompt(
+      `Choose new bus number:\n\n${busOptions}\n\nEnter option number:`
+    );
+
+    if (!choice) return;
+
+    const index = Number(choice) - 1;
+    const selectedBus = operatorBuses[index];
+
+    if (!selectedBus) {
+      setError("Invalid bus selection.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/trips/${tripId}/change-bus`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          busId: selectedBus.id
+        })
+      });
+
+      setMessage(`Trip bus changed to ${selectedBus.plateNumber}.`);
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change bus.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function loadDrivers(accessToken = token) {
     if (!accessToken) return;
 
@@ -1282,6 +1390,7 @@ export default function OperatorPortalPage() {
                     <p className="mt-1 text-sm font-bold text-emerald-300">
                       {formatRwf(route.basePriceRwf)}
                     </p>
+                    
                   </div>
                 ))}
 
@@ -1297,7 +1406,33 @@ export default function OperatorPortalPage() {
                       <p className="font-black">
                         {trip.route.origin} → {trip.route.destination}
                       </p>
+                      {(trip.status === "OPEN" || trip.status === "FULL") && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <button
+                            onClick={() => closeTrip(trip.id)}
+                            disabled={loading}
+                            className="rounded-xl bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            Close Booking
+                          </button>
 
+                          <button
+                            onClick={() => changeTripBus(trip.id)}
+                            disabled={loading}
+                            className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            Change Bus
+                          </button>
+
+                          <button
+                            onClick={() => cancelTrip(trip.id)}
+                            disabled={loading}
+                            className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            Cancel Trip
+                          </button>
+                        </div>
+                      )}
                       <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
                         {trip.status}
                       </span>
