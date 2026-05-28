@@ -19,28 +19,30 @@ export function TicketNumber({
 function formatPublicNumber(value?: string | null) {
   if (!value) return "N/A";
 
-  const clean = value.replace(/\D/g, "");
+  const clean = String(value).replace(/\D/g, "");
 
   if (clean.length === 8) {
     return `${clean.slice(0, 4)} ${clean.slice(4)}`;
   }
 
-  return value;
+  return String(value);
 }
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginTop: 10
+    marginTop: 10,
+    alignItems: "center"
   },
   label: {
-    color: "#64748b",
-    fontSize: 13,
-    fontWeight: "800"
+    color: "#94a3b8",
+    fontSize: 15,
+    fontWeight: "900"
   },
   value: {
-    color: "#0f172a",
-    fontSize: 20,
+    color: "#ffffff",
+    fontSize: 28,
     fontWeight: "900",
-    marginTop: 3
+    marginTop: 8,
+    letterSpacing: 2
   }
 });

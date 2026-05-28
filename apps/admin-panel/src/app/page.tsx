@@ -283,7 +283,31 @@ export default function AdminPage() {
       setLoggingIn(false);
     }
   }
+  
 
+
+   // function helper of the audit logs 
+
+  function getAuditActor(log: AuditLog) {
+    const metadata = log.metadata as {
+      actor?: {
+        name?: string | null;
+        email?: string | null;
+        role?: string | null;
+        operatorName?: string | null;
+      };
+    } | null;
+
+    return metadata?.actor;
+  }
+
+  function getAuditMetadataWithoutActor(log: AuditLog) {
+    const metadata = (log.metadata || {}) as Record<string, unknown>;
+
+    const { actor, ...rest } = metadata;
+
+    return rest;
+  }
   function logout() {
     localStorage.removeItem("kbus_admin_token");
     localStorage.removeItem("kbus_admin_user");
@@ -1171,13 +1195,35 @@ export default function AdminPage() {
                         {log.entityId || "N/A"}
                       </td>
 
-                      <td className="px-4 py-4 text-xs text-zinc-500">
-                        {log.actorUserId || "System"}
+                      <td className="px-4 py-4 text-xs">
+                        {getAuditActor(log) ? (
+                          <div className="space-y-1">
+                            <p className="font-bold text-zinc-200">
+                              {getAuditActor(log)?.name || "Unknown user"}
+                            </p>
+
+                            <p className="text-zinc-500">
+                              Email: {getAuditActor(log)?.email || "N/A"}
+                            </p>
+
+                            <p className="text-zinc-500">
+                              Role: {getAuditActor(log)?.role || "N/A"}
+                            </p>
+
+                            {getAuditActor(log)?.operatorName && (
+                              <p className="text-zinc-500">
+                                Operator: {getAuditActor(log)?.operatorName}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-zinc-500">{log.actorUserId || "System"}</span>
+                        )}
                       </td>
 
                       <td className="px-4 py-4">
                         <pre className="max-w-md overflow-x-auto rounded-xl bg-zinc-950 p-3 text-xs text-zinc-300">
-                          {JSON.stringify(log.metadata || {}, null, 2)}
+                          {JSON.stringify(getAuditMetadataWithoutActor(log), null, 2)}
                         </pre>
                       </td>
                     </tr>

@@ -396,17 +396,16 @@ export class CheckoutService {
     private generateReference(prefix: string) {
       return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
     }
+         // unique  booking id and tickect number 
+
 
     private async generateDailyPublicNumbers(tx: any) {
-      const bookingNumber = await this.generateUniqueEightDigitNumber(
-        tx,
-        "booking"
-      );
+      const bookingNumber = await this.generateUniquePublicNumber(tx);
 
-      let ticketNumber = await this.generateUniqueEightDigitNumber(tx, "ticket");
+      let ticketNumber = await this.generateUniquePublicNumber(tx);
 
       while (ticketNumber === bookingNumber) {
-        ticketNumber = await this.generateUniqueEightDigitNumber(tx, "ticket");
+        ticketNumber = await this.generateUniquePublicNumber(tx);
       }
 
       return {
@@ -415,11 +414,8 @@ export class CheckoutService {
       };
     }
 
-    private async generateUniqueEightDigitNumber(
-      tx: any,
-      type: "booking" | "ticket"
-    ) {
-      for (let attempt = 0; attempt < 30; attempt += 1) {
+    private async generateUniquePublicNumber(tx: any) {
+      for (let attempt = 0; attempt < 50; attempt += 1) {
         const value = String(Math.floor(10000000 + Math.random() * 90000000));
 
         const existingBooking = await tx.booking.findFirst({
@@ -431,6 +427,10 @@ export class CheckoutService {
           }
         });
 
+        if (existingBooking) {
+          continue;
+        }
+
         const existingTicket = await tx.ticket.findFirst({
           where: {
             ticketNumber: value
@@ -440,9 +440,11 @@ export class CheckoutService {
           }
         });
 
-        if (!existingBooking && !existingTicket) {
-          return value;
+        if (existingTicket) {
+          continue;
         }
+
+        return value;
       }
 
       throw new BadRequestException("Could not generate unique public number.");
