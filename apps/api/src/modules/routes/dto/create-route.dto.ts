@@ -1,24 +1,30 @@
-﻿import { IsInt, IsOptional, IsString, Min, MinLength } from "class-validator";
+﻿import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Min,
+  MinLength
+} from "class-validator";
 
 export class CreateRouteDto {
   @IsString()
-  operatorId: string;
+  operatorId!: string;
 
   @IsString()
   @MinLength(2)
-  origin: string;
+  origin!: string;
 
   @IsString()
   @MinLength(2)
-  destination: string;
+  destination!: string;
 
   @IsString()
   @MinLength(2)
-  boardingPoint: string;
+  boardingPoint!: string;
 
   @IsString()
   @MinLength(2)
-  dropoffPoint: string;
+  dropoffPoint!: string;
 
   @IsOptional()
   @IsInt()
@@ -27,5 +33,5 @@ export class CreateRouteDto {
 
   @IsInt()
   @Min(1)
-  basePriceRwf: number;
+  basePriceRwf!: number;
 }

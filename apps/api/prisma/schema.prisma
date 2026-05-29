@@ -132,12 +132,16 @@ model Route {
   operatorId String
   operator   Operator @relation(fields: [operatorId], references: [id])
 
-  origin           String
-  destination      String
-  boardingPoint    String
-  dropoffPoint     String
-  estimatedMinutes Int?
-  basePriceRwf     Int
+  origin                  String
+  originNormalized        String?
+  destination             String
+  destinationNormalized   String?
+  boardingPoint           String
+  boardingPointNormalized String?
+  dropoffPoint            String
+  estimatedMinutes        Int?
+  basePriceRwf            Int
+  isActive                Boolean @default(true)
 
   trips Trip[]
 
@@ -164,9 +168,9 @@ model Trip {
   confirmedCount  Int        @default(0)
   status          TripStatus @default(DRAFT)
 
-  reservations Reservation[]
-  bookings     Booking[]
-  tickets      Ticket[]
+  reservations       Reservation[]
+  bookings           Booking[]
+  tickets            Ticket[]
   cancellationReason String?
 
   createdAt DateTime @default(now())
@@ -445,20 +449,19 @@ model OperatorStaff {
   @@index([isActive])
 }
 
-
 model NotificationLog {
-  id          String   @id @default(cuid())
-  channel     String
-  provider    String
-  recipient   String
-  subject     String?
-  message     String
-  status      String   @default("PENDING")
-  entityType  String?
-  entityId    String?
-  metadata    Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(cuid())
+  channel    String
+  provider   String
+  recipient  String
+  subject    String?
+  message    String
+  status     String   @default("PENDING")
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([channel])
   @@index([recipient])

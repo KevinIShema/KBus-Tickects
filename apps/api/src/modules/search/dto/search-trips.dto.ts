@@ -1,15 +1,21 @@
-﻿import { Type } from "class-transformer";
-import { IsDateString, IsInt, IsOptional, IsString, Min } from "class-validator";
+﻿import {
+  IsDateString,
+  IsInt,
+  IsOptional,
+  IsString,
+  Min
+} from "class-validator";
+import { Type } from "class-transformer";
 
 export class SearchTripsDto {
   @IsString()
-  origin: string;
+  origin!: string;
 
   @IsString()
-  destination: string;
+  destination!: string;
 
   @IsDateString()
-  date: string;
+  date!: string;
 
   @IsOptional()
   @Type(() => Number)

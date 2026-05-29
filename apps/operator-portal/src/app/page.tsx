@@ -12,17 +12,48 @@ import {
   SelectField,
   TabButton
 } from "../components/ui";
-
 import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
+const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
+
+const LOCATION_SELECT_OPTIONS = [
+  {
+    label: "Other / Custom",
+    value: CUSTOM_LOCATION_VALUE
+  },
+  ...RWANDA_DISTRICTS.map((district) => ({
+    label: district,
+    value: district
+  }))
+];
+
 const BOARDING_POINT_OPTIONS = [
-  "Nyabugogo Bus Station",
-  "Remera Bus Station",
-  "Other / Custom"
-];  
+  {
+    label: "Other / Custom",
+    value: CUSTOM_LOCATION_VALUE
+  },
+  {
+    label: "Nyabugogo Bus Station",
+    value: "Nyabugogo Bus Station"
+  },
+  {
+    label: "Remera Bus Station",
+    value: "Remera Bus Station"
+  }
+];
+
+const BOOKING_CLOSE_OPTIONS = [
+  { label: "15 minutes before departure", value: "15" },
+  { label: "30 minutes before departure", value: "30" },
+  { label: "1 hour before departure", value: "60" },
+  { label: "2 hours before departure", value: "120" },
+  { label: "3 hours before departure", value: "180" },
+  { label: "6 hours before departure", value: "360" },
+  { label: "1 day before departure", value: "1440" }
+];
 
 type AuthUser = {
   id: string;
@@ -125,17 +156,6 @@ type CreateDriverInvitationResponse = DriverInvitation & {
 
 type OperatorTab = "OVERVIEW" | "TRIPS" | "DRIVERS" | "SETTLEMENT" | "ACCOUNT";
 
-
-const BOOKING_CLOSE_OPTIONS = [
-  { label: "15 minutes before departure", value: "15" },
-  { label: "30 minutes before departure", value: "30" },
-  { label: "1 hour before departure", value: "60" },
-  { label: "2 hours before departure", value: "120" },
-  { label: "3 hours before departure", value: "180" },
-  { label: "6 hours before departure", value: "360" },
-  { label: "1 day before departure", value: "1440" }
-];
-
 function getTodayDateInputValue() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -213,6 +233,19 @@ function getDriverStatusClass(driver: DriverUser) {
   return "bg-emerald-900 text-emerald-100";
 }
 
+function InfoPill({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+      <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+        {label}
+      </span>
+      <span className="mt-1 block text-lg font-bold text-slate-200">
+        {value}
+      </span>
+    </div>
+  );
+}
+
 export default function OperatorPortalPage() {
   const [email, setEmail] = useState("operator@example.test");
   const [password, setPassword] = useState("password123");
@@ -227,15 +260,10 @@ export default function OperatorPortalPage() {
   const [settlement, setSettlement] = useState<SettlementResponse | null>(null);
 
   const [drivers, setDrivers] = useState<DriverUser[]>([]);
-  const [driverInvitations, setDriverInvitations] = useState<DriverInvitation[]>(
-    []
-  );
-  
+  const [driverInvitations, setDriverInvitations] = useState<
+    DriverInvitation[]
+  >([]);
 
-  const [boardingPointChoice, setBoardingPointChoice] = useState(
-    "Nyabugogo Bus Station"
-  );
-  const [customBoardingPoint, setCustomBoardingPoint] = useState("");
   const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [message, setMessage] = useState("");
@@ -255,9 +283,9 @@ export default function OperatorPortalPage() {
   });
 
   const [routeForm, setRouteForm] = useState({
-    origin: "Kigali",
-    destination: "Rubavu",
-    boardingPoint: "Nyabugogo Terminal",
+    origin: "",
+    destination: "",
+    boardingPoint: "",
     dropoffPoint: "Rubavu Main Station",
     estimatedMinutes: "210",
     basePriceRwf: "5000"
@@ -269,9 +297,24 @@ export default function OperatorPortalPage() {
     capacity: "",
     departureDate: getTodayDateInputValue(),
     departureTime: "08:00",
-    bookingClosesMinutesBefore: "30",
-    priceRwf: "5000"
+    bookingClosesMinutesBefore: "30"
   });
+
+  const [originChoice, setOriginChoice] = useState("");
+  const [destinationChoice, setDestinationChoice] = useState("");
+  const [customOrigin, setCustomOrigin] = useState("");
+  const [customDestination, setCustomDestination] = useState("");
+
+  const [busFilter, setBusFilter] = useState("");
+  const [routeFilter, setRouteFilter] = useState("");
+  const [tripFilter, setTripFilter] = useState("");
+  const [tripStatusFilter, setTripStatusFilter] = useState("");
+  const [driverFilter, setDriverFilter] = useState("");
+
+  const [boardingPointChoice, setBoardingPointChoice] = useState(
+    "Nyabugogo Bus Station"
+  );
+  const [customBoardingPoint, setCustomBoardingPoint] = useState("");
 
   const [creatingDriverInvite, setCreatingDriverInvite] = useState(false);
   const [latestInviteLink, setLatestInviteLink] = useState("");
@@ -287,10 +330,6 @@ export default function OperatorPortalPage() {
     [buses, user?.operatorId]
   );
 
-  const selectedTripBus = useMemo(() => {
-    return operatorBuses.find((bus) => bus.id === tripForm.busId) || null;
-  }, [operatorBuses, tripForm.busId]);
-
   const operatorRoutes = useMemo(
     () => routes.filter((route) => route.operatorId === user?.operatorId),
     [routes, user?.operatorId]
@@ -300,12 +339,14 @@ export default function OperatorPortalPage() {
     () => trips.filter((trip) => trip.operatorId === user?.operatorId),
     [trips, user?.operatorId]
   );
-  
-  const BOARDING_POINT_OPTIONS = [
-    "Nyabugogo Bus Station",
-    "Remera Bus Station",
-    "Other / Custom"
-  ];
+
+  const selectedTripBus = useMemo(() => {
+    return operatorBuses.find((bus) => bus.id === tripForm.busId) || null;
+  }, [operatorBuses, tripForm.busId]);
+
+  const selectedTripRoute = useMemo(() => {
+    return operatorRoutes.find((route) => route.id === tripForm.routeId) || null;
+  }, [operatorRoutes, tripForm.routeId]);
 
   const upcomingOperatorTrips = useMemo(() => {
     const now = Date.now();
@@ -377,12 +418,92 @@ export default function OperatorPortalPage() {
     return data as T;
   }
 
+  const filteredOperatorBuses = useMemo(() => {
+  const search = busFilter.trim().toLowerCase();
+
+  if (!search) return operatorBuses;
+
+  return operatorBuses.filter((bus) => {
+    return [
+      bus.plateNumber,
+      bus.busType || "",
+      Array.isArray(bus.amenities) ? bus.amenities.join(" ") : ""
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search);
+  });
+}, [operatorBuses, busFilter]);
+
+const filteredOperatorRoutes = useMemo(() => {
+  const search = routeFilter.trim().toLowerCase();
+
+  if (!search) return operatorRoutes;
+
+  return operatorRoutes.filter((route) => {
+    return [
+      route.origin,
+      route.destination,
+      route.boardingPoint,
+      route.dropoffPoint,
+      String(route.basePriceRwf)
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search);
+  });
+}, [operatorRoutes, routeFilter]);
+
+const filteredUpcomingOperatorTrips = useMemo(() => {
+  const search = tripFilter.trim().toLowerCase();
+
+  return upcomingOperatorTrips.filter((trip) => {
+    const matchesStatus =
+      !tripStatusFilter || trip.status === tripStatusFilter;
+
+    const matchesSearch =
+      !search ||
+      [
+        trip.route?.origin,
+        trip.route?.destination,
+        trip.route?.boardingPoint,
+        trip.bus?.plateNumber,
+        trip.status,
+        String(trip.priceRwf),
+        formatDate(trip.departureTime)
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(search);
+
+    return matchesStatus && matchesSearch;
+  });
+}, [upcomingOperatorTrips, tripFilter, tripStatusFilter]);
+
+const filteredDrivers = useMemo(() => {
+  const search = driverFilter.trim().toLowerCase();
+
+  if (!search) return drivers;
+
+  return drivers.filter((driver) => {
+    return [
+      driver.fullName || "",
+      driver.email || "",
+      driver.phoneNumber || "",
+      getDriverStatusLabel(driver)
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search);
+  });
+}, [drivers, driverFilter]);
+  
+
+
   async function restoreSession() {
     const savedToken = localStorage.getItem("kbus_operator_token");
 
-    if (!savedToken) {
-      return;
-    }
+    if (!savedToken) return;
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
@@ -393,12 +514,7 @@ export default function OperatorPortalPage() {
 
       const currentUser = await response.json();
 
-      if (!response.ok) {
-        logout();
-        return;
-      }
-
-      if (currentUser.role !== "OPERATOR_ADMIN") {
+      if (!response.ok || currentUser.role !== "OPERATOR_ADMIN") {
         logout();
         return;
       }
@@ -557,9 +673,7 @@ export default function OperatorPortalPage() {
       setCurrentPassword("");
       setNewPassword("");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not change password."
-      );
+      setError(err instanceof Error ? err.message : "Could not change password.");
     } finally {
       setChangingPassword(false);
     }
@@ -591,7 +705,13 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Bus created successfully.");
-      setActiveTab("TRIPS");
+      setBusForm({
+        plateNumber: "",
+        capacity: "28",
+        busType: "Coaster",
+        amenities: ""
+      });
+
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create bus");
@@ -600,9 +720,116 @@ export default function OperatorPortalPage() {
     }
   }
 
+  async function editBus(bus: Bus) {
+    const plateNumber = window.prompt("Plate number:", bus.plateNumber);
+    if (plateNumber === null) return;
+
+    const capacityInput = window.prompt("Bus capacity:", String(bus.capacity));
+    if (capacityInput === null) return;
+
+    const busType = window.prompt("Bus type:", bus.busType || "");
+    if (busType === null) return;
+
+    const amenitiesInput = window.prompt(
+      "Amenities comma separated:",
+      Array.isArray(bus.amenities) ? bus.amenities.join(", ") : ""
+    );
+    if (amenitiesInput === null) return;
+
+    const capacity = Number(capacityInput);
+
+    if (!Number.isFinite(capacity) || capacity <= 0) {
+      setError("Bus capacity must be a valid number greater than zero.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/buses/${bus.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          plateNumber: plateNumber.trim(),
+          capacity,
+          busType: busType.trim(),
+          amenities: amenitiesInput.trim()
+        })
+      });
+
+      setMessage("Bus updated successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update bus.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function deleteBus(busId: string) {
+    const confirmed = window.confirm(
+      "Delete this bus? It will be hidden from future use. If it has active trips, the API will block this action."
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/buses/${busId}`, {
+        method: "DELETE"
+      });
+
+      setMessage("Bus deleted successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete bus.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function createRoute() {
     if (!user?.operatorId) {
       setError("Operator account is not linked to an operator.");
+      return;
+    }
+
+    const finalOrigin =
+      originChoice === CUSTOM_LOCATION_VALUE ? customOrigin.trim() : originChoice;
+
+    const finalDestination =
+      destinationChoice === CUSTOM_LOCATION_VALUE
+        ? customDestination.trim()
+        : destinationChoice;
+
+    const finalBoardingPoint =
+      boardingPointChoice === CUSTOM_LOCATION_VALUE
+        ? customBoardingPoint.trim()
+        : boardingPointChoice;
+
+    if (!finalOrigin || !finalDestination) {
+      setError("Choose or enter origin and destination.");
+      return;
+    }
+
+    if (finalOrigin.trim().toLowerCase() === finalDestination.trim().toLowerCase()) {
+      setError("Origin and destination cannot be the same.");
+      return;
+    }
+
+    if (!finalBoardingPoint) {
+      setError("Choose or enter a boarding point.");
+      return;
+    }
+
+    const basePrice = Number(routeForm.basePriceRwf);
+
+    if (!Number.isFinite(basePrice) || basePrice <= 0) {
+      setError("Base price must be a valid amount greater than zero.");
       return;
     }
 
@@ -615,22 +842,117 @@ export default function OperatorPortalPage() {
         method: "POST",
         body: JSON.stringify({
           operatorId: user.operatorId,
-          origin: routeForm.origin.trim(),
-          destination: routeForm.destination.trim(),
-          boardingPoint: routeForm.boardingPoint.trim(),
+          origin: finalOrigin,
+          destination: finalDestination,
+          boardingPoint: finalBoardingPoint,
           dropoffPoint: routeForm.dropoffPoint.trim(),
           estimatedMinutes: routeForm.estimatedMinutes.trim()
             ? Number(routeForm.estimatedMinutes)
             : undefined,
-          basePriceRwf: Number(routeForm.basePriceRwf)
+          basePriceRwf: basePrice
         })
       });
 
       setMessage("Route created successfully.");
-      setActiveTab("TRIPS");
+
+      setRouteForm({
+        origin: "",
+        destination: "",
+        boardingPoint: "",
+        dropoffPoint: "",
+        estimatedMinutes: "",
+        basePriceRwf: "5000"
+      });
+
+      setOriginChoice("");
+      setDestinationChoice("");
+      setCustomOrigin("");
+      setCustomDestination("");
+      setBoardingPointChoice("Nyabugogo Bus Station");
+      setCustomBoardingPoint("");
+
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create route");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function editRoute(route: RouteItem) {
+    const basePriceInput = window.prompt(
+      "Base price RWF:",
+      String(route.basePriceRwf)
+    );
+    if (basePriceInput === null) return;
+
+    const estimatedMinutesInput = window.prompt(
+      "Estimated minutes optional:",
+      route.estimatedMinutes ? String(route.estimatedMinutes) : ""
+    );
+    if (estimatedMinutesInput === null) return;
+
+    const basePriceRwf = Number(basePriceInput);
+
+    if (!Number.isFinite(basePriceRwf) || basePriceRwf <= 0) {
+      setError("Base price must be a valid amount greater than zero.");
+      return;
+    }
+
+    const estimatedMinutes = estimatedMinutesInput.trim()
+      ? Number(estimatedMinutesInput)
+      : undefined;
+
+    if (
+      estimatedMinutesInput.trim() &&
+      (!Number.isFinite(estimatedMinutes) || Number(estimatedMinutes) <= 0)
+    ) {
+      setError("Estimated minutes must be a valid number greater than zero.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/routes/${route.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          basePriceRwf,
+          estimatedMinutes
+        })
+      });
+
+      setMessage("Route updated successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update route.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function deleteRoute(routeId: string) {
+    const confirmed = window.confirm(
+      "Delete this route? It will be hidden from future use. If it has active trips, the API will block this action."
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(`/api/routes/${routeId}`, {
+        method: "DELETE"
+      });
+
+      setMessage("Route deleted successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete route.");
     } finally {
       setLoading(false);
     }
@@ -652,10 +974,31 @@ export default function OperatorPortalPage() {
       return;
     }
 
-    const price = Number(tripForm.priceRwf);
+    if (!selectedTripRoute) {
+      setError("Select a route before creating a trip.");
+      return;
+    }
+
+    const price = selectedTripRoute.basePriceRwf;
 
     if (!Number.isFinite(price) || price <= 0) {
-      setError("Trip price must be a valid amount greater than zero.");
+      setError("Selected route does not have a valid base price.");
+      return;
+    }
+
+    const seatsToSell = tripForm.capacity.trim()
+      ? Number(tripForm.capacity)
+      : selectedTripBus?.capacity || 0;
+
+    if (!Number.isFinite(seatsToSell) || seatsToSell <= 0) {
+      setError("Seats to sell must be a valid number greater than zero.");
+      return;
+    }
+
+    if (selectedTripBus && seatsToSell > selectedTripBus.capacity) {
+      setError(
+        `Seats to sell cannot exceed bus capacity of ${selectedTripBus.capacity}.`
+      );
       return;
     }
 
@@ -687,12 +1030,22 @@ export default function OperatorPortalPage() {
           busId: tripForm.busId,
           departureTime: departureTimeIso,
           bookingClosesAt: bookingClosesAtIso,
-          priceRwf: price
+          priceRwf: price,
+          capacity: seatsToSell
         })
       });
 
       setMessage("Trip created successfully and is now searchable by passengers.");
-      setActiveTab("TRIPS");
+
+      setTripForm({
+        routeId: "",
+        busId: "",
+        capacity: "",
+        departureDate: getTodayDateInputValue(),
+        departureTime: "08:00",
+        bookingClosesMinutesBefore: "30"
+      });
+
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create trip");
@@ -700,9 +1053,6 @@ export default function OperatorPortalPage() {
       setLoading(false);
     }
   }
-
-
-  //close trip 
 
   async function closeTrip(tripId: string) {
     if (!token) return;
@@ -862,7 +1212,6 @@ export default function OperatorPortalPage() {
 
       setLatestInviteLink(result.inviteLink);
       setMessage("Driver invitation created. Copy the invite link for testing.");
-      setActiveTab("DRIVERS");
       await loadDriverInvitations();
     } catch (err) {
       setError(
@@ -885,12 +1234,9 @@ export default function OperatorPortalPage() {
       });
 
       setMessage("Driver invitation revoked.");
-      setActiveTab("DRIVERS");
       await loadDriverInvitations();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not revoke invitation."
-      );
+      setError(err instanceof Error ? err.message : "Could not revoke invitation.");
     }
   }
 
@@ -913,7 +1259,6 @@ export default function OperatorPortalPage() {
           ? "Driver enabled for this operator."
           : "Driver disabled for this operator."
       );
-      setActiveTab("DRIVERS");
       await loadDrivers();
     } catch (err) {
       setError(
@@ -1070,7 +1415,7 @@ export default function OperatorPortalPage() {
         </div>
 
         {loading && (
-          <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-6 text-slate-300">
+          <div className="mb-4 rounded-2xl border border-blue-800 bg-blue-950 p-4 text-sm font-bold text-blue-200">
             Loading...
           </div>
         )}
@@ -1133,13 +1478,13 @@ export default function OperatorPortalPage() {
         )}
 
         {activeTab === "TRIPS" && (
-          <>
-            <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="space-y-6">
               <Panel title="Create Bus">
                 <Field
                   label="Plate Number"
                   value={busForm.plateNumber}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setBusForm({ ...busForm, plateNumber: value })
                   }
                 />
@@ -1147,7 +1492,7 @@ export default function OperatorPortalPage() {
                 <Field
                   label="Capacity"
                   value={busForm.capacity}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setBusForm({ ...busForm, capacity: value })
                   }
                 />
@@ -1155,49 +1500,132 @@ export default function OperatorPortalPage() {
                 <Field
                   label="Bus Type"
                   value={busForm.busType}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setBusForm({ ...busForm, busType: value })
                   }
                 />
 
                 <Field
-                  label="Amenities comma separated"
+                  label="Amenities"
                   value={busForm.amenities}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setBusForm({ ...busForm, amenities: value })
                   }
+                  placeholder="Example: AC, USB Charging, Luggage Rack"
                 />
 
-                <ActionButton disabled={loading} onClick={createBus}>
-                  Create Bus
-                </ActionButton>
+                <div className="mt-4">
+                  <Button onClick={createBus} disabled={loading}>
+                    Create Bus
+                  </Button>
+                </div>
               </Panel>
 
+              <Field
+                label="Filter Buses"
+                value={busFilter}
+                onChange={setBusFilter}
+                placeholder="Search plate, type, amenities..."
+              />  
+
+              <ListPanel title="Registered Buses">
+                {filteredOperatorBuses.length === 0 ? (
+                  <EmptyText>No registered buses found.</EmptyText>
+                ) : (
+                  filteredOperatorBuses.map((bus) => (
+                    <div
+                      key={bus.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
+                    >
+                      <p className="font-black text-slate-200">
+                        {bus.plateNumber}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Type: {bus.busType || "N/A"} · Capacity: {bus.capacity} seats
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Amenities:{" "}
+                        {Array.isArray(bus.amenities)
+                          ? bus.amenities.join(", ") || "N/A"
+                          : "N/A"}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => editBus(bus)}
+                          disabled={loading}
+                          className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Edit Bus
+                        </button>
+
+                        <button
+                          onClick={() => deleteBus(bus.id)}
+                          disabled={loading}
+                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Delete Bus
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </ListPanel>
+
               <Panel title="Create Route">
-
                 <SelectField
-                  label="Origin District"
-                  value={routeForm.origin}
-                  onChange={(value: string) =>
-                    setRouteForm({ ...routeForm, origin: value })
-                  }
-                  options={RWANDA_DISTRICTS.map((district) => ({
-                    label: district,
-                    value: district
-                  }))}
+                  label="Origin"
+                  value={originChoice}
+                  onChange={(value: string) => {
+                    setOriginChoice(value);
+
+                    if (value !== CUSTOM_LOCATION_VALUE) {
+                      setRouteForm({ ...routeForm, origin: value });
+                      setCustomOrigin("");
+                    }
+                  }}
+                  options={LOCATION_SELECT_OPTIONS}
                 />
 
+                {originChoice === CUSTOM_LOCATION_VALUE && (
+                  <Field
+                    label="Custom Origin"
+                    value={customOrigin}
+                    onChange={(value: string) => {
+                      setCustomOrigin(value);
+                      setRouteForm({ ...routeForm, origin: value });
+                    }}
+                    placeholder="Example: Kicukiro Centre, Nyamirambo, Gatuna..."
+                  />
+                )}
+
                 <SelectField
-                  label="Destination District"
-                  value={routeForm.destination}
-                  onChange={(value: string) =>
-                    setRouteForm({ ...routeForm, destination: value })
-                  }
-                  options={RWANDA_DISTRICTS.map((district) => ({
-                    label: district,
-                    value: district
-                  }))}
+                  label="Destination"
+                  value={destinationChoice}
+                  onChange={(value: string) => {
+                    setDestinationChoice(value);
+
+                    if (value !== CUSTOM_LOCATION_VALUE) {
+                      setRouteForm({ ...routeForm, destination: value });
+                      setCustomDestination("");
+                    }
+                  }}
+                  options={LOCATION_SELECT_OPTIONS}
                 />
+
+                {destinationChoice === CUSTOM_LOCATION_VALUE && (
+                  <Field
+                    label="Custom Destination"
+                    value={customDestination}
+                    onChange={(value: string) => {
+                      setCustomDestination(value);
+                      setRouteForm({ ...routeForm, destination: value });
+                    }}
+                    placeholder="Example: Kacyiru, Gatuna, Kampala..."
+                  />
+                )}
 
                 <SelectField
                   label="Boarding Point"
@@ -1205,18 +1633,15 @@ export default function OperatorPortalPage() {
                   onChange={(value: string) => {
                     setBoardingPointChoice(value);
 
-                    if (value !== "Other / Custom") {
+                    if (value !== CUSTOM_LOCATION_VALUE) {
                       setRouteForm({ ...routeForm, boardingPoint: value });
                       setCustomBoardingPoint("");
                     }
                   }}
-                  options={BOARDING_POINT_OPTIONS.map((point) => ({
-                    label: point,
-                    value: point
-                  }))}
+                  options={BOARDING_POINT_OPTIONS}
                 />
 
-                {boardingPointChoice === "Other / Custom" && (
+                {boardingPointChoice === CUSTOM_LOCATION_VALUE && (
                   <Field
                     label="Custom Boarding Point"
                     value={customBoardingPoint}
@@ -1229,44 +1654,30 @@ export default function OperatorPortalPage() {
                 )}
 
                 <Field
-                  label={
-                    selectedTripBus
-                      ? `Seats to sell on K-BUS Max ${selectedTripBus.capacity}`
-                      : "Seats to sell on K-BUS"
-                  }
-                  value={tripForm.capacity}
-                  onChange={(value: string) =>
-                    setTripForm({ ...tripForm, capacity: value })
-                  }
-                  placeholder={
-                    selectedTripBus
-                      ? `Leave blank to use full bus capacity ${selectedTripBus.capacity}`
-                      : "Select a bus first"
-                  }
-                />
-
-                <Field
                   label="Drop-off Point"
                   value={routeForm.dropoffPoint}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setRouteForm({ ...routeForm, dropoffPoint: value })
                   }
+                  placeholder="Example: Musanze Main Station"
                 />
 
                 <Field
-                  label="Estimated Minutes"
+                  label="Estimated Minutes Optional"
                   value={routeForm.estimatedMinutes}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setRouteForm({ ...routeForm, estimatedMinutes: value })
                   }
+                  placeholder="Example: 120"
                 />
 
                 <Field
                   label="Base Price RWF"
                   value={routeForm.basePriceRwf}
-                  onChange={(value) =>
+                  onChange={(value: string) =>
                     setRouteForm({ ...routeForm, basePriceRwf: value })
                   }
+                  placeholder="Example: 5000"
                 />
 
                 <ActionButton disabled={loading} onClick={createRoute}>
@@ -1274,537 +1685,499 @@ export default function OperatorPortalPage() {
                 </ActionButton>
               </Panel>
 
+
+              <Field
+                label="Filter Routes"
+                value={routeFilter}
+                onChange={setRouteFilter}
+                placeholder="Search origin, destination, boarding, price..."
+              />
+
+
+
+
+
+              <ListPanel title="Operational Routes">
+                {filteredOperatorRoutes.length === 0 ? (
+                  <EmptyText>No operational routes found.</EmptyText>
+                ) : (
+                  filteredOperatorRoutes.map((route) => (
+                    <div
+                      key={route.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
+                    >
+                      <p className="font-black text-slate-200">
+                        {route.origin} → {route.destination}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Boarding: {route.boardingPoint || "N/A"} · Drop-off:{" "}
+                        {route.dropoffPoint || "N/A"}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Estimated: {route.estimatedMinutes || "N/A"} minutes
+                      </p>
+
+                      <p className="mt-2 text-sm font-bold text-emerald-300">
+                        Base Price: {formatRwf(route.basePriceRwf)}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => editRoute(route)}
+                          disabled={loading}
+                          className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Edit Route
+                        </button>
+
+                        <button
+                          onClick={() => deleteRoute(route.id)}
+                          disabled={loading}
+                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Delete Route
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </ListPanel>
+            </div>
+
+            <div className="space-y-6 lg:col-span-2">
               <Panel title="Create Trip">
-                <label className="mt-3 block text-sm font-bold text-slate-300">
-                  Route
-                </label>
-                <select
-                  value={tripForm.routeId}
-                  onChange={(event) =>
-                    setTripForm({ ...tripForm, routeId: event.target.value })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-                >
-                  <option value="">Select route</option>
-                  {operatorRoutes.map((route) => (
-                    <option key={route.id} value={route.id}>
-                      {route.origin} → {route.destination}
-                    </option>
-                  ))}
-                </select>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <SelectField
+                    label="Route"
+                    value={tripForm.routeId}
+                    onChange={(value: string) =>
+                      setTripForm({ ...tripForm, routeId: value })
+                    }
+                    options={[
+                      { label: "Select route", value: "" },
+                      ...operatorRoutes.map((route) => ({
+                        label: `${route.origin} → ${route.destination} (${route.boardingPoint})`,
+                        value: route.id
+                      }))
+                    ]}
+                  />
 
-                <label className="mt-3 block text-sm font-bold text-slate-300">
-                  Bus
-                </label>
+                  <SelectField
+                    label="Bus Asset"
+                    value={tripForm.busId}
+                    onChange={(value: string) =>
+                      setTripForm({ ...tripForm, busId: value })
+                    }
+                    options={[
+                      { label: "Select bus", value: "" },
+                      ...operatorBuses.map((bus) => ({
+                        label: `${bus.plateNumber} (${bus.capacity} seats)`,
+                        value: bus.id
+                      }))
+                    ]}
+                  />
 
-                
-                <select
-                  value={tripForm.busId}
-                  onChange={(event) =>
-                    setTripForm({ ...tripForm, busId: event.target.value })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-                >
-                  <option value="">Select bus</option>
-                  {operatorBuses.map((bus) => (
-                    <option key={bus.id} value={bus.id}>
-                      {bus.plateNumber} · {bus.capacity} seats
-                    </option>
-                  ))}
-                </select>
+                  <Field
+                    label="Departure Date"
+                    type="date"
+                    value={tripForm.departureDate}
+                    onChange={(value: string) =>
+                      setTripForm({ ...tripForm, departureDate: value })
+                    }
+                  />
 
-                <label className="mt-3 block text-sm font-bold text-slate-300">
-                  Departure Date
-                </label>
-                <input
-                  type="date"
-                  min={getTodayDateInputValue()}
-                  value={tripForm.departureDate}
-                  onChange={(event) =>
-                    setTripForm({ ...tripForm, departureDate: event.target.value })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-                />
+                  <Field
+                    label="Departure Time"
+                    type="time"
+                    value={tripForm.departureTime}
+                    onChange={(value: string) =>
+                      setTripForm({ ...tripForm, departureTime: value })
+                    }
+                  />
 
-                <label className="mt-3 block text-sm font-bold text-slate-300">
-                  Departure Time
-                </label>
-                <input
-                  type="time"
-                  step={300}
-                  value={tripForm.departureTime}
-                  onChange={(event) =>
-                    setTripForm({ ...tripForm, departureTime: event.target.value })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-                />
+                  <SelectField
+                    label="Booking Closes"
+                    value={tripForm.bookingClosesMinutesBefore}
+                    onChange={(value: string) =>
+                      setTripForm({
+                        ...tripForm,
+                        bookingClosesMinutesBefore: value
+                      })
+                    }
+                    options={BOOKING_CLOSE_OPTIONS}
+                  />
 
-                <label className="mt-3 block text-sm font-bold text-slate-300">
-                  Booking Closes
-                </label>
-                <select
-                  value={tripForm.bookingClosesMinutesBefore}
-                  onChange={(event) =>
-                    setTripForm({
-                      ...tripForm,
-                      bookingClosesMinutesBefore: event.target.value
-                    })
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
-                >
-                  {BOOKING_CLOSE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  <Field
+                    label={
+                      selectedTripBus
+                        ? `Seats to sell on K-BUS Max ${selectedTripBus.capacity}`
+                        : "Seats to sell on K-BUS"
+                    }
+                    value={tripForm.capacity}
+                    onChange={(value: string) =>
+                      setTripForm({ ...tripForm, capacity: value })
+                    }
+                    placeholder={
+                      selectedTripBus
+                        ? `Leave blank to use full bus capacity ${selectedTripBus.capacity}`
+                        : "Select a bus first"
+                    }
+                  />
 
-                <Field
-                  label="Price RWF"
-                  value={tripForm.priceRwf}
-                  onChange={(value) =>
-                    setTripForm({ ...tripForm, priceRwf: value })
-                  }
-                />
+                  <div className="rounded-2xl border border-slate-700 bg-slate-950 p-4 md:col-span-2">
+                    <p className="text-sm font-bold text-slate-300">
+                      Trip Price
+                    </p>
+                    <p className="mt-1 text-xl font-black text-emerald-300">
+                      {selectedTripRoute
+                        ? formatRwf(selectedTripRoute.basePriceRwf)
+                        : "Select a route"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Trip price is generated from the route base price to avoid mismatch.
+                    </p>
+                  </div>
+                </div>
 
-                
-
-                <ActionButton disabled={loading} onClick={createTrip}>
-                  Create Trip
-                </ActionButton>
+                <div className="mt-4">
+                  <Button onClick={createTrip} disabled={loading}>
+                    Publish Trip
+                  </Button>
+                </div>
               </Panel>
 
-             
 
 
 
-              <ListPanel title={`Routes (${operatorRoutes.length})`}>
-                {operatorRoutes.map((route) => (
-                  <div key={route.id} className="rounded-2xl bg-slate-950 p-4">
-                    <p className="font-black">
-                      {route.origin} → {route.destination}
-                    </p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {route.boardingPoint} → {route.dropoffPoint}
-                    </p>
-                    <p className="mt-1 text-sm font-bold text-emerald-300">
-                      {formatRwf(route.basePriceRwf)}
-                    </p>
-                    
-                  </div>
-                ))}
+              <div className="grid gap-3 md:grid-cols-2">
+                <Field
+                  label="Filter Trips"
+                  value={tripFilter}
+                  onChange={setTripFilter}
+                  placeholder="Search route, bus, date, price..."
+                />
 
-                {operatorRoutes.length === 0 && (
-                  <EmptyText>No routes yet.</EmptyText>
-                )}
-              </ListPanel>
-
-              <ListPanel title={`Upcoming Trips (${upcomingOperatorTrips.length})`}>
-                {upcomingOperatorTrips.map((trip) => (
-                  <div key={trip.id} className="rounded-2xl bg-slate-950 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="font-black">
-                        {trip.route.origin} → {trip.route.destination}
-                      </p>
-                      {(trip.status === "OPEN" || trip.status === "FULL") && (
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          <button
-                            onClick={() => closeTrip(trip.id)}
-                            disabled={loading}
-                            className="rounded-xl bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            Close Booking
-                          </button>
-
-                          <button
-                            onClick={() => changeTripBus(trip.id)}
-                            disabled={loading}
-                            className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            Change Bus
-                          </button>
-
-                          <button
-                            onClick={() => cancelTrip(trip.id)}
-                            disabled={loading}
-                            className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            Cancel Trip
-                          </button>
-                        </div>
-                      )}
-                      <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
-                        {trip.status}
-                      </span>
-                    </div>
-
-                    <p className="mt-1 text-sm text-slate-400">
-                      {formatDate(trip.departureTime)}
-                    </p>
-
-                    <p className="mt-1 text-sm text-slate-400">
-                      Bus: {trip.bus.plateNumber}
-                    </p>
-
-                    <p className="mt-1 text-sm text-slate-400">
-                      Seats: {trip.confirmedCount} confirmed · {trip.reservedCount} held ·{" "}
-                      {trip.capacity} capacity
-                    </p>
-
-                    <p className="mt-1 text-sm font-bold text-emerald-300">
-                      {formatRwf(trip.priceRwf)}
-                    </p>
-                  </div>
-                ))}
-
-                {upcomingOperatorTrips.length === 0 && (
-                  <EmptyText>No upcoming trips.</EmptyText>
-                )}
-              </ListPanel>
-            </div>
-
-
-            <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-              <h2 className="text-2xl font-black">Trip History</h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Past trips  details no confusing daily operations.
-              </p>
-
-              <div className="mt-5 space-y-3">
-                {pastOperatorTrips.map((trip) => (
-                  <div key={trip.id} className="rounded-2xl bg-slate-950 p-4 opacity-80">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="font-black">
-                        {trip.route.origin} → {trip.route.destination}
-                      </p>
-
-                      <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-300">
-                       TRIP HISTORY
-                      </span>
-                    </div>
-
-                    <p className="mt-1 text-sm text-slate-400">
-                      Departed: {formatDate(trip.departureTime)}
-                    </p>
-
-                    <p className="mt-1 text-sm text-slate-400">
-                      Bus: {trip.bus.plateNumber}
-                    </p>
-
-                    <p className="mt-1 text-sm text-slate-400">
-                      Boarded/Sold: {trip.confirmedCount} confirmed
-                    </p>
-
-                    <p className="mt-1 text-sm font-bold text-emerald-300">
-                      {formatRwf(trip.priceRwf)}
-                    </p>
-                  </div>
-                ))}
-
-                {pastOperatorTrips.length === 0 && (
-                  <EmptyText>No trip history yet.</EmptyText>
-                )}
+                <SelectField
+                  label="Trip Status"
+                  value={tripStatusFilter}
+                  onChange={setTripStatusFilter}
+                  options={[
+                    { label: "All statuses", value: "" },
+                    { label: "OPEN", value: "OPEN" },
+                    { label: "FULL", value: "FULL" },
+                    { label: "CLOSED", value: "CLOSED" },
+                    { label: "CANCELLED", value: "CANCELLED" },
+                    { label: "DEPARTED", value: "DEPARTED" }
+                  ]}
+                />
               </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+              <ListPanel title="Upcoming Operational Schedules">
+                {filteredUpcomingOperatorTrips.length === 0 ? (
+                  <EmptyText>No upcoming scheduled trips found.</EmptyText>
+                ) : (
+                  filteredUpcomingOperatorTrips.map((trip) => (
+                    <div
+                      key={trip.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4"
+                    >
+                      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-black text-slate-200">
+                              {trip.route?.origin} → {trip.route?.destination}
+                            </p>
+
+                            <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
+                              {trip.status}
+                            </span>
+                          </div>
+
+                          <p className="mt-1 text-xs text-slate-400">
+                            Departure: {formatDate(trip.departureTime)}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-400">
+                            Vehicle: {trip.bus?.plateNumber || "N/A"}
+                          </p>
+
+                          <p className="mt-1 text-xs font-semibold text-blue-400">
+                            Seats: {trip.confirmedCount} confirmed ·{" "}
+                            {trip.reservedCount} held · {trip.capacity} K-BUS seats
+                          </p>
+
+                          <p className="mt-1 text-sm font-bold text-emerald-300">
+                            {formatRwf(trip.priceRwf)}
+                          </p>
+                        </div>
+
+                        {(trip.status === "OPEN" || trip.status === "FULL") && (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => changeTripBus(trip.id)}
+                              disabled={loading}
+                              className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Change Bus
+                            </button>
+
+                            <button
+                              onClick={() => closeTrip(trip.id)}
+                              disabled={loading}
+                              className="rounded-xl bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Close Booking
+                            </button>
+
+                            <button
+                              onClick={() => cancelTrip(trip.id)}
+                              disabled={loading}
+                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Cancel Trip
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </ListPanel>
+
+              <ListPanel title="Past History Records">
+                {pastOperatorTrips.length === 0 ? (
+                  <EmptyText>No historical trips available.</EmptyText>
+                ) : (
+                  pastOperatorTrips.slice(0, 5).map((trip) => (
+                    <div
+                      key={trip.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400"
+                    >
+                      <p className="font-medium text-slate-300">
+                        {trip.route?.origin} → {trip.route?.destination}
+                      </p>
+
+                      <p className="mt-1 text-xs">
+                        Departed: {formatDate(trip.departureTime)} · Tickets Sold:{" "}
+                        {trip.confirmedCount}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </ListPanel>
             </div>
-          </>
+          </div>
         )}
 
         {activeTab === "DRIVERS" && (
-          <>
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-                <h2 className="text-2xl font-black">Invite Driver</h2>
-                <p className="mt-1 text-sm text-slate-400">
-                  Invite a driver to create their own account and password.
-                </p>
+          <div className="grid gap-6 md:grid-cols-3">
+            <Panel title="Invite Driver">
+              <Field
+                label="Full Name"
+                value={driverInviteForm.fullName}
+                onChange={(value: string) =>
+                  setDriverInviteForm({ ...driverInviteForm, fullName: value })
+                }
+              />
 
-                <Field
-                  label="Full Name"
-                  value={driverInviteForm.fullName}
-                  onChange={(value) =>
-                    setDriverInviteForm({
-                      ...driverInviteForm,
-                      fullName: value
-                    })
-                  }
-                />
+              <Field
+                label="Phone Number"
+                value={driverInviteForm.phoneNumber}
+                onChange={(value: string) =>
+                  setDriverInviteForm({
+                    ...driverInviteForm,
+                    phoneNumber: value
+                  })
+                }
+              />
 
-                <Field
-                  label="Phone Number"
-                  value={driverInviteForm.phoneNumber}
-                  onChange={(value) =>
-                    setDriverInviteForm({
-                      ...driverInviteForm,
-                      phoneNumber: value
-                    })
-                  }
-                />
+              <Field
+                label="Email Address"
+                value={driverInviteForm.email}
+                onChange={(value: string) =>
+                  setDriverInviteForm({ ...driverInviteForm, email: value })
+                }
+              />
 
-                <Field
-                  label="Email"
-                  value={driverInviteForm.email}
-                  onChange={(value) =>
-                    setDriverInviteForm({
-                      ...driverInviteForm,
-                      email: value
-                    })
-                  }
-                />
-
-                <button
+              <div className="mt-4">
+                <Button
                   onClick={createDriverInvitation}
                   disabled={creatingDriverInvite}
-                  className="mt-5 w-full rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {creatingDriverInvite
-                    ? "Creating Invitation..."
-                    : "Create Invite Link"}
-                </button>
-
-                {latestInviteLink && (
-                  <div className="mt-5 rounded-2xl border border-blue-800 bg-blue-950 p-4">
-                    <p className="text-sm font-bold text-blue-100">
-                      Invite Link
-                    </p>
-                    <p className="mt-2 break-all text-sm text-blue-200">
-                      {latestInviteLink}
-                    </p>
-
-                    <button
-                      onClick={() =>
-                        navigator.clipboard.writeText(latestInviteLink)
-                      }
-                      className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"
-                    >
-                      Copy Link
-                    </button>
-
-                    <p className="mt-3 text-xs text-blue-300">
-                      Email/SMS sending will be connected later. For now, copy
-                      this link for testing.
-                    </p>
-                  </div>
-                )}
+                  Send Invitation
+                </Button>
               </div>
 
-              <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-                <h2 className="text-2xl font-black">Driver Invitations</h2>
-                <p className="mt-1 text-sm text-slate-400">
-                  Pending, accepted, revoked, and expired invitations.
-                </p>
-
-                <div className="mt-5 space-y-3">
-                  {driverInvitations.map((invitation) => (
-                    <div
-                      key={invitation.id}
-                      className="rounded-2xl bg-slate-950 p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-black">
-                            {invitation.fullName || invitation.email}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-400">
-                            {invitation.email}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Phone: {invitation.phoneNumber || "N/A"}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Expires: {formatDate(invitation.expiresAt)}
-                          </p>
-                          {invitation.acceptedAt && (
-                            <p className="mt-1 text-xs text-slate-500">
-                              Accepted: {formatDate(invitation.acceptedAt)}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col items-end gap-2">
-                          <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold">
-                            {invitation.status}
-                          </span>
-
-                          {invitation.status === "PENDING" && (
-                            <button
-                              onClick={() =>
-                                revokeDriverInvitation(invitation.id)
-                              }
-                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
-                            >
-                              Revoke
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {driverInvitations.length === 0 && (
-                    <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
-                      No driver invitations found.
-                    </p>
-                  )}
+              {latestInviteLink && (
+                <div className="mt-4 break-all rounded-xl border border-slate-800 bg-slate-950 p-3">
+                  <p className="mb-1 text-xs font-bold text-amber-400">
+                    Generated Invite Link
+                  </p>
+                  <code className="select-all text-xs text-slate-300">
+                    {latestInviteLink}
+                  </code>
                 </div>
-              </div>
-            </div>
+              )}
+            </Panel>
 
-            <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-              <h2 className="text-2xl font-black">Drivers</h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Accepted driver accounts linked to your operator.
-              </p>
+            <div className="space-y-6 md:col-span-2">
 
-              <div className="mt-5 grid gap-3 md:grid-cols-2">
-                {drivers.map((driver) => (
-                  <div key={driver.id} className="rounded-2xl bg-slate-950 p-4">
-                    <div className="flex items-start justify-between gap-3">
+              <Field
+                label="Filter Drivers"
+                value={driverFilter}
+                onChange={setDriverFilter}
+                placeholder="Search name, email, phone, status..."
+              />
+
+
+              
+              <ListPanel title="Active Drivers Crew">
+                {filteredDrivers.length === 0 ? (
+                  <EmptyText>No active drivers assigned.</EmptyText>
+                ) : (
+                  filteredDrivers.map((driver) => (
+                    <div
+                      key={driver.id}
+                      className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 p-4"
+                    >
                       <div>
-                        <p className="font-black">
-                          {driver.fullName || driver.email}
+                        <p className="font-bold text-slate-200">
+                          {driver.fullName || "Incomplete Profile"}
                         </p>
-                        <p className="mt-1 text-sm text-slate-400">
-                          {driver.email || "No email"}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Phone: {driver.phoneNumber}
-                        </p>
-                      </div>
 
-                      <div className="flex flex-col items-end gap-2">
+                        <p className="text-xs text-slate-400">
+                          {driver.phoneNumber} · {driver.email}
+                        </p>
+
                         <span
-                          className={`rounded-full px-3 py-1 text-xs font-bold ${getDriverStatusClass(
+                          className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold ${getDriverStatusClass(
                             driver
                           )}`}
                         >
                           {getDriverStatusLabel(driver)}
                         </span>
-
-                        {driver.mustChangePassword && (
-                          <span className="rounded-full bg-blue-900 px-3 py-1 text-xs font-bold text-blue-100">
-                            Temporary password
-                          </span>
-                        )}
-
-                        <button
-                          onClick={() =>
-                            updateDriverStatus(
-                              driver.id,
-                              !(driver.membershipIsActive ?? driver.isActive)
-                            )
-                          }
-                          className="rounded-xl bg-slate-700 px-3 py-2 text-xs font-bold text-white hover:bg-slate-600"
-                        >
-                          {driver.membershipIsActive === false
-                            ? "Enable for Operator"
-                            : "Disable for Operator"}
-                        </button>
                       </div>
-                    </div>
-                  </div>
-                ))}
 
-                {drivers.length === 0 && (
-                  <p className="rounded-2xl bg-slate-950 p-4 text-slate-500">
-                    No accepted drivers found.
-                  </p>
+                      <Button
+                        onClick={() =>
+                          updateDriverStatus(driver.id, !driver.membershipIsActive)
+                        }
+                      >
+                        {driver.membershipIsActive ? "Disable" : "Enable"}
+                      </Button>
+                    </div>
+                  ))
                 )}
-              </div>
+              </ListPanel>
+
+              <ListPanel title="Pending Invitations">
+                {driverInvitations.length === 0 ? (
+                  <EmptyText>No open or outstanding driver invitations found.</EmptyText>
+                ) : (
+                  driverInvitations.map((invite) => (
+                    <div
+                      key={invite.id}
+                      className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 p-4 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-300">
+                          {invite.email}
+                        </p>
+
+                        <p className="text-slate-500">
+                          Status: {invite.status} · Expires:{" "}
+                          {formatDate(invite.expiresAt)}
+                        </p>
+                      </div>
+
+                      {invite.status === "PENDING" && (
+                        <Button
+                          onClick={() => revokeDriverInvitation(invite.id)}
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </div>
+                  ))
+                )}
+              </ListPanel>
             </div>
-          </>
+          </div>
         )}
 
-        {activeTab === "SETTLEMENT" && (
-          <>
-            {settlement ? (
-              <div className="grid gap-5 md:grid-cols-3">
-                <MetricCard
-                  label="Gross Ticket Sales"
-                  value={formatRwf(settlement.summary.grossTicketSalesRwf)}
-                  description="Total passenger fares sold"
-                />
-
-                <MetricCard
-                  label="Platform Commission"
-                  value={formatRwf(settlement.summary.platformCommissionRwf)}
-                  description="K-BUS commission invoices"
-                />
-
-                <MetricCard
-                  label="Operator Payout"
-                  value={formatRwf(settlement.summary.operatorPayoutRwf)}
-                  description="Amount payable to operator"
-                />
-
-                <MetricCard
-                  label="Passenger Receipts"
-                  value={String(settlement.summary.passengerReceiptCount)}
-                  description="Receipts issued to passengers"
-                />
-
-                <MetricCard
-                  label="Platform Invoices"
-                  value={String(settlement.summary.platformInvoiceCount)}
-                  description="Invoices from K-BUS to operator"
-                />
-
-                <MetricCard
-                  label="Fiscal Documents"
-                  value={String(settlement.summary.fiscalDocumentCount)}
-                  description="Total fiscal records"
-                />
+        {activeTab === "SETTLEMENT" && settlement && (
+          <Panel title="Settlement Reconciliation & Invoices">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-xs font-semibold text-slate-400">
+                  Passenger Document Volume
+                </p>
+                <p className="mt-1 text-2xl font-black text-slate-200">
+                  {settlement.summary.passengerReceiptCount} Receipts
+                </p>
               </div>
-            ) : (
-              <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 text-slate-400">
-                Settlement data is not available yet.
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-xs font-semibold text-slate-400">
+                  Platform System Invoices
+                </p>
+                <p className="mt-1 text-2xl font-black text-slate-200">
+                  {settlement.summary.platformInvoiceCount} Items
+                </p>
               </div>
-            )}
-          </>
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-xs font-semibold text-slate-400">
+                  Total Valid Fiscal Filings
+                </p>
+                <p className="mt-1 text-2xl font-black text-slate-200">
+                  {settlement.summary.fiscalDocumentCount} Certified
+                </p>
+              </div>
+            </div>
+          </Panel>
         )}
 
         {activeTab === "ACCOUNT" && (
-          <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-            <h2 className="text-2xl font-black">Account Security</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Manage your operator portal password.
-            </p>
-
-            <div className="mt-5">
+          <div className="max-w-md">
+            <Panel title="Security & Passwords">
               <Field
                 label="Current Password"
+                type="password"
                 value={currentPassword}
                 onChange={setCurrentPassword}
               />
 
               <Field
-                label="New Password"
+                label="New Secure Password"
+                type="password"
                 value={newPassword}
                 onChange={setNewPassword}
               />
 
-              <button
-                onClick={changePassword}
-                disabled={changingPassword}
-                className="mt-5 rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {changingPassword ? "Changing..." : "Change Password"}
-              </button>
-            </div>
+              <div className="mt-4">
+                <Button onClick={changePassword} disabled={changingPassword}>
+                  Update Password
+                </Button>
+              </div>
+            </Panel>
           </div>
         )}
       </section>
     </main>
   );
 }
-
-function InfoPill({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-slate-950 p-4">
-      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-        {label}
-      </p>
-      <p className="mt-2 font-black text-white">{value}</p>
-    </div>
-  );
-}
-

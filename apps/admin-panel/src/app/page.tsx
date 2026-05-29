@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   Button,
@@ -182,7 +182,17 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+
+  const [operatorFilter, setOperatorFilter] = useState("");
+  const [userFilter, setUserFilter] = useState("");
+  const [auditFilter, setAuditFilter] = useState("");
+  const [auditActionFilter, setAuditActionFilter] = useState("");
+  const [notificationFilter, setNotificationFilter] = useState("");
+
   const [activeTab, setActiveTab] = useState<AdminTab>("OVERVIEW");
+
+
+
 
   const [operatorForm, setOperatorForm] = useState({
     legalName: "Akagera Mobility Ltd",
@@ -308,6 +318,117 @@ export default function AdminPage() {
 
     return rest;
   }
+
+
+
+
+  const filteredOperators = useMemo(() => {
+  const search = operatorFilter.trim().toLowerCase();
+
+  if (!search) return operators;
+
+  return operators.filter((operator) =>
+    [
+      operator.legalName,
+      operator.tradingName,
+      operator.tin,
+      operator.status,
+      operator.ruraLicenseNo || "",
+      operator.email || "",
+      operator.phoneNumber || ""
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search)
+  );
+}, [operators, operatorFilter]);
+
+const filteredAdminUsers = useMemo(() => {
+  const search = userFilter.trim().toLowerCase();
+
+  if (!search) return adminUsers;
+
+  return adminUsers.filter((staffUser) =>
+    [
+      staffUser.fullName || "",
+      staffUser.email || "",
+      staffUser.phoneNumber,
+      staffUser.role,
+      staffUser.operatorId || "",
+      staffUser.operator?.tradingName || "",
+      staffUser.operator?.legalName || "",
+      staffUser.isActive ? "active" : "inactive"
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search)
+  );
+}, [adminUsers, userFilter]);
+
+const auditActionOptions = useMemo(() => {
+  const actions = Array.from(new Set(auditLogs.map((log) => log.action))).sort();
+
+  return [
+    { label: "All actions", value: "" },
+    ...actions.map((action) => ({
+      label: action,
+      value: action
+    }))
+  ];
+}, [auditLogs]);
+
+const filteredAuditLogs = useMemo(() => {
+  const search = auditFilter.trim().toLowerCase();
+
+  return auditLogs.filter((log) => {
+    const actor = getAuditActor(log);
+
+    const matchesAction =
+      !auditActionFilter || log.action === auditActionFilter;
+
+    const matchesSearch =
+      !search ||
+      [
+        log.action,
+        log.entityType,
+        log.entityId || "",
+        log.actorUserId || "",
+        actor?.name || "",
+        actor?.email || "",
+        actor?.role || "",
+        actor?.operatorName || "",
+        JSON.stringify(getAuditMetadataWithoutActor(log))
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(search);
+
+    return matchesAction && matchesSearch;
+  });
+}, [auditLogs, auditFilter, auditActionFilter]);
+
+const filteredNotifications = useMemo(() => {
+  const search = notificationFilter.trim().toLowerCase();
+
+  if (!search) return notifications;
+
+  return notifications.filter((notification) =>
+    [
+      notification.channel,
+      notification.provider,
+      notification.recipient,
+      notification.subject || "",
+      notification.message,
+      notification.status,
+      notification.entityType || "",
+      notification.entityId || ""
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search)
+  );
+}, [notifications, notificationFilter]);
+
   function logout() {
     localStorage.removeItem("kbus_admin_token");
     localStorage.removeItem("kbus_admin_user");
@@ -374,7 +495,9 @@ export default function AdminPage() {
       setError(err instanceof Error ? err.message : "Could not load operators.");
     }
   }
+  
 
+  
   async function loadAuditLogs(accessToken = token) {
     if (!accessToken) return;
 
@@ -475,6 +598,8 @@ export default function AdminPage() {
     }
   }
 
+  
+
   async function createAdminUser() {
     if (!token) return;
 
@@ -527,6 +652,9 @@ export default function AdminPage() {
       );
     }
   }
+
+
+  
 
   if (!token || !user) {
     return (
@@ -858,10 +986,28 @@ export default function AdminPage() {
               <p className="mt-1 text-sm text-zinc-400">
                 Registered operators visible only to platform admin.
               </p>
-            </div>  
 
-              <div className="mt-5 space-y-3">
-                {operators.map((operator) => (
+              <div className="mt-4">
+                <Field
+                  label="Filter Operators"
+                  value={operatorFilter}
+                  onChange={setOperatorFilter}
+                  placeholder="Search name, TIN, license, status, email, phone..."
+                />
+              </div>
+
+              <div className="mt-4">
+                <Field
+                  label="Filter Operators"
+                  value={operatorFilter}
+                  onChange={setOperatorFilter}
+                  placeholder="Search name, TIN, license, status, email, phone..."
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              {filteredOperators.map((operator) => (
                   <div
                     key={operator.id}
                     className="rounded-2xl bg-zinc-950 p-4"
@@ -915,7 +1061,7 @@ export default function AdminPage() {
                   </div>
                 ))}
 
-                {operators.length === 0 && (
+                {filteredOperators.length === 0 && (
                   <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
                     No operators found.
                   </p>
@@ -988,7 +1134,7 @@ export default function AdminPage() {
                     }
                     options={[
                       { label: "Select operator", value: "" },
-                      ...operators.map((operator) => ({
+                      ...filteredOperators.map((operator) => ({
                         label: `${operator.tradingName} · ${operator.status}`,
                         value: operator.id
                       }))
@@ -1009,8 +1155,26 @@ export default function AdminPage() {
                 Admin, operator, and driver accounts.
               </p>
 
+              <div className="mt-4">
+                <Field
+                  label="Filter Staff Users"
+                  value={userFilter}
+                  onChange={setUserFilter}
+                  placeholder="Search name, email, phone, role, operator, status..."
+                />
+              </div>
+
+              <div className="mt-4">
+                <Field
+                  label="Filter Staff Users"
+                  value={userFilter}
+                  onChange={setUserFilter}
+                  placeholder="Search name, email, phone, role, operator, status..."
+                />
+              </div>
+
               <div className="mt-5 space-y-3">
-                {adminUsers.map((staffUser) => (
+                {filteredAdminUsers.map((staffUser) => (
                   <div
                     key={staffUser.id}
                     className="rounded-2xl bg-zinc-950 p-4"
@@ -1056,7 +1220,7 @@ export default function AdminPage() {
                   </div>
                 ))}
 
-                {adminUsers.length === 0 && (
+                {filteredAdminUsers.length === 0 && (
                   <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
                     No staff users found.
                   </p>
@@ -1071,9 +1235,18 @@ export default function AdminPage() {
             <div className="border-b border-zinc-800 p-5">
               <h2 className="text-2xl font-black">Notification Logs</h2>
               <p className="mt-1 text-sm text-zinc-400">
-                Mocked SMS ticket delivery records. Later this will connect to a
-                real SMS provider.
+                Mocked SMS ticket delivery records. Later this will connect to a real
+                SMS provider.
               </p>
+
+              <div className="mt-4">
+                <Field
+                  label="Filter Notifications"
+                  value={notificationFilter}
+                  onChange={setNotificationFilter}
+                  placeholder="Search channel, provider, recipient, status, message..."
+                />
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1091,7 +1264,7 @@ export default function AdminPage() {
                 </thead>
 
                 <tbody>
-                  {notifications.map((notification) => (
+                  {filteredNotifications.map((notification) => (
                     <tr
                       key={notification.id}
                       className="border-t border-zinc-800 text-sm text-zinc-200"
@@ -1131,14 +1304,13 @@ export default function AdminPage() {
                     </tr>
                   ))}
 
-                  {notifications.length === 0 && (
+                  {filteredNotifications.length === 0 && (
                     <tr>
                       <td
                         colSpan={7}
                         className="px-4 py-10 text-center text-zinc-400"
                       >
-                        No notification logs yet. Create a passenger booking to
-                        generate a mock SMS record.
+                        No notification logs match your filter.
                       </td>
                     </tr>
                   )}
@@ -1153,9 +1325,25 @@ export default function AdminPage() {
             <div className="border-b border-zinc-800 p-5">
               <h2 className="text-2xl font-black">Audit Logs</h2>
               <p className="mt-1 text-sm text-zinc-400">
-                Recent critical system actions including approvals, trip
-                creation, ticket scans and boarding.
+                Recent critical system actions including approvals, trip creation,
+                ticket scans and boarding.
               </p>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <Field
+                  label="Filter Audit Logs"
+                  value={auditFilter}
+                  onChange={setAuditFilter}
+                  placeholder="Search actor, action, entity, metadata..."
+                />
+
+                <SelectField
+                  label="Audit Action"
+                  value={auditActionFilter}
+                  onChange={setAuditActionFilter}
+                  options={auditActionOptions}
+                />
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1172,7 +1360,7 @@ export default function AdminPage() {
                 </thead>
 
                 <tbody>
-                  {auditLogs.map((log) => (
+                  {filteredAuditLogs.map((log) => (
                     <tr
                       key={log.id}
                       className="border-t border-zinc-800 text-sm text-zinc-200"
@@ -1187,9 +1375,7 @@ export default function AdminPage() {
                         </span>
                       </td>
 
-                      <td className="px-4 py-4 font-semibold">
-                        {log.entityType}
-                      </td>
+                      <td className="px-4 py-4 font-semibold">{log.entityType}</td>
 
                       <td className="px-4 py-4 text-xs text-zinc-500">
                         {log.entityId || "N/A"}
@@ -1217,7 +1403,9 @@ export default function AdminPage() {
                             )}
                           </div>
                         ) : (
-                          <span className="text-zinc-500">{log.actorUserId || "System"}</span>
+                          <span className="text-zinc-500">
+                            {log.actorUserId || "System"}
+                          </span>
                         )}
                       </td>
 
@@ -1229,14 +1417,13 @@ export default function AdminPage() {
                     </tr>
                   ))}
 
-                  {auditLogs.length === 0 && (
+                  {filteredAuditLogs.length === 0 && (
                     <tr>
                       <td
                         colSpan={6}
                         className="px-4 py-10 text-center text-zinc-400"
                       >
-                        No audit logs yet. Perform actions like approving
-                        operators or creating trips.
+                        No audit logs match your filter.
                       </td>
                     </tr>
                   )}

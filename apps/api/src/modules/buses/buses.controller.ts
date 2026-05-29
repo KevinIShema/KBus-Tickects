@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards
+} from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
@@ -36,5 +45,10 @@ export class BusesController {
     @CurrentUser() user: AuthUserPayload
   ) {
     return this.busesService.update(id, dto, user);
+  }
+
+  @Delete(":id")
+  deactivate(@Param("id") id: string, @CurrentUser() user: AuthUserPayload) {
+    return this.busesService.deactivate(id, user);
   }
 }

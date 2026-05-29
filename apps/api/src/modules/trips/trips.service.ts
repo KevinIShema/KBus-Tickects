@@ -94,7 +94,7 @@ export class TripsService {
         "Booking close time must be before departure time."
       );
     }
-
+    const tripPriceRwf = dto.priceRwf ?? route.basePriceRwf;
     const createdTrip = await this.prisma.trip.create({
       data: {
         operatorId: dto.operatorId,
@@ -102,7 +102,7 @@ export class TripsService {
         busId: dto.busId,
         departureTime,
         bookingClosesAt,
-        priceRwf: dto.priceRwf,
+        priceRwf: tripPriceRwf,
         capacity: platformSeatCapacity,
         status: TripStatus.OPEN
       },

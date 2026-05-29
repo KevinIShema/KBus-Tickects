@@ -1,28 +1,52 @@
 ﻿import React from "react";
-import { Picker } from "@react-native-picker/picker";
 import { StyleSheet, Text, View } from "react-native";
+import { Picker } from "@react-native-picker/picker";
 import { RWANDA_DISTRICTS } from "../../constants/rwandaDistricts";
+
+type PickerOption = {
+  label: string;
+  value: string;
+};
 
 export function DistrictPicker({
   label,
   value,
-  onChange
+  onChange,
+  extraOptions = []
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  extraOptions?: PickerOption[];
 }) {
+  const options: PickerOption[] = [
+    {
+      label: "Select location",
+      value: "KIGALI"
+    },
+    ...extraOptions,
+    ...RWANDA_DISTRICTS.map((district) => ({
+      label: district,
+      value: district
+    })),
+    
+  ];
+
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>{label}</Text>
+
       <View style={styles.pickerBox}>
         <Picker
           selectedValue={value}
           onValueChange={(selectedValue) => onChange(String(selectedValue))}
-          style={styles.picker}
         >
-          {RWANDA_DISTRICTS.map((district) => (
-            <Picker.Item key={district} label={district} value={district} />
+          {options.map((option) => (
+            <Picker.Item
+              key={option.value || option.label}
+              label={option.label}
+              value={option.value}
+            />
           ))}
         </Picker>
       </View>
@@ -32,13 +56,13 @@ export function DistrictPicker({
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginTop: 12
+    marginTop: 14
   },
   label: {
-    fontSize: 14,
-    fontWeight: "800",
     color: "#334155",
-    marginBottom: 6
+    fontSize: 14,
+    fontWeight: "900",
+    marginBottom: 8
   },
   pickerBox: {
     borderWidth: 1,
@@ -46,8 +70,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: "hidden",
     backgroundColor: "#ffffff"
-  },
-  picker: {
-    color: "#0f172a"
   }
 });

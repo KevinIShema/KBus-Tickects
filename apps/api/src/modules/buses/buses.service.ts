@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException
+} from "@nestjs/common";
+
+import { TripStatus } from "@prisma/client";
 import { assertOperatorAccess } from "../../common/security/assert-operator-access";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
@@ -86,11 +92,166 @@ export class BusesService {
   }
 
   async update(id: string, dto: UpdateBusDto, user: AuthUserPayload) {
-    await this.findOne(id, user);
-
-    return this.prisma.bus.update({
+    const existingBus = await this.prisma.bus.findUnique({
       where: { id },
-      data: dto
+      include: {
+        trips: true
+      }
     });
+
+    if (!existingBus) {
+      throw new NotFoundException("Bus not found");
+    }
+
+    assertOperatorAccess(user, existingBus.operatorId);
+
+    const updateData: {
+      plateNumber?: string;
+      capacity?: number;
+      busType?: string;
+      amenities?: string[];
+    } = {};
+
+    if (dto.plateNumber !== undefined) {
+      const plateNumber = dto.plateNumber.trim();
+
+      if (!plateNumber) {
+        throw new BadRequestException("Plate number is required.");
+      }
+
+      const duplicateBus = await this.prisma.bus.findFirst({
+        where: {
+          operatorId: existingBus.operatorId,
+          plateNumber,
+          id: {
+            not: id
+          }
+        }
+      });
+
+      if (duplicateBus) {
+        throw new BadRequestException("Another bus already uses this plate number.");
+      }
+
+      updateData.plateNumber = plateNumber;
+    }
+
+    if (dto.busType !== undefined) {
+      const busType = dto.busType.trim();
+
+      if (!busType) {
+        throw new BadRequestException("Bus type is required.");
+      }
+
+      updateData.busType = busType;
+    }
+
+    if (dto.amenities !== undefined) {
+      updateData.amenities = dto.amenities
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+
+    if (dto.capacity !== undefined) {
+      if (dto.capacity <= 0) {
+        throw new BadRequestException("Bus capacity must be greater than zero.");
+      }
+
+      const protectedTripStatuses: TripStatus[] = [
+        TripStatus.DRAFT,
+        TripStatus.PUBLISHED,
+        TripStatus.OPEN,
+        TripStatus.FULL,
+        TripStatus.CLOSED
+      ];
+
+      const protectedTrips = existingBus.trips.filter((trip) =>
+        protectedTripStatuses.includes(trip.status)
+      );
+
+      const highestRequiredCapacity = Math.max(
+        0,
+        ...protectedTrips.map((trip) =>
+          Math.max(trip.capacity, trip.confirmedCount + trip.reservedCount)
+        )
+      );
+
+      if (dto.capacity < highestRequiredCapacity) {
+        throw new BadRequestException(
+          `Bus capacity cannot be less than ${highestRequiredCapacity}, because existing trips already depend on that capacity.`
+        );
+      }
+
+      updateData.capacity = dto.capacity;
+    }
+
+    const updatedBus = await this.prisma.bus.update({
+      where: { id },
+      data: updateData
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "BUS_UPDATED",
+      entityType: "Bus",
+      entityId: updatedBus.id,
+      metadata: {
+        operatorId: updatedBus.operatorId,
+        updatedFields: updateData
+      }
+    });
+
+    return updatedBus;
+  }
+
+
+  async deactivate(id: string, user: AuthUserPayload) {
+    const bus = await this.prisma.bus.findUnique({
+      where: { id },
+      include: {
+        trips: true
+      }
+    });
+
+    if (!bus) {
+      throw new NotFoundException("Bus not found");
+    }
+
+    assertOperatorAccess(user, bus.operatorId);
+
+    const activeTripStatuses: TripStatus[] = [TripStatus.OPEN, TripStatus.FULL];
+
+    const hasActiveTrips = bus.trips.some((trip) =>
+      activeTripStatuses.includes(trip.status)
+    );
+
+    if (hasActiveTrips) {
+      throw new BadRequestException(
+        "This bus has active trips. Change the bus on those trips or close/cancel them before deleting the bus."
+      );
+    }
+
+    const updatedBus = await this.prisma.bus.update({
+      where: { id },
+      data: {
+        isActive: false
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "BUS_DEACTIVATED",
+      entityType: "Bus",
+      entityId: updatedBus.id,
+      metadata: {
+        operatorId: updatedBus.operatorId,
+        plateNumber: updatedBus.plateNumber,
+        capacity: updatedBus.capacity,
+        busType: updatedBus.busType
+      }
+    });
+
+    return updatedBus;
   }
 }

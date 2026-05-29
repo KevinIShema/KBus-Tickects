@@ -22,9 +22,10 @@ export class CreateTripDto {
   @IsDateString()
   bookingClosesAt!: string;
 
+  @IsOptional()
   @IsInt()
   @Min(1)
-  priceRwf!: number;
+  priceRwf?: number;
 
   @IsOptional()
   @IsInt()

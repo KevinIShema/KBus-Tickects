@@ -1,8 +1,15 @@
-﻿import { IsArray, IsBoolean, IsInt, IsOptional, IsString, Min } from "class-validator";
+﻿import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Min,
+  MinLength
+} from "class-validator";
 
 export class UpdateBusDto {
   @IsOptional()
   @IsString()
+  @MinLength(2)
   plateNumber?: string;
 
   @IsOptional()
@@ -12,14 +19,10 @@ export class UpdateBusDto {
 
   @IsOptional()
   @IsString()
+  @MinLength(2)
   busType?: string;
 
   @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  amenities?: string[];
-
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
+  @IsString()
+  amenities?: string;
 }

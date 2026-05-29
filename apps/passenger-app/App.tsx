@@ -27,6 +27,8 @@ import QRCode from "react-native-qrcode-svg";
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
+const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
+
 type AppStep = "SEARCH" | "CHECKOUT" | "TICKET";
 
 type TripSearchResult = {
@@ -252,6 +254,11 @@ export default function App() {
 
   const [showDatePicker, setShowDatePicker] = useState(false);
 
+  const [originChoice, setOriginChoice] = useState("");
+  const [destinationChoice, setDestinationChoice] = useState("");
+  const [customOrigin, setCustomOrigin] = useState("");
+  const [customDestination, setCustomDestination] = useState("");
+
   async function fetchTripsFromEndpoint(path: string) {
     const response = await fetch(`${API_BASE_URL}${path}`);
     const data = await response.json();
@@ -265,8 +272,10 @@ export default function App() {
 
   async function searchTrips() {
     const passengerTotal = Number(passengers || "1");
+    const finalOrigin = origin.trim();
+    const finalDestination = destination.trim();
 
-    if (!origin || !destination || !date) {
+    if (!finalOrigin || !finalDestination || !date) {
       setSearchMessageType("ERROR");
       setSearchMessage("Choose origin, destination and travel date.");
       return;
@@ -285,8 +294,8 @@ export default function App() {
 
     try {
       const url = `${API_BASE_URL}/api/search/trips?origin=${encodeURIComponent(
-        origin
-      )}&destination=${encodeURIComponent(destination)}&date=${encodeURIComponent(
+        finalOrigin
+      )}&Destination=${encodeURIComponent(finalDestination)}&date=${encodeURIComponent(
         date
       )}&passengers=${passengerTotal}`;
 
@@ -304,6 +313,14 @@ export default function App() {
       if (data.length === 0) {
         setSearchMessageType("INFO");
         setSearchMessage("No trip found");
+        return;
+      }
+
+      if (
+        finalOrigin.trim().toLowerCase() === finalDestination.trim().toLowerCase()
+      ) {
+        setSearchMessageType("ERROR");
+        setSearchMessage("From and To cannot be the same.");
         return;
       }
 
@@ -520,16 +537,72 @@ export default function App() {
               <Text style={styles.sectionTitle}>Search Trips</Text>
 
               <DistrictPicker
-                label="From District"
-                value={origin}
-                onChange={setOrigin}
+                label="From"
+                value={originChoice}
+                onChange={(value) => {
+                  setOriginChoice(value);
+
+                  if (value === CUSTOM_LOCATION_VALUE) {
+                    setOrigin("");
+                    return;
+                  }
+
+                  setOrigin(value);
+                  setCustomOrigin("");
+                }}
+                extraOptions={[
+                  {
+                    label: "Other / Custom",
+                    value: CUSTOM_LOCATION_VALUE
+                  }
+                ]}
               />
 
+              {originChoice === CUSTOM_LOCATION_VALUE && (
+                <TextField
+                  label="Custom From"
+                  value={customOrigin}
+                  onChangeText={(value) => {
+                    setCustomOrigin(value);
+                    setOrigin(value);
+                  }}
+                  placeholder="Example: Nyamirambo, Kicukiro Centre, Gatuna..."
+                />
+              )}
+
               <DistrictPicker
-                label="To District"
-                value={destination}
-                onChange={setDestination}
+                label="To"
+                value={destinationChoice}
+                onChange={(value) => {
+                  setDestinationChoice(value);
+
+                  if (value === CUSTOM_LOCATION_VALUE) {
+                    setDestination("");
+                    return;
+                  }
+
+                  setDestination(value);
+                  setCustomDestination("");
+                }}
+                extraOptions={[
+                  {
+                    label: "Other / Custom",
+                    value: CUSTOM_LOCATION_VALUE
+                  }
+                ]}
               />
+
+              {destinationChoice === CUSTOM_LOCATION_VALUE && (
+                <TextField
+                  label="Custom To"
+                  value={customDestination}
+                  onChangeText={(value) => {
+                    setCustomDestination(value);
+                    setDestination(value);
+                  }}
+                  placeholder="Example: Kacyiru, Kampala, Rubavu Main Station..."
+                />
+              )}
 
               <Text style={styles.label}>Travel Date</Text>
               <TouchableOpacity

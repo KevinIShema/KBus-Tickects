@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 export function TicketNumber({
@@ -19,30 +19,28 @@ export function TicketNumber({
 function formatPublicNumber(value?: string | null) {
   if (!value) return "N/A";
 
-  const clean = String(value).replace(/\D/g, "");
+  const clean = value.replace(/\D/g, "");
 
   if (clean.length === 8) {
     return `${clean.slice(0, 4)} ${clean.slice(4)}`;
   }
 
-  return String(value);
+  return value;
 }
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginTop: 10,
-    alignItems: "center"
+    marginTop: 10
   },
   label: {
-    color: "#94a3b8",
-    fontSize: 15,
-    fontWeight: "900"
+    color: "#64748b",
+    fontSize: 13,
+    fontWeight: "800"
   },
   value: {
-    color: "#ffffff",
-    fontSize: 28,
+    color: "#0f172a",
+    fontSize: 20,
     fontWeight: "900",
-    marginTop: 8,
-    letterSpacing: 2
+    marginTop: 3
   }
 });
