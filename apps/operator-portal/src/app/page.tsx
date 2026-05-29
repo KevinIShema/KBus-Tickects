@@ -372,28 +372,44 @@ export default function OperatorPortalPage() {
       );
   }, [operatorTrips]);
 
-  useEffect(() => {
-    restoreSession();
-  }, []);
+useEffect(() => {
+  restoreSession();
+}, []);
 
-  useEffect(() => {
-    if (token && user?.operatorId) {
-      loadDashboard(token, user.operatorId);
-    }
-  }, [token, user?.operatorId]);
+useEffect(() => {
+  if (token && user?.operatorId) {
+    loadDashboard(token, user.operatorId);
+  }
+}, [token, user?.operatorId]);
 
-  useEffect(() => {
-    const firstRoute = routes.find(
-      (route) => route.operatorId === user?.operatorId
-    );
-    const firstBus = buses.find((bus) => bus.operatorId === user?.operatorId);
+useEffect(() => {
+  const firstRoute = routes.find(
+    (route) => route.operatorId === user?.operatorId
+  );
 
-    setTripForm((current) => ({
-      ...current,
-      routeId: current.routeId || firstRoute?.id || "",
-      busId: current.busId || firstBus?.id || ""
-    }));
-  }, [routes, buses, user?.operatorId]);
+  const firstBus = buses.find(
+    (bus) => bus.operatorId === user?.operatorId
+  );
+
+  setTripForm((current) => ({
+    ...current,
+    routeId: current.routeId || firstRoute?.id || "",
+    busId: current.busId || firstBus?.id || ""
+  }));
+}, [routes, buses, user?.operatorId]);
+
+useEffect(() => {
+  if (!message && !error) {
+    return;
+  }
+
+  const timeout = window.setTimeout(() => {
+    setMessage("");
+    setError("");
+  }, 5000);
+
+  return () => window.clearTimeout(timeout);
+}, [message, error]);
 
   async function requestJson<T>(
     path: string,
@@ -1370,49 +1386,87 @@ const filteredDrivers = useMemo(() => {
           </div>
         </div>
 
-        {message && (
-          <div className="mb-6 rounded-2xl border border-emerald-800 bg-emerald-950 p-4 text-emerald-100">
-            {message}
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-6 rounded-2xl border border-red-800 bg-red-950 p-4 text-red-100">
-            {error}
-          </div>
-        )}
+        
 
         <div className="mb-8 flex flex-wrap gap-3">
           <TabButton
             label="Overview"
             active={activeTab === "OVERVIEW"}
-            onClick={() => setActiveTab("OVERVIEW")}
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setActiveTab("OVERVIEW");
+            }}
           />
 
           <TabButton
             label="Trips"
             active={activeTab === "TRIPS"}
-            onClick={() => setActiveTab("TRIPS")}
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setActiveTab("TRIPS");
+            }}
           />
 
           <TabButton
             label="Drivers"
             active={activeTab === "DRIVERS"}
-            onClick={() => setActiveTab("DRIVERS")}
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setActiveTab("DRIVERS");
+            }}
           />
 
           <TabButton
             label="Settlement"
             active={activeTab === "SETTLEMENT"}
-            onClick={() => setActiveTab("SETTLEMENT")}
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setActiveTab("SETTLEMENT");
+            }}
           />
 
           <TabButton
             label="Account"
             active={activeTab === "ACCOUNT"}
-            onClick={() => setActiveTab("ACCOUNT")}
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setActiveTab("ACCOUNT");
+            }}
           />
         </div>
+
+        {(message || error) && (
+          <div className="fixed right-6 top-6 z-50 w-[calc(100%-3rem)] max-w-xl">
+            <div
+              className={`rounded-2xl border p-4 text-sm font-bold shadow-2xl ${
+                error
+                  ? "border-red-700 bg-red-950 text-red-100"
+                  : "border-emerald-700 bg-emerald-950 text-emerald-100"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <p>{error || message}</p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setError("");
+                  }}
+                  className="rounded-lg px-2 text-lg leading-none text-white/70 hover:bg-white/10 hover:text-white"
+                  aria-label="Close notification"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {loading && (
           <div className="mb-4 rounded-2xl border border-blue-800 bg-blue-950 p-4 text-sm font-bold text-blue-200">

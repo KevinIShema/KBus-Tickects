@@ -175,11 +175,13 @@ export default function AdminPage() {
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [notifications, setNotifications] = useState<NotificationLog[]>([]);
+  const [fiscalDocuments, setFiscalDocuments] = useState<AdminSettlementOverview["recentDocuments"]>([]);
 
   const [creatingOperator, setCreatingOperator] = useState(false);
   const [creatingUser, setCreatingUser] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
 
@@ -188,6 +190,7 @@ export default function AdminPage() {
   const [auditFilter, setAuditFilter] = useState("");
   const [auditActionFilter, setAuditActionFilter] = useState("");
   const [notificationFilter, setNotificationFilter] = useState("");
+  const [fiscalDocumentFilter, setFiscalDocumentFilter] = useState("");
 
   const [activeTab, setActiveTab] = useState<AdminTab>("OVERVIEW");
 
@@ -231,6 +234,21 @@ export default function AdminPage() {
     }
   }, [token]);
 
+  useEffect(() => {
+    if (!message && !error) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setMessage("");
+      setError("");
+    }, 5000);
+
+    return () => window.clearTimeout(timeout);
+  }, [message, error]);
+
+  
+
   async function requestJson<T>(
     path: string,
     init?: RequestInit,
@@ -246,6 +264,12 @@ export default function AdminPage() {
     });
 
     const result = await response.json();
+
+    if (response.status === 401 || response.status === 403) {
+      handleExpiredSession();
+      throw new Error("AUTH_EXPIRED");
+    }
+    
 
     if (!response.ok) {
       throw new Error(getReadableApiError(result));
@@ -429,6 +453,38 @@ const filteredNotifications = useMemo(() => {
   );
 }, [notifications, notificationFilter]);
 
+
+
+const filteredFiscalDocuments = useMemo(() => {
+  const documents = data?.recentDocuments || [];
+  const search = fiscalDocumentFilter.trim().toLowerCase();
+
+  if (!search) return documents;
+
+  return documents.filter((document) =>
+    [
+      document.operatorName,
+      document.bookingRef,
+      document.passengerName,
+      document.documentType,
+      document.status,
+      document.sellerName,
+      document.sellerTin,
+      document.buyerName || "",
+      document.buyerTin || "",
+      document.grossAmountRwf.toString(),
+      document.vatAmountRwf.toString(),
+      document.taxCategory,
+      document.mockInvoiceNumber,
+      document.verificationCode,
+      formatDate(document.createdAt)
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search)
+  );
+}, [data?.recentDocuments, fiscalDocumentFilter]);
+
   function logout() {
     localStorage.removeItem("kbus_admin_token");
     localStorage.removeItem("kbus_admin_user");
@@ -440,7 +496,12 @@ const filteredNotifications = useMemo(() => {
     setAdminUsers([]);
     setAuditLogs([]);
     setNotifications([]);
+    setFiscalDocuments([]);
     setError("");
+  }
+
+  function handleExpiredSession() {
+    logout();
   }
 
   async function loadOverview(accessToken = token) {
@@ -448,6 +509,7 @@ const filteredNotifications = useMemo(() => {
 
     setLoading(true);
     setError("");
+    setMessage("");
 
     try {
       const result = await requestJson<AdminSettlementOverview>(
@@ -468,9 +530,7 @@ const filteredNotifications = useMemo(() => {
       const message =
         err instanceof Error ? err.message : "Could not load admin overview.";
 
-      if (message.includes("401") || message.includes("403")) {
-        logout();
-        setError("Session expired or not authorized. Please login again.");
+      if (message === "AUTH_EXPIRED") {
         return;
       }
 
@@ -492,6 +552,10 @@ const filteredNotifications = useMemo(() => {
 
       setOperators(result);
     } catch (err) {
+      if (err instanceof Error && err.message === "AUTH_EXPIRED") {
+        return;
+      }
+
       setError(err instanceof Error ? err.message : "Could not load operators.");
     }
   }
@@ -741,6 +805,34 @@ const filteredNotifications = useMemo(() => {
           </div>
         </div>
 
+        {(message || error) && (
+  <div className="fixed right-6 top-6 z-50 w-[calc(100%-3rem)] max-w-xl">
+    <div
+      className={`rounded-2xl border p-4 text-sm font-bold shadow-2xl ${
+        error
+          ? "border-red-700 bg-red-950 text-red-100"
+          : "border-emerald-700 bg-emerald-950 text-emerald-100"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <p>{error || message}</p>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMessage("");
+            setError("");
+          }}
+          className="rounded-lg px-2 text-lg leading-none text-white/70 hover:bg-white/10 hover:text-white"
+          aria-label="Close notification"
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
         <div className="mb-8 flex flex-wrap gap-3">
           <TabButton
             label="Overview"
@@ -917,6 +1009,8 @@ const filteredNotifications = useMemo(() => {
           </>
         )}
 
+        
+
         {activeTab === "OPERATORS" && (
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
@@ -996,14 +1090,6 @@ const filteredNotifications = useMemo(() => {
                 />
               </div>
 
-              <div className="mt-4">
-                <Field
-                  label="Filter Operators"
-                  value={operatorFilter}
-                  onChange={setOperatorFilter}
-                  placeholder="Search name, TIN, license, status, email, phone..."
-                />
-              </div>
             </div>
 
             <div className="mt-5 space-y-3">
@@ -1164,14 +1250,6 @@ const filteredNotifications = useMemo(() => {
                 />
               </div>
 
-              <div className="mt-4">
-                <Field
-                  label="Filter Staff Users"
-                  value={userFilter}
-                  onChange={setUserFilter}
-                  placeholder="Search name, email, phone, role, operator, status..."
-                />
-              </div>
 
               <div className="mt-5 space-y-3">
                 {filteredAdminUsers.map((staffUser) => (
@@ -1441,6 +1519,15 @@ const filteredNotifications = useMemo(() => {
                 Includes operator passenger receipts and K-BUS platform
                 commission invoices.
               </p>
+
+              <div className="mt-4">
+                <Field
+                  label="Filter Fiscal Documents"
+                  value={fiscalDocumentFilter}
+                  onChange={setFiscalDocumentFilter}
+                  placeholder="Search operator, type, passenger, type, seller, buyer..."
+                />
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1460,7 +1547,7 @@ const filteredNotifications = useMemo(() => {
                 </thead>
 
                 <tbody>
-                  {data.recentDocuments.map((document) => (
+                  {filteredFiscalDocuments.map((document) => (
                     <tr
                       key={document.id}
                       className="border-t border-zinc-800 text-sm text-zinc-200"
@@ -1515,14 +1602,15 @@ const filteredNotifications = useMemo(() => {
                     </tr>
                   ))}
 
-                  {data.recentDocuments.length === 0 && (
+                  {filteredFiscalDocuments.length === 0 && (
                     <tr>
                       <td
                         colSpan={9}
                         className="px-4 py-10 text-center text-zinc-400"
                       >
-                        No fiscal documents yet. Create passenger bookings
-                        first.
+                        {fiscalDocumentFilter.trim()
+                          ? "No fiscal documents match your filter."
+                          : "No fiscal documents yet. Create passenger bookings first."}
                       </td>
                     </tr>
                   )}
