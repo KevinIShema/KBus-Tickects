@@ -2087,10 +2087,24 @@ const filteredDrivers = useMemo(() => {
 
               {latestInviteLink && (
                 <div className="mt-4 break-all rounded-xl border border-slate-800 bg-slate-950 p-3">
-                  <p className="mb-1 text-xs font-bold text-amber-400">
-                    Generated Invite Link
-                  </p>
-                  <code className="select-all text-xs text-slate-300">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-xs font-bold text-amber-400">
+                      Generated Invite Link
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(latestInviteLink);
+                        setMessage("Invite link copied.");
+                      }}
+                      className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-600"
+                    >
+                      Copy Link
+                    </button>
+                  </div>
+
+                  <code className="block select-all text-xs text-slate-300">
                     {latestInviteLink}
                   </code>
                 </div>
