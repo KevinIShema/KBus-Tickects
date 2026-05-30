@@ -2,8 +2,7 @@
 import {
   DistrictPicker,
   PrimaryButton,
-  TextField,
-  TicketNumber
+  TextField
 } from "./src/components";
 
 import { useState } from "react";
@@ -281,6 +280,14 @@ export default function App() {
       return;
     }
 
+    if (
+      finalOrigin.trim().toLowerCase() === finalDestination.trim().toLowerCase()
+    ) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("From and To cannot be the same.");
+      return;
+    }
+
     if (!Number.isFinite(passengerTotal) || passengerTotal <= 0) {
       setSearchMessageType("ERROR");
       setSearchMessage("Enter a valid passenger count.");
@@ -293,47 +300,52 @@ export default function App() {
     setSearchMessage("Searching...");
 
     try {
-      const url = `${API_BASE_URL}/api/search/trips?origin=${encodeURIComponent(
-        finalOrigin
-      )}&Destination=${encodeURIComponent(finalDestination)}&date=${encodeURIComponent(
-        date
-      )}&passengers=${passengerTotal}`;
+      const params = new URLSearchParams({
+        origin: finalOrigin,
+        destination: finalDestination,
+        date,
+        passengers: String(passengerTotal)
+      });
+
+      const url = `${API_BASE_URL}/api/search/trips?${params.toString()}`;
 
       const response = await fetch(url);
-      const data = await response.json();
 
       if (!response.ok) {
-        setSearchMessageType("ERROR");
-        setSearchMessage("Connection error. Check internet and try again.");
-        return;
-      }
+        const errorText = await response.text();
+        console.log("Trip search failed:", response.status, errorText);
 
-      setTrips(data);
-
-      if (data.length === 0) {
+        setTrips([]);
         setSearchMessageType("INFO");
-        setSearchMessage("No trip found");
+        setSearchMessage("No trips found");
         return;
       }
 
-      if (
-        finalOrigin.trim().toLowerCase() === finalDestination.trim().toLowerCase()
-      ) {
-        setSearchMessageType("ERROR");
-        setSearchMessage("From and To cannot be the same.");
+      const data = await response.json();
+      const foundTrips = Array.isArray(data) ? data : data.trips || [];
+
+      setTrips(foundTrips);
+
+      if (foundTrips.length === 0) {
+        setSearchMessageType("INFO");
+        setSearchMessage("No trips found");
         return;
       }
 
       setSearchMessageType("SUCCESS");
-      setSearchMessage(`${data.length} trip${data.length === 1 ? "" : "s"} found`);
-    } catch {
-      setSearchMessageType("ERROR");
-      setSearchMessage("Connection error. Check internet and try again.");
+      setSearchMessage(
+        `${foundTrips.length} trip${foundTrips.length === 1 ? "" : "s"} found`
+      );
+    } catch (error) {
+      console.log("Trip search connection error:", error);
+
+      setTrips([]);
+      setSearchMessageType("INFO");
+      setSearchMessage("No trips found");
     } finally {
       setSearching(false);
     }
   }
-
   function selectTrip(trip: TripSearchResult) {
     setSelectedTrip(trip);
     setCheckoutResult(null);
@@ -831,23 +843,23 @@ export default function App() {
               Booking confirmed. Keep this ticket for boarding.
             </Text>
 
-            <View style={styles.ticketNumberBox}>
-              <TicketNumber
-                label="Ticket No."
-                value={
-                  checkoutResult.passengerTicket?.ticketNumber ||
-                  checkoutResult.ticket?.ticketNumber
-                }
-              />
-
-              <TicketNumber
-                label="Booking No."
-                value={
-                  checkoutResult.passengerTicket?.bookingNumber ||
-                  checkoutResult.booking?.bookingNumber
-                }
-              />
+           <View style={styles.ticketNumberBox}>
+            <View style={styles.ticketNumberItem}>
+              <Text style={styles.ticketNumberLabel}>Ticket No.</Text>
+              <Text style={styles.ticketNumberValue}>
+                {formatPublicNumber(getTicketNumber(checkoutResult))}
+              </Text>
             </View>
+
+            <View style={styles.ticketNumberDivider} />
+
+            <View style={styles.ticketNumberItem}>
+              <Text style={styles.ticketNumberLabel}>Booking No.</Text>
+              <Text style={styles.ticketNumberValue}>
+                {formatPublicNumber(getBookingNumber(checkoutResult))}
+              </Text>
+            </View>
+          </View>
 
             <View style={styles.qrBox}>
               <QRCode
@@ -1148,25 +1160,38 @@ const styles = StyleSheet.create({
     marginBottom: 18
   },
   ticketNumberBox: {
-    backgroundColor: "#0f172a",
-    borderRadius: 18,
-    padding: 16,
-    alignItems: "center",
-    marginBottom: 18
+    backgroundColor: "#020617",
+    borderRadius: 22,
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: "#1e293b"
+  },
+  ticketNumberItem: {
+    alignItems: "center"
+  },
+  ticketNumberDivider: {
+    height: 1,
+    backgroundColor: "#334155",
+    marginVertical: 16
   },
   ticketNumberLabel: {
-    color: "#cbd5e1",
+    color: "#CBD5E1",
     fontSize: 13,
-    fontWeight: "700",
-    textTransform: "uppercase"
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 1,
+    marginBottom: 8
   },
   ticketNumberValue: {
-    color: "#ffffff",
-    fontSize: 34,
+    color: "#FFFFFF",
+    fontSize: 30,
     fontWeight: "900",
     letterSpacing: 2,
-    marginTop: 4
+    textAlign: "center"
   },
+
   ticketNumberHint: {
     color: "#cbd5e1",
     fontSize: 12,
@@ -1216,6 +1241,24 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 4
   },
+
+  ticketLabel: {
+    color: "#CBD5E1",
+    fontSize: 14,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 6
+  },
+
+  ticketValue: {
+    color: "#FFFFFF",
+    fontSize: 22,
+    fontWeight: "900",
+    textAlign: "center",
+    letterSpacing: 1
+  },
+
+
   warningText: {
     color: "#b91c1c",
     fontSize: 14,
