@@ -555,6 +555,9 @@ const [boarding, setBoarding] = useState(false);
               autoCapitalize="none"
               keyboardType="email-address"
               style={styles.input}
+              placeholderTextColor="#64748B"
+              selectionColor="#2563EB"
+              cursorColor="#020617"
             />
 
             <Text style={styles.label}>Password</Text>
@@ -563,6 +566,9 @@ const [boarding, setBoarding] = useState(false);
               onChangeText={setPassword}
               secureTextEntry
               style={styles.input}
+              placeholderTextColor="#64748B"
+              selectionColor="#2563EB"
+              cursorColor="#020617"
             />
 
             <TouchableOpacity
@@ -880,14 +886,19 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 8
   },
+
   input: {
+    minHeight: 64,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 12,
-    padding: 14,
-    fontSize: 16,
-    marginBottom: 14
+    borderColor: "#CBD5E1",
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    backgroundColor: "#FFFFFF",
+    color: "#020617",
+    fontSize: 20,
+    fontWeight: "700"
   },
+  
   button: {
     backgroundColor: "#2563eb",
     padding: 15,
