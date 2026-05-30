@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "kbus",
   "private": true,
   "version": "0.1.0",
@@ -31,6 +31,14 @@
     "turbo": "latest",
     "typescript": "latest"
   },
+
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "sharp"
+    ]
+  },
+
+
   "packageManager": "pnpm@11.2.2"
 
 
