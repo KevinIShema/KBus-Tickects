@@ -1,4 +1,4 @@
-﻿export type PaymentProviderName = "MOCK" | "MTN_MOMO" | "AIRTEL_MONEY";
+export type PaymentProviderName = "MOCK" | "MTN_MOMO" | "AIRTEL_MONEY";
 
 export type InitiatePaymentInput = {
   bookingId: string;

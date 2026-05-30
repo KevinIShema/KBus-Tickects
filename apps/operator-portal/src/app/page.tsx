@@ -1429,7 +1429,7 @@ const filteredDrivers = useMemo(() => {
             }}
           />
 
-          <TabButton
+          {/* <TabButton
             label="Account"
             active={activeTab === "ACCOUNT"}
             onClick={() => {
@@ -1437,7 +1437,7 @@ const filteredDrivers = useMemo(() => {
               setMessage("");
               setActiveTab("ACCOUNT");
             }}
-          />
+          /> */}
         </div>
 
         {(message || error) && (
