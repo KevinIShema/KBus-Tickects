@@ -80,6 +80,34 @@ async function main() {
     }
   });
 
+  const existingMembership = await prisma.operatorStaff.findFirst({
+    where: {
+      operatorId: operator.id,
+      userId: operatorAdmin.id
+    }
+  });
+
+  if (existingMembership) {
+    await prisma.operatorStaff.update({
+      where: {
+        id: existingMembership.id
+      },
+      data: {
+        role: "OPERATOR_ADMIN",
+        isActive: true
+      }
+    });
+  } else {
+    await prisma.operatorStaff.create({
+      data: {
+        operatorId: operator.id,
+        userId: operatorAdmin.id,
+        role: "OPERATOR_ADMIN",
+        isActive: true
+      }
+    });
+  }
+
   console.log("Seed completed successfully.");
   console.log("");
   console.log("Platform Admin:");
