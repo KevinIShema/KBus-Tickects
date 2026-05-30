@@ -1,4 +1,3 @@
-﻿import React from "react";
 export function Panel({
   title,
   description,
@@ -18,4 +17,3 @@ export function Panel({
     </div>
   );
 }
-

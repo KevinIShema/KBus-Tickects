@@ -1,5 +1,4 @@
 type ButtonVariant = "primary" | "secondary" | "danger" | "warning";
-
 export function Button({
   children,
   onClick,
