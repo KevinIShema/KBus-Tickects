@@ -7,7 +7,8 @@
       "node": "22.13.0",
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://kbus-api-staging.onrender.com",
-        "EAS_SKIP_AUTO_FINGERPRINT": "1"
+        "EAS_SKIP_AUTO_FINGERPRINT": "1",
+        "PNPM_CONFIG_DANGEROUSLY_ALLOW_ALL_BUILDS": "true"
       },
       "android": {
         "buildType": "apk"
