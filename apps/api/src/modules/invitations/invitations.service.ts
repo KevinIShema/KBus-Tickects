@@ -28,8 +28,16 @@ export class InvitationsService {
   }
 
   private createInviteLink(token: string) {
-    const appUrl = process.env.KBUS_APP_URL || "http://localhost:3002";
-    return `${appUrl}/accept-invite?token=${token}`;
+    const appUrl =
+      process.env.OPERATOR_PORTAL_URL ||
+      process.env.KBUS_APP_URL ||
+      "http://localhost:3002";
+
+    const cleanAppUrl = appUrl.endsWith("/")
+      ? appUrl.slice(0, -1)
+      : appUrl;
+
+    return `${cleanAppUrl}/accept-invite?token=${token}`;
   }
 
   async createDriverInvitation(
