@@ -233,7 +233,7 @@ function getDriverStatusClass(driver: DriverUser) {
   return "bg-emerald-900 text-emerald-100";
 }
 
-function InfoPill({ label, value }: { label: string; value: string }) {
+function InfoPill({ label, value , }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
       <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -270,7 +270,8 @@ export default function OperatorPortalPage() {
   const [error, setError] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+  const [newPassword, setNewPassword,] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
 
   const [activeTab, setActiveTab] = useState<OperatorTab>("OVERVIEW");
@@ -667,8 +668,15 @@ const filteredDrivers = useMemo(() => {
   async function changePassword() {
     if (!token) return;
 
+    // 1. Check password length
     if (newPassword.length < 8) {
       setError("New password must be at least 8 characters.");
+      return;
+    }
+
+    // 2. Check confirm password
+    if (newPassword !== confirmNewPassword) {
+      setError("Passwords do not match.");
       return;
     }
 
@@ -688,6 +696,7 @@ const filteredDrivers = useMemo(() => {
       setMessage("Password changed successfully.");
       setCurrentPassword("");
       setNewPassword("");
+      setConfirmNewPassword(""); // <-- reset confirm field
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not change password.");
     } finally {
@@ -2222,6 +2231,19 @@ const filteredDrivers = useMemo(() => {
                 value={newPassword}
                 onChange={setNewPassword}
               />
+
+              <Field
+                label="Confirm New Secure Password"
+                type="password"
+                value={confirmNewPassword}
+                onChange={setConfirmNewPassword}
+                error={
+                  confirmNewPassword.length > 0 && newPassword !== confirmNewPassword
+                    ? "Passwords do not match"
+                    : ""
+                }
+              />
+
 
               <div className="mt-4">
                 <Button onClick={changePassword} disabled={changingPassword}>

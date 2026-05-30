@@ -1,4 +1,3 @@
-﻿import React from "react";
 export function TabButton({
   label,
   active,
@@ -21,4 +20,3 @@ export function TabButton({
     </button>
   );
 }
-
