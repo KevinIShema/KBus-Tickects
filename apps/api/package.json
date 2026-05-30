@@ -38,6 +38,11 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
+
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
+
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
@@ -83,5 +88,8 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+    
   }
+
+  
 }
