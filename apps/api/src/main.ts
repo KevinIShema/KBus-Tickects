@@ -9,17 +9,25 @@ async function bootstrap() {
 
   app.use(helmet());
 
+  const readOrigins = (value?: string) => {
+    return (value || "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+  };
+
   const allowedOrigins = [
-    process.env.ADMIN_PANEL_URL,
-    process.env.OPERATOR_PORTAL_URL,
-    process.env.PASSENGER_APP_URL,
-    process.env.DRIVER_APP_URL,
+    ...readOrigins(process.env.CORS_ORIGINS),
+    ...readOrigins(process.env.ADMIN_PANEL_URL),
+    ...readOrigins(process.env.OPERATOR_PORTAL_URL),
+    ...readOrigins(process.env.PASSENGER_APP_URL),
+    ...readOrigins(process.env.DRIVER_APP_URL),
     "http://localhost:3000",
     "http://localhost:3001",
     "http://localhost:3002",
     "http://localhost:8081",
     "http://localhost:19006"
-  ].filter(Boolean);
+  ];
 
   app.enableCors({
     origin(origin, callback) {
@@ -33,7 +41,10 @@ async function bootstrap() {
         return;
       }
 
-      callback(new Error(`CORS blocked origin: ${origin}`));
+      console.error(`CORS blocked origin: ${origin}`);
+      console.error("Allowed origins:", allowedOrigins);
+
+      callback(new Error(`CORS blocked origin: ${origin}`), false);
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
