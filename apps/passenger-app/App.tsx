@@ -5,7 +5,7 @@ import {
   TextField
 } from "./src/components";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
 import { RWANDA_DISTRICTS } from "./src/constants/rwandaDistricts";
@@ -138,6 +138,22 @@ type CheckoutResponse = {
   message: string;
 };
 
+type PassengerUser = {
+  id: string;
+  fullName?: string | null;
+  phoneNumber: string;
+  email?: string | null;
+  role: string;
+  isActive: boolean;
+};
+
+type PassengerAuthResponse = {
+  accessToken: string;
+  user: PassengerUser;
+};
+
+
+
 function formatRwf(value: number) {
   return `${Number(value || 0).toLocaleString()} RWF`;
 }
@@ -257,6 +273,33 @@ export default function App() {
   const [destinationChoice, setDestinationChoice] = useState("");
   const [customOrigin, setCustomOrigin] = useState("");
   const [customDestination, setCustomDestination] = useState("");
+
+
+  const [passengerToken, setPassengerToken] = useState("");
+  const [passengerUser, setPassengerUser] = useState<PassengerUser | null>(null);
+  const [authMode, setAuthMode] = useState<"LOGIN" | "REGISTER">("LOGIN");
+
+  const [loginForm, setLoginForm] = useState({
+    identifier: "",
+    password: ""
+  });
+
+  const [registerForm, setRegisterForm] = useState({
+    fullName: "",
+    phoneNumber: "",
+    email: "",
+    password: "",
+    confirmPassword: ""
+  });
+
+  const [profileForm, setProfileForm] = useState({
+    fullName: "",
+    phoneNumber: "",
+    email: ""
+  });
+
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [myTickets, setMyTickets] = useState<any[]>([]);
 
   async function fetchTripsFromEndpoint(path: string) {
     const response = await fetch(`${API_BASE_URL}${path}`);
@@ -392,18 +435,26 @@ export default function App() {
         return;
       }
 
+      if (!passengerToken || !passengerUser) {
+        setSearchMessageType("ERROR");
+        setSearchMessage("Please login or create an account before booking.");
+        setAuthMode("LOGIN");
+        return;
+      }
+
       const checkoutResponse = await fetch(
         `${API_BASE_URL}/api/checkout/confirm`,
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${passengerToken}`
           },
           body: JSON.stringify({
             seatHoldId: seatHoldData.id,
-            passengerName: passengerName.trim(),
-            phoneNumber: phoneNumber.trim(),
-            email: email.trim() || undefined
+            passengerName: passengerUser.fullName || passengerName.trim(),
+            phoneNumber: passengerUser.phoneNumber,
+            email: passengerUser.email || email.trim() || undefined
           })
         }
       );
@@ -432,6 +483,7 @@ export default function App() {
       }
 
       setCheckoutResult(checkoutData);
+      await loadMyTickets();
       setStep("TICKET");
       await searchTrips();
     } catch {
@@ -526,6 +578,261 @@ export default function App() {
     }
   }
 
+  async function passengerRequest<T>(
+    path: string,
+    init?: RequestInit,
+    token = passengerToken
+  ): Promise<T> {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers || {})
+      }
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(getReadableApiError(data));
+    }
+
+    return data as T;
+  }
+
+
+  function getReadableApiError(data: unknown) {
+    if (!data || typeof data !== "object") {
+      return "Something went wrong.";
+    }
+
+    const record = data as {
+      message?: unknown;
+      error?: {
+        message?: unknown;
+      };
+    };
+
+    const message = record.error?.message || record.message;
+
+    if (Array.isArray(message)) {
+      return message.join(", ");
+    }
+
+    if (typeof message === "string") {
+      return message;
+    }
+
+    return "Something went wrong.";
+  }
+
+  async function loginPassenger() {
+    if (!loginForm.identifier.trim() || !loginForm.password) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Enter phone/email and password.");
+      return;
+    }
+
+    try {
+      const result = await passengerRequest<PassengerAuthResponse>(
+        "/api/passengers/login",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            identifier: loginForm.identifier.trim(),
+            password: loginForm.password
+          })
+        },
+        ""
+      );
+
+      setPassengerToken(result.accessToken);
+      setPassengerUser(result.user);
+      setProfileForm({
+        fullName: result.user.fullName || "",
+        phoneNumber: result.user.phoneNumber,
+        email: result.user.email || ""
+      });
+
+      setSearchMessageType("SUCCESS");
+      setSearchMessage("Logged in successfully.");
+      await loadMyTickets(result.accessToken);
+    } catch (error) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(error instanceof Error ? error.message : "Login failed.");
+    }
+  }
+
+  async function registerPassenger() {
+    if (
+      !registerForm.fullName.trim() ||
+      !registerForm.phoneNumber.trim() ||
+      !registerForm.email.trim() ||
+      !registerForm.password ||
+      !registerForm.confirmPassword
+    ) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Fill all registration fields.");
+      return;
+    }
+
+    if (!/^\d{10}$/.test(registerForm.phoneNumber.trim())) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Phone number must be exactly 10 digits.");
+      return;
+    }
+
+    if (registerForm.password !== registerForm.confirmPassword) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Passwords do not match.");
+      return;
+    }
+
+    try {
+      const result = await passengerRequest<PassengerAuthResponse>(
+        "/api/passengers/register",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: registerForm.fullName.trim(),
+            phoneNumber: registerForm.phoneNumber.trim(),
+            email: registerForm.email.trim(),
+            password: registerForm.password,
+            confirmPassword: registerForm.confirmPassword
+          })
+        },
+        ""
+      );
+
+      setPassengerToken(result.accessToken);
+      setPassengerUser(result.user);
+      setProfileForm({
+        fullName: result.user.fullName || "",
+        phoneNumber: result.user.phoneNumber,
+        email: result.user.email || ""
+      });
+
+      setSearchMessageType("SUCCESS");
+      setSearchMessage("Account created successfully.");
+      await loadMyTickets(result.accessToken);
+    } catch (error) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(
+        error instanceof Error ? error.message : "Could not create account."
+      );
+    }
+  }
+
+  useEffect(() => {
+    if (!searchMessage) {
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      setSearchMessage("");
+    }, 4500);
+
+  return () => clearTimeout(timeout);
+}, [searchMessage]);
+  async function updatePassengerProfile() {
+    if (!passengerToken) return;
+
+    if (!/^\d{10}$/.test(profileForm.phoneNumber.trim())) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Phone number must be exactly 10 digits.");
+      return;
+    }
+
+    try {
+      const updatedUser = await passengerRequest<PassengerUser>(
+        "/api/passengers/me",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            fullName: profileForm.fullName.trim(),
+            phoneNumber: profileForm.phoneNumber.trim(),
+            email: profileForm.email.trim()
+          })
+        }
+      );
+
+      setPassengerUser(updatedUser);
+      setProfileForm({
+        fullName: updatedUser.fullName || "",
+        phoneNumber: updatedUser.phoneNumber,
+        email: updatedUser.email || ""
+      });
+
+      setEditingProfile(false);
+      setSearchMessageType("SUCCESS");
+      setSearchMessage("Profile updated.");
+    } catch (error) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(
+        error instanceof Error ? error.message : "Could not update profile."
+      );
+    }
+  }
+
+  async function loadMyTickets(token = passengerToken) {
+    if (!token) return;
+
+    try {
+      const tickets = await passengerRequest<any[]>(
+        "/api/passengers/me/tickets",
+        undefined,
+        token
+      );
+
+      setMyTickets(tickets);
+    } catch (error) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(
+        error instanceof Error ? error.message : "Could not load tickets."
+      );
+    }
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  function logoutPassenger() {
+    setPassengerToken("");
+    setPassengerUser(null);
+    setMyTickets([]);
+    setEditingProfile(false);
+    setSearchMessageType("INFO");
+    setSearchMessage("Logged out.");
+  }
+
   function resetFlow() {
     setStep("SEARCH");
     setSelectedTrip(null);
@@ -534,235 +841,440 @@ export default function App() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
+  <SafeAreaView style={styles.container}>
+    <StatusBar barStyle="light-content" />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.appTitle}>K-BUS Tickets</Text>
-        <Text style={styles.subtitle}>
-          Book bus tickets before reaching the station
-        </Text>
+    {searchMessage && (
+      <View
+        style={[
+          styles.floatingToast,
+          searchMessageType === "SUCCESS" && styles.floatingToastSuccess,
+          searchMessageType === "ERROR" && styles.floatingToastError,
+          searchMessageType === "INFO" && styles.floatingToastInfo
+        ]}
+      >
+        <Text style={styles.floatingToastText}>{searchMessage}</Text>
 
-        {step === "SEARCH" && (
-          <>
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Search Trips</Text>
+        <TouchableOpacity onPress={() => setSearchMessage("")}>
+          <Text style={styles.floatingToastClose}>×</Text>
+        </TouchableOpacity>
+      </View>
+    )}
 
-              <DistrictPicker
-                label="From"
-                value={originChoice}
-                onChange={(value) => {
-                  setOriginChoice(value);
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.appTitle}>K-BUS Tickets</Text>
 
-                  if (value === CUSTOM_LOCATION_VALUE) {
-                    setOrigin("");
-                    return;
-                  }
+      <Text style={styles.subtitle}>
+        Book bus tickets before reaching the station
+      </Text>
 
-                  setOrigin(value);
-                  setCustomOrigin("");
-                }}
-                extraOptions={[
-                  {
-                    label: "Other / Custom",
-                    value: CUSTOM_LOCATION_VALUE
-                  }
-                ]}
+      {!passengerUser ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            {authMode === "LOGIN"
+              ? "Passenger Login"
+              : "Create Passenger Account"}
+          </Text>
+
+          {authMode === "LOGIN" ? (
+            <>
+              <TextField
+                label="Phone Number or Email"
+                value={loginForm.identifier}
+                onChangeText={(value: string) =>
+                  setLoginForm({ ...loginForm, identifier: value })
+                }
+                placeholder="0788001236 or email@example.com"
               />
-
-              {originChoice === CUSTOM_LOCATION_VALUE && (
-                <TextField
-                  label="Custom From"
-                  value={customOrigin}
-                  onChangeText={(value) => {
-                    setCustomOrigin(value);
-                    setOrigin(value);
-                  }}
-                  placeholder="Example: Nyamirambo, Kicukiro Centre, Gatuna..."
-                />
-              )}
-
-              <DistrictPicker
-                label="To"
-                value={destinationChoice}
-                onChange={(value) => {
-                  setDestinationChoice(value);
-
-                  if (value === CUSTOM_LOCATION_VALUE) {
-                    setDestination("");
-                    return;
-                  }
-
-                  setDestination(value);
-                  setCustomDestination("");
-                }}
-                extraOptions={[
-                  {
-                    label: "Other / Custom",
-                    value: CUSTOM_LOCATION_VALUE
-                  }
-                ]}
-              />
-
-              {destinationChoice === CUSTOM_LOCATION_VALUE && (
-                <TextField
-                  label="Custom To"
-                  value={customDestination}
-                  onChangeText={(value) => {
-                    setCustomDestination(value);
-                    setDestination(value);
-                  }}
-                  placeholder="Example: Kacyiru, Kampala, Rubavu Main Station..."
-                />
-              )}
-
-              <Text style={styles.label}>Travel Date</Text>
-              <TouchableOpacity
-                style={styles.dateButton}
-                onPress={() => setShowDatePicker(true)}
-              >
-                <Text style={styles.dateButtonText}>{date}</Text>
-              </TouchableOpacity>
-
-              {showDatePicker && (
-                <DateTimePicker
-                  value={new Date(`${date}T12:00:00`)}
-                  mode="date"
-                  minimumDate={new Date()}
-                  onChange={(_, selectedDate) => {
-                    setShowDatePicker(false);
-
-                    if (selectedDate) {
-                      setDate(selectedDate.toISOString().slice(0, 10));
-                    }
-                  }}
-                />
-              )}
 
               <TextField
-                label="Passengers"
-                value={passengers}
-                onChangeText={setPassengers}
-                keyboardType="number-pad"
+                label="Password"
+                value={loginForm.password}
+                onChangeText={(value: string) =>
+                  setLoginForm({ ...loginForm, password: value })
+                }
+                placeholder="Enter password"
+                secureTextEntry
               />
 
-              <PrimaryButton
-                label="Search Available Buses"
-                onPress={searchTrips}
-                loading={searching}
-                disabled={searching}
-              />
+              <PrimaryButton label="Login" onPress={loginPassenger} />
 
-              {searchMessage && (
-                <View
-                  style={[
-                    styles.searchMessage,
-                    searchMessageType === "SUCCESS" && styles.searchMessageSuccess,
-                    searchMessageType === "ERROR" && styles.searchMessageError
-                  ]}
-                >
-                  <Text style={styles.searchMessageText}>{searchMessage}</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Find My Ticket</Text>
-              <Text style={styles.cardHint}>
-                Already booked? Enter your phone number and ticket number to
-                recover your ticket.
+              <Text
+                style={styles.switchText}
+                onPress={() => setAuthMode("REGISTER")}
+              >
+                New passenger? Create account
               </Text>
+            </>
+          ) : (
+            <>
+              <TextField
+                label="Full Name"
+                value={registerForm.fullName}
+                onChangeText={(value: string) =>
+                  setRegisterForm({ ...registerForm, fullName: value })
+                }
+                placeholder="Your full name"
+              />
 
               <TextField
                 label="Phone Number"
-                value={lookupPhoneNumber}
-                onChangeText={setLookupPhoneNumber}
-                placeholder="078..."
+                value={registerForm.phoneNumber}
+                onChangeText={(value: string) =>
+                  setRegisterForm({ ...registerForm, phoneNumber: value })
+                }
+                placeholder="0788001236"
                 keyboardType="phone-pad"
               />
 
               <TextField
-                label="Ticket Number"
-                value={lookupTicketNumber}
-                onChangeText={setLookupTicketNumber}
-                placeholder="19545438"
-                keyboardType="number-pad"
+                label="Email"
+                value={registerForm.email}
+                onChangeText={(value: string) =>
+                  setRegisterForm({ ...registerForm, email: value })
+                }
+                placeholder="email@example.com"
+                keyboardType="email-address"
+              />
+
+              <TextField
+                label="Password"
+                value={registerForm.password}
+                onChangeText={(value: string) =>
+                  setRegisterForm({ ...registerForm, password: value })
+                }
+                placeholder="Minimum 8 characters"
+                secureTextEntry
+              />
+
+              <TextField
+                label="Confirm Password"
+                value={registerForm.confirmPassword}
+                onChangeText={(value: string) =>
+                  setRegisterForm({
+                    ...registerForm,
+                    confirmPassword: value
+                  })
+                }
+                placeholder="Confirm password"
+                secureTextEntry
               />
 
               <PrimaryButton
-                label="Find My Ticket"
-                onPress={lookupTicket}
-                loading={lookingUpTicket}
-                disabled={lookingUpTicket}
+                label="Create Account"
+                onPress={registerPassenger}
+              />
+
+              <Text
+                style={styles.switchText}
+                onPress={() => setAuthMode("LOGIN")}
+              >
+                Already have an account? Login
+              </Text>
+            </>
+          )}
+        </View>
+      ) : (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            Welcome, {passengerUser.fullName || passengerUser.phoneNumber}
+          </Text>
+
+          <Text style={styles.mutedText}>
+            Payment prompts will use: {passengerUser.phoneNumber}
+          </Text>
+
+          <View style={styles.rowGap}>
+            <PrimaryButton label="My Tickets" onPress={() => loadMyTickets()} />
+
+            <PrimaryButton
+              label={editingProfile ? "Cancel Edit" : "Edit Profile"}
+              onPress={() => {
+                setEditingProfile(!editingProfile);
+                setProfileForm({
+                  fullName: passengerUser.fullName || "",
+                  phoneNumber: passengerUser.phoneNumber,
+                  email: passengerUser.email || ""
+                });
+              }}
+            />
+
+            <PrimaryButton label="Logout" onPress={logoutPassenger} />
+          </View>
+
+          {editingProfile && (
+            <View style={styles.profileEditBox}>
+              <TextField
+                label="Full Name"
+                value={profileForm.fullName}
+                onChangeText={(value: string) =>
+                  setProfileForm({ ...profileForm, fullName: value })
+                }
+              />
+
+              <TextField
+                label="Phone Number"
+                value={profileForm.phoneNumber}
+                onChangeText={(value: string) =>
+                  setProfileForm({ ...profileForm, phoneNumber: value })
+                }
+                keyboardType="phone-pad"
+              />
+
+              <TextField
+                label="Email"
+                value={profileForm.email}
+                onChangeText={(value: string) =>
+                  setProfileForm({ ...profileForm, email: value })
+                }
+                keyboardType="email-address"
+              />
+
+              <PrimaryButton
+                label="Save Profile"
+                onPress={updatePassengerProfile}
               />
             </View>
+          )}
+        </View>
+      )}
 
-            {trips.length > 0 && (
-              <View style={styles.resultsContainer}>
-                <Text style={styles.resultsTitle}>
-                  {trips.length} trip(s) found
+      {passengerUser && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>My Tickets</Text>
+
+          {myTickets.length === 0 ? (
+            <Text style={styles.mutedText}>No tickets booked yet.</Text>
+          ) : (
+            myTickets.map((booking) => (
+              <View key={booking.id} style={styles.ticketHistoryCard}>
+                <Text style={styles.ticketHistoryTitle}>
+                  {booking.trip?.route?.origin || "N/A"} →{" "}
+                  {booking.trip?.route?.destination || "N/A"}
                 </Text>
 
-                {trips.map((trip) => (
-                  <TouchableOpacity
-                    key={trip.id}
-                    style={[
-                      styles.tripCard,
-                      trip.canBook === false && styles.tripCardDisabled
-                    ]}
-                    onPress={() => {
-                      if (trip.canBook === false) {
-                        Alert.alert("Trip full", "This trip is full and cannot be booked.");
-                        return;
-                      }
+                <Text style={styles.mutedText}>
+                  Departure:{" "}
+                  {booking.trip?.departureTime
+                    ? formatDateTime(booking.trip.departureTime)
+                    : "N/A"}
+                </Text>
 
-                      selectTrip(trip);
-                    }}
-                    disabled={trip.canBook === false}
-                  >
-                    <View style={styles.tripHeader}>
-                      <Text style={styles.tripTitle}>
-                        {trip.route.origin} → {trip.route.destination}
-                      </Text>
+                <Text style={styles.mutedText}>
+                  Booking No:{" "}
+                  {booking.bookingNumber || booking.bookingRef || "N/A"}
+                </Text>
 
-                      <Text style={styles.price}>{formatRwf(trip.priceRwf)}</Text>
-                    </View>
+                <Text style={styles.mutedText}>
+                  Ticket No:{" "}
+                  {booking.ticket?.ticketNumber ||
+                    booking.ticket?.ticketRef ||
+                    "N/A"}
+                </Text>
 
-                    {trip.canBook === false && (
-                      <Text style={styles.fullBadge}>FULL</Text>
-                    )}
-
-                    <Text style={styles.tripText}>
-                      Operator: {trip.operator.tradingName}
-                    </Text>
-
-                    <Text style={styles.tripText}>
-                      Departure: {formatDateTime(trip.departureTime)}
-                    </Text>
-
-                    <Text style={styles.tripText}>
-                      Boarding: {trip.route.boardingPoint}
-                    </Text>
-
-                    <Text style={styles.tripText}>
-                      Drop-off: {trip.route.dropoffPoint}
-                    </Text>
-
-                    <Text style={styles.tripText}>
-                      Seats left: {trip.availableSeats}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                <Text style={styles.mutedText}>
+                  Status: {booking.status || "N/A"}
+                </Text>
               </View>
+            ))
+          )}
+        </View>
+      )}
+
+      {step === "SEARCH" && (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Search Trips</Text>
+
+            <DistrictPicker
+              label="From"
+              value={originChoice}
+              onChange={(value) => {
+                setOriginChoice(value);
+
+                if (value === CUSTOM_LOCATION_VALUE) {
+                  setOrigin("");
+                  return;
+                }
+
+                setOrigin(value);
+                setCustomOrigin("");
+              }}
+              extraOptions={[
+                {
+                  label: "Other / Custom",
+                  value: CUSTOM_LOCATION_VALUE
+                }
+              ]}
+            />
+
+            {originChoice === CUSTOM_LOCATION_VALUE && (
+              <TextField
+                label="Custom From"
+                value={customOrigin}
+                onChangeText={(value) => {
+                  setCustomOrigin(value);
+                  setOrigin(value);
+                }}
+                placeholder="Example: Nyamirambo, Kicukiro Centre, Gatuna..."
+              />
             )}
 
-            {!searching && trips.length === 0 && (
-              <Text style={styles.emptyText}>
-                Search for trips posted by operators.
-              </Text>
+            <DistrictPicker
+              label="To"
+              value={destinationChoice}
+              onChange={(value) => {
+                setDestinationChoice(value);
+
+                if (value === CUSTOM_LOCATION_VALUE) {
+                  setDestination("");
+                  return;
+                }
+
+                setDestination(value);
+                setCustomDestination("");
+              }}
+              extraOptions={[
+                {
+                  label: "Other / Custom",
+                  value: CUSTOM_LOCATION_VALUE
+                }
+              ]}
+            />
+
+            {destinationChoice === CUSTOM_LOCATION_VALUE && (
+              <TextField
+                label="Custom To"
+                value={customDestination}
+                onChangeText={(value) => {
+                  setCustomDestination(value);
+                  setDestination(value);
+                }}
+                placeholder="Example: Kacyiru, Kampala, Rubavu Main Station..."
+              />
             )}
-          </>
-        )}
+
+            <Text style={styles.label}>Travel Date</Text>
+
+            <TouchableOpacity
+              style={styles.dateButton}
+              onPress={() => setShowDatePicker(true)}
+            >
+              <Text style={styles.dateButtonText}>{date}</Text>
+            </TouchableOpacity>
+
+            {showDatePicker && (
+              <DateTimePicker
+                value={new Date(`${date}T12:00:00`)}
+                mode="date"
+                minimumDate={new Date()}
+                onChange={(_, selectedDate) => {
+                  setShowDatePicker(false);
+
+                  if (selectedDate) {
+                    setDate(selectedDate.toISOString().slice(0, 10));
+                  }
+                }}
+              />
+            )}
+
+            <TextField
+              label="Passengers"
+              value={passengers}
+              onChangeText={setPassengers}
+              keyboardType="number-pad"
+            />
+
+            <PrimaryButton
+              label="Search Available Buses"
+              onPress={searchTrips}
+              loading={searching}
+              disabled={searching}
+            />
+
+            {/* {searchMessage && (
+              <View
+                style={[
+                  styles.searchMessage,
+                  searchMessageType === "SUCCESS" &&
+                    styles.searchMessageSuccess,
+                  searchMessageType === "ERROR" && styles.searchMessageError
+                ]}
+              >
+                <Text style={styles.searchMessageText}>{searchMessage}</Text>
+              </View>
+            )} */}
+          </View>
+
+          {trips.length > 0 && (
+            <View style={styles.resultsContainer}>
+              <Text style={styles.resultsTitle}>
+                {trips.length} trip(s) found
+              </Text>
+
+              {trips.map((trip) => (
+                <TouchableOpacity
+                  key={trip.id}
+                  style={[
+                    styles.tripCard,
+                    trip.canBook === false && styles.tripCardDisabled
+                  ]}
+                  onPress={() => {
+                    if (trip.canBook === false) {
+                      Alert.alert(
+                        "Trip full",
+                        "This trip is full and cannot be booked."
+                      );
+                      return;
+                    }
+
+                    selectTrip(trip);
+                  }}
+                  disabled={trip.canBook === false}
+                >
+                  <View style={styles.tripHeader}>
+                    <Text style={styles.tripTitle}>
+                      {trip.route.origin} → {trip.route.destination}
+                    </Text>
+
+                    <Text style={styles.price}>{formatRwf(trip.priceRwf)}</Text>
+                  </View>
+
+                  {trip.canBook === false && (
+                    <Text style={styles.fullBadge}>FULL</Text>
+                  )}
+
+                  <Text style={styles.tripText}>
+                    Operator: {trip.operator.tradingName}
+                  </Text>
+
+                  <Text style={styles.tripText}>
+                    Departure: {formatDateTime(trip.departureTime)}
+                  </Text>
+
+                  <Text style={styles.tripText}>
+                    Boarding: {trip.route.boardingPoint}
+                  </Text>
+
+                  <Text style={styles.tripText}>
+                    Drop-off: {trip.route.dropoffPoint}
+                  </Text>
+
+                  <Text style={styles.tripText}>
+                    Seats left: {trip.availableSeats}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {!searching && trips.length === 0 && (
+            <Text style={styles.emptyText}>
+              Search for trips posted by operators.
+            </Text>
+          )}
+        </>
+      )}
 
         {step === "CHECKOUT" && selectedTrip && (
           <>
@@ -1345,4 +1857,96 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999
   },
+
+  switchText: {
+  color: "#2563EB",
+  fontSize: 14,
+  fontWeight: "900",
+  textAlign: "center",
+  marginTop: 14
+},
+
+rowGap: {
+  gap: 10,
+  marginTop: 14
+},
+
+profileEditBox: {
+  marginTop: 16
+},
+
+ticketHistoryCard: {
+  backgroundColor: "#F8FAFC",
+  borderRadius: 18,
+  padding: 14,
+  marginTop: 12,
+  borderWidth: 1,
+  borderColor: "#E2E8F0"
+},
+
+ticketHistoryTitle: {
+  color: "#020617",
+  fontSize: 16,
+  fontWeight: "900",
+  marginBottom: 6
+},
+mutedText: {
+  color: "#475569",
+  fontSize: 14,
+  fontWeight: "600",
+  marginTop: 4
+},
+
+floatingToast: {
+  position: "absolute",
+  top: 42,
+  left: 16,
+  right: 16,
+  zIndex: 999,
+  elevation: 999,
+  minHeight: 56,
+  borderRadius: 18,
+  paddingVertical: 12,
+  paddingHorizontal: 14,
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  shadowColor: "#000",
+  shadowOffset: { width: 0, height: 8 },
+  shadowOpacity: 0.25,
+  shadowRadius: 12
+},
+
+floatingToastSuccess: {
+  backgroundColor: "#DCFCE7",
+  borderWidth: 1,
+  borderColor: "#22C55E"
+},
+
+floatingToastError: {
+  backgroundColor: "#FEE2E2",
+  borderWidth: 1,
+  borderColor: "#EF4444"
+},
+
+floatingToastInfo: {
+  backgroundColor: "#DBEAFE",
+  borderWidth: 1,
+  borderColor: "#3B82F6"
+},
+
+floatingToastText: {
+  flex: 1,
+  color: "#020617",
+  fontSize: 14,
+  fontWeight: "900",
+  paddingRight: 10
+},
+
+floatingToastClose: {
+  color: "#020617",
+  fontSize: 24,
+  fontWeight: "900"
+},
+
 });

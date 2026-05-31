@@ -3,15 +3,32 @@ import { Picker } from "@react-native-picker/picker";
 import { StyleSheet, Text, View } from "react-native";
 import { RWANDA_DISTRICTS } from "../../constants/rwandaDistricts";
 
-export function DistrictPicker({
-  label,
-  value,
-  onChange
-}: {
+type DistrictPickerOption = {
+  label: string;
+  value: string;
+};
+
+type DistrictPickerProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
-}) {
+  extraOptions?: DistrictPickerOption[];
+};
+
+export function DistrictPicker({
+  label,
+  value,
+  onChange,
+  extraOptions = []
+}: DistrictPickerProps) {
+  const options = [
+    ...extraOptions,
+    ...RWANDA_DISTRICTS.map((district) => ({
+      label: district,
+      value: district
+    }))
+  ];
+
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>{label}</Text>
@@ -24,11 +41,11 @@ export function DistrictPicker({
           dropdownIconColor="#020617"
           itemStyle={styles.pickerItem}
         >
-          {RWANDA_DISTRICTS.map((district) => (
+          {options.map((option) => (
             <Picker.Item
-              key={district}
-              label={district}
-              value={district}
+              key={option.value}
+              label={option.label}
+              value={option.value}
               color="#020617"
             />
           ))}
