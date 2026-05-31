@@ -9,8 +9,11 @@ import { PaymentsService } from "../payments/payments.service";
 import { FiscalService } from "../fiscal/fiscal.service";
 import {
   FiscalDocumentStatus,
-  PaymentStatus
+  PaymentStatus,
+  TicketStatus,
+  BookingStatus
 } from "@prisma/client";
+import { AuthUserPayload } from "src/common/types/auth-user-payload";
 
 type LockedTripRow = {
   id: string;
@@ -32,7 +35,7 @@ export class CheckoutService {
     private readonly fiscalService: FiscalService
   ) {}
 
-  async confirm(dto: ConfirmCheckoutDto) {
+  async confirm(dto: ConfirmCheckoutDto, user: AuthUserPayload) {
     const now = new Date();
 
     return this.prisma.$transaction(async (tx) => {
@@ -90,6 +93,16 @@ export class CheckoutService {
         throw new BadRequestException("Booking is closed for this trip.");
       }
 
+      const passenger = await this.prisma.user.findUnique({
+        where: {
+          id: user.sub
+        }
+      });
+
+      if (!passenger || passenger.role !== "PASSENGER" || !passenger.isActive) {
+        throw new BadRequestException("Passenger account is not active.");
+      }
+
       const availableSeats =
         trip.capacity - trip.confirmedCount - trip.reservedCount;
 
@@ -138,21 +151,21 @@ export class CheckoutService {
       const ticketRef = this.generateReference("TKT-INT");
 
       const publicNumbers = await this.generateDailyPublicNumbers(tx);
+      const passengerCount = 1;
 
       const booking = await tx.booking.create({
         data: {
           bookingRef,
           bookingNumber: publicNumbers.bookingNumber,
-          userId: null,
+          userId: passenger.id,
           operatorId: trip.operatorId,
           tripId: trip.id,
-          reservationId: seatHold.id,
-          passengerName: dto.passengerName,
-          phoneNumber: dto.phoneNumber,
-          email: dto.email,
-          passengerCount: seatHold.passengerCount,
+          passengerName: passenger.fullName || dto.passengerName,
+          phoneNumber: passenger.phoneNumber,
+          email: passenger.email,
+          passengerCount,
           totalAmountRwf,
-          status: "CONFIRMED"
+          status: BookingStatus.PENDING_PAYMENT
         }
       });
 
@@ -181,15 +194,15 @@ export class CheckoutService {
       });
 
       const ticket = await tx.ticket.create({
-        data: {
-          bookingId: booking.id,
-          tripId: trip.id,
-          ticketRef,
-          ticketNumber: publicNumbers.ticketNumber,
-          qrPayload,
-          status: "VALID"
-        }
-      });
+      data: {
+        bookingId: booking.id,
+        tripId: trip.id,
+        ticketRef,
+        ticketNumber: publicNumbers.ticketNumber,
+        qrPayload: ticketRef,
+        status: "VALID"
+      }
+    });
 
       const passengerReceiptProviderResult =
         await this.fiscalService.issueDocument({

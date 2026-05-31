@@ -15,6 +15,7 @@ import { SearchModule } from "./modules/search/search.module";
 import { SeatHoldsModule } from "./modules/seat-holds/seat-holds.module";
 import { SettlementsModule } from "./modules/settlements/settlements.module";
 import { TicketsModule } from "./modules/tickets/tickets.module";
+import { PassengersModule } from "./modules/passengers/passengers.module";
 import { TripsModule } from "./modules/trips/trips.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AdminUsersModule } from "./modules/admin-users/admin-users.module";
@@ -56,6 +57,7 @@ import { FiscalModule } from "./modules/fiscal/fiscal.module";
     NotificationsModule,
     AdminSettlementsModule,
     PaymentsModule,
+    PassengersModule,
     FiscalModule
     
   ],
