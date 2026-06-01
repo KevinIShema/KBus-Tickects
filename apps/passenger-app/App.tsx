@@ -152,6 +152,57 @@ type PassengerAuthResponse = {
   user: PassengerUser;
 };
 
+type MyTicketBooking = {
+  id: string;
+  bookingRef: string;
+  bookingNumber?: string | null;
+  passengerName: string;
+  phoneNumber: string;
+  email?: string | null;
+  passengerCount: number;
+  totalAmountRwf: number;
+  status: string;
+  createdAt: string;
+  ticket: {
+    id: string;
+    ticketRef: string;
+    ticketNumber?: string | null;
+    qrPayload: string;
+    status: string;
+    usedAt?: string | null;
+  } | null;
+  trip: {
+    id: string;
+    departureTime: string;
+    bookingClosesAt: string;
+    priceRwf: number;
+    status: string;
+    route: {
+      origin: string;
+      destination: string;
+      boardingPoint: string;
+      dropoffPoint: string;
+    };
+    bus: {
+      plateNumber?: string | null;
+      busType?: string | null;
+    };
+    operator: {
+      id: string;
+      tradingName: string;
+      legalName?: string | null;
+      phoneNumber?: string | null;
+    };
+  };
+  payment?: {
+    id: string;
+    provider: string;
+    providerRef?: string | null;
+    amountRwf: number;
+    status: string;
+  } | null;
+};
+
 
 
 function formatRwf(value: number) {
@@ -299,7 +350,7 @@ export default function App() {
   });
 
   const [editingProfile, setEditingProfile] = useState(false);
-  const [myTickets, setMyTickets] = useState<any[]>([]);
+  const [myTickets, setMyTickets] = useState<MyTicketBooking[]>([]);
 
   async function fetchTripsFromEndpoint(path: string) {
     const response = await fetch(`${API_BASE_URL}${path}`);
@@ -779,7 +830,7 @@ export default function App() {
     if (!token) return;
 
     try {
-      const tickets = await passengerRequest<any[]>(
+      const tickets = await passengerRequest<MyTicketBooking[]>(
         "/api/passengers/me/tickets",
         undefined,
         token
@@ -792,6 +843,73 @@ export default function App() {
         error instanceof Error ? error.message : "Could not load tickets."
       );
     }
+  }
+
+
+  function openMyTicket(booking: MyTicketBooking) {
+    if (!booking.ticket) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("This booking does not have a ticket yet.");
+      return;
+    }
+
+    const ticketResult: CheckoutResponse = {
+      booking: {
+        id: booking.id,
+        bookingNumber: booking.bookingNumber,
+        passengerName: booking.passengerName,
+        phoneNumber: booking.phoneNumber,
+        passengerCount: booking.passengerCount,
+        totalAmountRwf: booking.totalAmountRwf,
+        status: booking.status
+      },
+      payment: booking.payment || undefined,
+      ticket: {
+        id: booking.ticket.id,
+        ticketNumber: booking.ticket.ticketNumber,
+        qrPayload: booking.ticket.qrPayload,
+        status: booking.ticket.status
+      },
+      passengerReceipt: null,
+      passengerTicket: {
+        ticketNumber: booking.ticket.ticketNumber,
+        bookingNumber: booking.bookingNumber,
+        passengerName: booking.passengerName,
+        phoneNumber: booking.phoneNumber,
+        email: booking.email,
+        passengerCount: booking.passengerCount,
+        totalAmountRwf: booking.totalAmountRwf,
+        qrPayload: booking.ticket.qrPayload,
+        status: booking.ticket.status,
+        route: {
+          origin: booking.trip.route.origin,
+          destination: booking.trip.route.destination,
+          boardingPoint: booking.trip.route.boardingPoint,
+          dropoffPoint: booking.trip.route.dropoffPoint
+        },
+        trip: {
+          departureTime: booking.trip.departureTime,
+          bookingClosesAt: booking.trip.bookingClosesAt,
+          busPlateNumber: booking.trip.bus?.plateNumber,
+          busType: booking.trip.bus?.busType
+        },
+        operator: {
+          id: booking.trip.operator.id,
+          tradingName: booking.trip.operator.tradingName,
+          legalName: booking.trip.operator.legalName,
+          phoneNumber: booking.trip.operator.phoneNumber
+        },
+        operatorReceipt: null,
+        smsFallback: {
+          phoneNumber: booking.phoneNumber,
+          message: "Ticket available in My Tickets."
+        }
+      },
+      message: "Ticket loaded from My Tickets."
+    };
+
+    setCheckoutResult(ticketResult);
+    setStep("TICKET");
   }
 
 
@@ -1047,7 +1165,11 @@ export default function App() {
             <Text style={styles.mutedText}>No tickets booked yet.</Text>
           ) : (
             myTickets.map((booking) => (
-              <View key={booking.id} style={styles.ticketHistoryCard}>
+              <TouchableOpacity
+                key={booking.id}
+                style={styles.ticketHistoryCard}
+                onPress={() => openMyTicket(booking)}
+              >
                 <Text style={styles.ticketHistoryTitle}>
                   {booking.trip?.route?.origin || "N/A"} →{" "}
                   {booking.trip?.route?.destination || "N/A"}
@@ -1061,21 +1183,19 @@ export default function App() {
                 </Text>
 
                 <Text style={styles.mutedText}>
-                  Booking No:{" "}
-                  {booking.bookingNumber || booking.bookingRef || "N/A"}
+                  Booking No: {booking.bookingNumber || booking.bookingRef || "N/A"}
                 </Text>
 
                 <Text style={styles.mutedText}>
-                  Ticket No:{" "}
-                  {booking.ticket?.ticketNumber ||
-                    booking.ticket?.ticketRef ||
-                    "N/A"}
+                  Ticket No: {booking.ticket?.ticketNumber || booking.ticket?.ticketRef || "N/A"}
                 </Text>
 
-                <Text style={styles.mutedText}>
-                  Status: {booking.status || "N/A"}
+                <Text style={styles.mutedText}>Status: {booking.status || "N/A"}</Text>
+
+                <Text style={styles.ticketHistoryHint}>
+                  Tap to open full ticket and QR code
                 </Text>
-              </View>
+              </TouchableOpacity>
             ))
           )}
         </View>
@@ -1947,6 +2067,13 @@ floatingToastClose: {
   color: "#020617",
   fontSize: 24,
   fontWeight: "900"
+},
+
+ticketHistoryHint: {
+  color: "#2563EB",
+  fontSize: 13,
+  fontWeight: "900",
+  marginTop: 10
 },
 
 });
