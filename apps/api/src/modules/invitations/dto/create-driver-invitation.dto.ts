@@ -1,4 +1,4 @@
-﻿import { IsEmail, IsOptional, IsString } from "class-validator";
+﻿import { IsEmail, IsIn, IsOptional, IsString } from "class-validator";
 
 export class CreateDriverInvitationDto {
   @IsString()
@@ -10,4 +10,8 @@ export class CreateDriverInvitationDto {
   @IsOptional()
   @IsString()
   phoneNumber?: string;
+
+  @IsOptional()
+  @IsIn(["DRIVER", "TRIP_STAFF"])
+  role?: "DRIVER" | "TRIP_STAFF";
 }

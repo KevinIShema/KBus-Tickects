@@ -44,8 +44,11 @@ export class InvitationsService {
     dto: CreateDriverInvitationDto,
     actor: AuthUserPayload
   ) {
+    const invitedRole = dto.role || "DRIVER";
+    const invitedRoleLabel = invitedRole === "TRIP_STAFF" ? "trip staff" : "driver";
+
     if (actor.role !== "OPERATOR_ADMIN") {
-      throw new ForbiddenException("Only operator admins can invite drivers");
+      throw new ForbiddenException("Only operator admins can invite staff members");
     }
 
     if (!actor.operatorId) {
@@ -80,14 +83,14 @@ export class InvitationsService {
           userId_operatorId_role: {
             userId: existingUser.id,
             operatorId: actor.operatorId,
-            role: "DRIVER"
+            role: invitedRole
           }
         }
       });
 
       if (existingMembership) {
         throw new BadRequestException(
-          "This user is already linked as a driver for your operator"
+          `This user is already linked as ${invitedRoleLabel} for your operator`
         );
       }
     }
@@ -96,7 +99,7 @@ export class InvitationsService {
       where: {
         email: dto.email,
         operatorId: actor.operatorId,
-        role: "DRIVER",
+        role: invitedRole,
         status: "PENDING",
         expiresAt: {
           gt: new Date()
@@ -119,7 +122,7 @@ export class InvitationsService {
         email: dto.email,
         phoneNumber: dto.phoneNumber,
         fullName: dto.fullName,
-        role: "DRIVER",
+        role: invitedRole,
         operatorId: actor.operatorId,
         tokenHash,
         status: "PENDING",
@@ -130,13 +133,17 @@ export class InvitationsService {
 
     await this.audit.log({
       actorUserId: actor.sub,
-      action: "DRIVER_INVITATION_CREATED",
+      action:
+        invitedRole === "TRIP_STAFF"
+          ? "TRIP_STAFF_INVITATION_CREATED"
+          : "DRIVER_INVITATION_CREATED",
       entityType: "StaffInvitation",
       entityId: invitation.id,
       metadata: {
         email: invitation.email,
         fullName: invitation.fullName,
         operatorId: invitation.operatorId,
+        role: invitation.role,
         existingUserId: existingUser?.id ?? null,
         expiresAt: invitation.expiresAt
       }
@@ -159,13 +166,12 @@ export class InvitationsService {
 
   async findMyDriverInvitations(actor: AuthUserPayload) {
     if (actor.role !== "OPERATOR_ADMIN" || !actor.operatorId) {
-      throw new ForbiddenException("Only operator admins can view driver invitations");
+      throw new ForbiddenException("Only operator admins can view staff invitations");
     }
 
     return this.prisma.staffInvitation.findMany({
       where: {
         operatorId: actor.operatorId,
-        role: "DRIVER"
       },
       select: {
         id: true,
@@ -186,14 +192,13 @@ export class InvitationsService {
 
   async revokeDriverInvitation(invitationId: string, actor: AuthUserPayload) {
     if (actor.role !== "OPERATOR_ADMIN" || !actor.operatorId) {
-      throw new ForbiddenException("Only operator admins can revoke driver invitations");
+      throw new ForbiddenException("Only operator admins can revoke staff invitations");
     }
 
     const invitation = await this.prisma.staffInvitation.findFirst({
       where: {
         id: invitationId,
         operatorId: actor.operatorId,
-        role: "DRIVER"
       }
     });
 
@@ -216,11 +221,15 @@ export class InvitationsService {
 
     await this.audit.log({
       actorUserId: actor.sub,
-      action: "DRIVER_INVITATION_REVOKED",
+      action:
+        invitation.role === "TRIP_STAFF"
+          ? "TRIP_STAFF_INVITATION_REVOKED"
+          : "DRIVER_INVITATION_REVOKED",
       entityType: "StaffInvitation",
       entityId: invitation.id,
       metadata: {
         email: invitation.email,
+        role: invitation.role,
         operatorId: invitation.operatorId
       }
     });

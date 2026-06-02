@@ -470,7 +470,8 @@ export default function OperatorPortalPage() {
   const [driverInviteForm, setDriverInviteForm] = useState({
     fullName: "Test Driver",
     phoneNumber: "0788666001",
-    email: "operator-driver001@example.test"
+    email: "operator-driver001@example.test",
+    role: "DRIVER"
   });
 
   const isTripStaff = user?.role === "TRIP_STAFF";
@@ -1649,7 +1650,7 @@ function changeDashboardView(view: DashboardView) {
 
         {canSeeSensitiveOperatorTabs && (
           <TabButton
-            label="Drivers"
+            label="Operator Staff"
             active={activeTab === "DRIVERS"}
             onClick={() => {
               setError("");
@@ -2392,7 +2393,7 @@ function changeDashboardView(view: DashboardView) {
 
         {activeTab === "DRIVERS" && (
           <div className="grid gap-6 md:grid-cols-3">
-            <Panel title="Invite Driver">
+            <Panel title="Invite Staff Member">
               <Field
                 label="Full Name"
                 value={driverInviteForm.fullName}
@@ -2420,12 +2421,24 @@ function changeDashboardView(view: DashboardView) {
                 }
               />
 
+              <SelectField
+                label="Staff Role"
+                value={driverInviteForm.role}
+                onChange={(value: string) =>
+                  setDriverInviteForm({ ...driverInviteForm, role: value })
+                }
+                options={[
+                  { label: "Driver", value: "DRIVER" },
+                  { label: "Trip Staff", value: "TRIP_STAFF" }
+                ]}
+              />
+
               <div className="mt-4">
                 <Button
                   onClick={createDriverInvitation}
                   disabled={creatingDriverInvite}
                 >
-                  Send Invitation
+                  Create Invitation
                 </Button>
               </div>
 
@@ -2505,7 +2518,7 @@ function changeDashboardView(view: DashboardView) {
                 )}
               </ListPanel>
 
-              <ListPanel title="Pending Invitations">
+              <ListPanel title="Pending Staff Invitations">
                 {driverInvitations.length === 0 ? (
                   <EmptyText>No open or outstanding driver invitations found.</EmptyText>
                 ) : (
@@ -2520,7 +2533,7 @@ function changeDashboardView(view: DashboardView) {
                         </p>
 
                         <p className="text-slate-500">
-                          Status: {invite.status} · Expires:{" "}
+                          Role: {invite.role} · Status: {invite.status} · Expires:
                           {formatDate(invite.expiresAt)}
                         </p>
                       </div>
