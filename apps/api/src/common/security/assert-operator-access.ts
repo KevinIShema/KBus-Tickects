@@ -6,9 +6,14 @@ export function assertOperatorAccess(user: AuthUserPayload, operatorId: string) 
     return;
   }
 
-  if (user.role === "OPERATOR_ADMIN" && user.operatorId === operatorId) {
-    return;
+  const canAccessOperator =
+    user.role === "OPERATOR_ADMIN" || user.role === "TRIP_STAFF";
+
+  if (!canAccessOperator) {
+    throw new ForbiddenException("Operator access required");
   }
 
-  throw new ForbiddenException("You cannot access resources for this operator");
+  if (!user.operatorId || user.operatorId !== operatorId) {
+    throw new ForbiddenException("User does not belong to this operator");
+  }
 }

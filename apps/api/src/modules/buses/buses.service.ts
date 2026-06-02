@@ -35,6 +35,7 @@ export class BusesService {
     const bus = await this.prisma.bus.create({
       data: {
         operatorId: dto.operatorId,
+        createdByUserId: user.sub,
         plateNumber: dto.plateNumber,
         capacity: dto.capacity,
         busType: dto.busType,
@@ -64,7 +65,13 @@ export class BusesService {
           ? {
               operatorId: user.operatorId ?? "__NO_OPERATOR__"
             }
-          : undefined,
+          : user.role === "TRIP_STAFF"
+            ? {
+                operatorId: user.operatorId ?? "__NO_OPERATOR__",
+                createdByUserId: user.sub
+              }
+            : undefined,
+
       include: {
         operator: true
       },

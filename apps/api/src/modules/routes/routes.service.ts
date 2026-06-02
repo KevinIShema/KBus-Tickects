@@ -59,6 +59,7 @@ export class RoutesService {
     const route = await this.prisma.route.create({
       data: {
         operatorId: dto.operatorId,
+        createdByUserId: user.sub,
         origin,
         originNormalized: normalizeLocationName(origin),
         destination,
@@ -95,10 +96,15 @@ export class RoutesService {
       where:
         user.role === "OPERATOR_ADMIN"
           ? {
-              operatorId: user.operatorId ?? "__NO_OPERATOR__",
-              isActive: true   // <-- your requested change
+              operatorId: user.operatorId ?? "__NO_OPERATOR__"
             }
-          : undefined,
+          : user.role === "TRIP_STAFF"
+            ? {
+                operatorId: user.operatorId ?? "__NO_OPERATOR__",
+                createdByUserId: user.sub
+              }
+            : undefined,
+          
       include: {
         operator: true
       },

@@ -19,7 +19,7 @@ import { UpdateBusDto } from "./dto/update-bus.dto";
 
 @Controller("buses")
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN")
+@Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN", "TRIP_STAFF")
 export class BusesController {
   constructor(private readonly busesService: BusesService) {}
 

@@ -10,7 +10,7 @@ import { RoutesService } from "./routes.service";
 
 @Controller("routes")
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN")
+@Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN", "TRIP_STAFF")
 export class RoutesController {
   constructor(private readonly routesService: RoutesService) {}
 

@@ -27,7 +27,7 @@ export class OperatorsController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles("OPERATOR_ADMIN")
+  @Roles("OPERATOR_ADMIN", "TRIP_STAFF")
   @Get("me")
   me(@CurrentUser() user: AuthUserPayload) {
     return this.operatorsService.findMine(user);

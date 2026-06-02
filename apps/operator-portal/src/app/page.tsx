@@ -289,8 +289,21 @@ function getUserDisplayName(
   return user.fullName || user.email || user.phoneNumber || "N/A";
 }
 
+// function combineDateAndTimeToIso(dateValue: string, timeValue: string) {
+//   const localDate = new Date(`${dateValue}T${timeValue}:00`);
+
+//   if (Number.isNaN(localDate.getTime())) {
+//     throw new Error("Invalid departure date or time.");
+//   }
+
+//   return localDate.toISOString();
+// }
+
 function combineDateAndTimeToIso(dateValue: string, timeValue: string) {
-  const localDate = new Date(`${dateValue}T${timeValue}:00`);
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const [hour, minute] = timeValue.split(":").map(Number);
+
+  const localDate = new Date(year, month - 1, day, hour, minute, 0, 0);
 
   if (Number.isNaN(localDate.getTime())) {
     throw new Error("Invalid departure date or time.");
@@ -474,7 +487,7 @@ export default function OperatorPortalPage() {
     [routes, user?.operatorId]
   );
 
-    const operatorTrips = useMemo(() => {
+  const operatorTrips = useMemo(() => {
     const scopedTrips = trips.filter((trip) => trip.operatorId === user?.operatorId);
 
     if (user?.role === "TRIP_STAFF") {
@@ -501,29 +514,28 @@ export default function OperatorPortalPage() {
   const upcomingOperatorTrips = useMemo(() => {
     const now = Date.now();
 
-    return dateFilteredOperatorTrips
+    return operatorTrips
       .filter((trip) => new Date(trip.departureTime).getTime() >= now)
       .sort(
         (a, b) =>
           new Date(a.departureTime).getTime() -
           new Date(b.departureTime).getTime()
       );
-  }, [dateFilteredOperatorTrips]);
+  }, [operatorTrips]);
 
 
 
   const pastOperatorTrips = useMemo(() => {
     const now = Date.now();
 
-    return dateFilteredOperatorTrips
+    return operatorTrips
       .filter((trip) => new Date(trip.departureTime).getTime() < now)
       .sort(
         (a, b) =>
           new Date(b.departureTime).getTime() -
           new Date(a.departureTime).getTime()
       );
-  }, [dateFilteredOperatorTrips]);
-
+  }, [operatorTrips]);
 
   const overviewConfirmedTickets = useMemo(() => {
     return dateFilteredOperatorTrips.reduce(
@@ -553,9 +565,9 @@ useEffect(() => {
 
 useEffect(() => {
   if (token && user?.operatorId) {
-    loadDashboard(token, user.operatorId);
+    loadDashboard(token, user.operatorId, user.role);
   }
-}, [token, user?.operatorId]);
+}, [token, user?.operatorId, user?.role]);
 
 useEffect(() => {
   const firstRoute = routes.find(
@@ -783,7 +795,12 @@ function changeDashboardView(view: DashboardView) {
       setToken(result.accessToken);
       setUser(result.user);
 
-      await loadDashboard(result.accessToken, result.user.operatorId);
+      await loadDashboard(
+        result.accessToken,
+        result.user.operatorId,
+        result.user.role
+      );
+
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not connect to API.");
     } finally {
@@ -811,7 +828,8 @@ function changeDashboardView(view: DashboardView) {
 
   async function loadDashboard(
     accessToken = token,
-    operatorId = user?.operatorId || ""
+    operatorId = user?.operatorId || "",
+    role = user?.role || ""
   ) {
     if (!operatorId) return;
 
@@ -819,45 +837,50 @@ function changeDashboardView(view: DashboardView) {
     setError("");
     setMessage("");
 
+    const isStaffRequest = role === "TRIP_STAFF";
+
     try {
-      const [operatorData, busesData, routesData, tripsData] =
-        await Promise.all([
-          requestJson<Operator>("/api/operators/me", undefined, accessToken),
-          requestJson<Bus[]>("/api/buses", undefined, accessToken),
-          requestJson<RouteItem[]>("/api/routes", undefined, accessToken),
-          requestJson<Trip[]>("/api/trips", undefined, accessToken)
-        ]);
+      const [operatorData, busesData, routesData, tripsData] = await Promise.all([
+        requestJson<Operator>("/api/operators/me", undefined, accessToken),
+        requestJson<Bus[]>("/api/buses", undefined, accessToken),
+        requestJson<RouteItem[]>("/api/routes", undefined, accessToken),
+        requestJson<Trip[]>("/api/trips", undefined, accessToken)
+      ]);
 
       setOperator(operatorData);
       setBuses(busesData);
       setRoutes(routesData);
       setTrips(tripsData);
 
-      if (user?.role === "TRIP_STAFF") {
+      if (isStaffRequest) {
         setSettlement(null);
         setDrivers([]);
         setDriverInvitations([]);
-      } else {
-        const settlementData = await requestJson<SettlementResponse>(
-          `/api/operators/${operatorId}/settlement`,
-          undefined,
-          accessToken
-        );
-
-        setSettlement(settlementData);
-
-        await Promise.all([
-          loadDrivers(accessToken),
-          loadDriverInvitations(accessToken)
-        ]);
+        return;
       }
 
+      const settlementData = await requestJson<SettlementResponse>(
+        `/api/operators/${operatorId}/settlement`,
+        undefined,
+        accessToken
+      );
 
+      setSettlement(settlementData);
+
+      await Promise.all([
+        loadDrivers(accessToken),
+        loadDriverInvitations(accessToken)
+      ]);
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to load dashboard";
 
       if (errorMessage.includes("401") || errorMessage.includes("403")) {
+        if (role === "TRIP_STAFF") {
+          setError("");
+          return;
+        }
+
         logout();
         setError("Session expired or not authorized. Please login again.");
         return;
@@ -941,7 +964,7 @@ function changeDashboardView(view: DashboardView) {
         amenities: ""
       });
 
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create bus");
     } finally {
@@ -988,7 +1011,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage("Bus updated successfully.");
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update bus.");
     } finally {
@@ -1013,7 +1036,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage("Bus deleted successfully.");
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete bus.");
     } finally {
@@ -1100,7 +1123,7 @@ function changeDashboardView(view: DashboardView) {
       setBoardingPointChoice("Nyabugogo Bus Station");
       setCustomBoardingPoint("");
 
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create route");
     } finally {
@@ -1154,7 +1177,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage("Route updated successfully.");
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update route.");
     } finally {
@@ -1179,7 +1202,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage("Route deleted successfully.");
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete route.");
     } finally {
@@ -1275,7 +1298,7 @@ function changeDashboardView(view: DashboardView) {
         bookingClosesMinutesBefore: "30"
       });
 
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create trip");
     } finally {
@@ -1302,7 +1325,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage("Trip booking closed successfully.");
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not close trip.");
     } finally {
@@ -1333,7 +1356,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage("Trip cancelled successfully.");
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not cancel trip.");
     } finally {
@@ -1380,7 +1403,7 @@ function changeDashboardView(view: DashboardView) {
       });
 
       setMessage(`Trip bus changed to ${selectedBus.plateNumber}.`);
-      await loadDashboard();
+      await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not change bus.");
     } finally {
@@ -1861,278 +1884,266 @@ function changeDashboardView(view: DashboardView) {
         {activeTab === "TRIPS" && (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6">
-              {/* 13. Hide bus/route management from TRIP_STAFF conditional wrapper */}
-              {canSeeSensitiveOperatorTabs ? (
-                <>
-                  <Panel title="Create Bus">
-                    <Field
-                      label="Plate Number"
-                      value={busForm.plateNumber}
-                      onChange={(value: string) =>
-                        setBusForm({ ...busForm, plateNumber: value })
-                      }
-                    />
+              {/* 13. Bus/route management restored for all trip staff */}
+              <Panel title="Create Bus">
+                <Field
+                  label="Plate Number"
+                  value={busForm.plateNumber}
+                  onChange={(value: string) =>
+                    setBusForm({ ...busForm, plateNumber: value })
+                  }
+                />
 
-                    <Field
-                      label="Capacity"
-                      value={busForm.capacity}
-                      onChange={(value: string) =>
-                        setBusForm({ ...busForm, capacity: value })
-                      }
-                    />
+                <Field
+                  label="Capacity"
+                  value={busForm.capacity}
+                  onChange={(value: string) =>
+                    setBusForm({ ...busForm, capacity: value })
+                  }
+                />
 
-                    <Field
-                      label="Bus Type"
-                      value={busForm.busType}
-                      onChange={(value: string) =>
-                        setBusForm({ ...busForm, busType: value })
-                      }
-                    />
+                <Field
+                  label="Bus Type"
+                  value={busForm.busType}
+                  onChange={(value: string) =>
+                    setBusForm({ ...busForm, busType: value })
+                  }
+                />
 
-                    <Field
-                      label="Amenities"
-                      value={busForm.amenities}
-                      onChange={(value: string) =>
-                        setBusForm({ ...busForm, amenities: value })
-                      }
-                      placeholder="Example: AC, USB Charging, Luggage Rack"
-                    />
+                <Field
+                  label="Amenities"
+                  value={busForm.amenities}
+                  onChange={(value: string) =>
+                    setBusForm({ ...busForm, amenities: value })
+                  }
+                  placeholder="Example: AC, USB Charging, Luggage Rack"
+                />
 
-                    <div className="mt-4">
-                      <Button onClick={createBus} disabled={loading}>
-                        Create Bus
-                      </Button>
+                <div className="mt-4">
+                  <Button onClick={createBus} disabled={loading}>
+                    Create Bus
+                  </Button>
+                </div>
+              </Panel>
+
+              <Field
+                label="Filter Buses"
+                value={busFilter}
+                onChange={setBusFilter}
+                placeholder="Search plate, type, amenities..."
+              />  
+
+              <ListPanel title="Registered Buses">
+                {filteredOperatorBuses.length === 0 ? (
+                  <EmptyText>No registered buses found.</EmptyText>
+                ) : (
+                  filteredOperatorBuses.map((bus) => (
+                    <div
+                      key={bus.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
+                    >
+                      <p className="font-black text-slate-200">
+                        {bus.plateNumber}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Type: {bus.busType || "N/A"} · Capacity: {bus.capacity} seats
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Amenities:{" "}
+                        {Array.isArray(bus.amenities)
+                          ? bus.amenities.join(", ") || "N/A"
+                          : "N/A"}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => editBus(bus)}
+                          disabled={loading}
+                          className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Edit Bus
+                        </button>
+
+                        <button
+                          onClick={() => deleteBus(bus.id)}
+                          disabled={loading}
+                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Delete Bus
+                        </button>
+                      </div>
                     </div>
-                  </Panel>
+                  ))
+                )}
+              </ListPanel>
 
+              <Panel title="Create Route">
+                <SelectField
+                  label="Origin"
+                  value={originChoice}
+                  onChange={(value: string) => {
+                    setOriginChoice(value);
+
+                    if (value !== CUSTOM_LOCATION_VALUE) {
+                      setRouteForm({ ...routeForm, origin: value });
+                      setCustomOrigin("");
+                    }
+                  }}
+                  options={LOCATION_SELECT_OPTIONS}
+                />
+
+                {originChoice === CUSTOM_LOCATION_VALUE && (
                   <Field
-                    label="Filter Buses"
-                    value={busFilter}
-                    onChange={setBusFilter}
-                    placeholder="Search plate, type, amenities..."
-                  />  
-
-                  <ListPanel title="Registered Buses">
-                    {filteredOperatorBuses.length === 0 ? (
-                      <EmptyText>No registered buses found.</EmptyText>
-                    ) : (
-                      filteredOperatorBuses.map((bus) => (
-                        <div
-                          key={bus.id}
-                          className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
-                        >
-                          <p className="font-black text-slate-200">
-                            {bus.plateNumber}
-                          </p>
-
-                          <p className="mt-1 text-xs text-slate-400">
-                            Type: {bus.busType || "N/A"} · Capacity: {bus.capacity} seats
-                          </p>
-
-                          <p className="mt-1 text-xs text-slate-500">
-                            Amenities:{" "}
-                            {Array.isArray(bus.amenities)
-                              ? bus.amenities.join(", ") || "N/A"
-                              : "N/A"}
-                          </p>
-
-                          <div className="mt-4 flex flex-wrap gap-2">
-                            <button
-                              onClick={() => editBus(bus)}
-                              disabled={loading}
-                              className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              Edit Bus
-                            </button>
-
-                            <button
-                              onClick={() => deleteBus(bus.id)}
-                              disabled={loading}
-                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              Delete Bus
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </ListPanel>
-
-                  <Panel title="Create Route">
-                    <SelectField
-                      label="Origin"
-                      value={originChoice}
-                      onChange={(value: string) => {
-                        setOriginChoice(value);
-
-                        if (value !== CUSTOM_LOCATION_VALUE) {
-                          setRouteForm({ ...routeForm, origin: value });
-                          setCustomOrigin("");
-                        }
-                      }}
-                      options={LOCATION_SELECT_OPTIONS}
-                    />
-
-                    {originChoice === CUSTOM_LOCATION_VALUE && (
-                      <Field
-                        label="Custom Origin"
-                        value={customOrigin}
-                        onChange={(value: string) => {
-                          setCustomOrigin(value);
-                          setRouteForm({ ...routeForm, origin: value });
-                        }}
-                        placeholder="Example: Kicukiro Centre, Nyamirambo, Gatuna..."
-                      />
-                    )}
-
-                    <SelectField
-                      label="Destination"
-                      value={destinationChoice}
-                      onChange={(value: string) => {
-                        setDestinationChoice(value);
-
-                        if (value !== CUSTOM_LOCATION_VALUE) {
-                          setRouteForm({ ...routeForm, destination: value });
-                          setCustomDestination("");
-                        }
-                      }}
-                      options={LOCATION_SELECT_OPTIONS}
-                    />
-
-                    {destinationChoice === CUSTOM_LOCATION_VALUE && (
-                      <Field
-                        label="Custom Destination"
-                        value={customDestination}
-                        onChange={(value: string) => {
-                          setCustomDestination(value);
-                          setRouteForm({ ...routeForm, destination: value });
-                        }}
-                        placeholder="Example: Kacyiru, Gatuna, Kampala..."
-                      />
-                    )}
-
-                    <SelectField
-                      label="Boarding Point"
-                      value={boardingPointChoice}
-                      onChange={(value: string) => {
-                        setBoardingPointChoice(value);
-
-                        if (value !== CUSTOM_LOCATION_VALUE) {
-                          setRouteForm({ ...routeForm, boardingPoint: value });
-                          setCustomBoardingPoint("");
-                        }
-                      }}
-                      options={BOARDING_POINT_OPTIONS}
-                    />
-
-                    {boardingPointChoice === CUSTOM_LOCATION_VALUE && (
-                      <Field
-                        label="Custom Boarding Point"
-                        value={customBoardingPoint}
-                        onChange={(value: string) => {
-                          setCustomBoardingPoint(value);
-                          setRouteForm({ ...routeForm, boardingPoint: value });
-                        }}
-                        placeholder="Example: Kicukiro Centre, Rubavu Main Station..."
-                      />
-                    )}
-
-                    <Field
-                      label="Drop-off Point"
-                      value={routeForm.dropoffPoint}
-                      onChange={(value: string) =>
-                        setRouteForm({ ...routeForm, dropoffPoint: value })
-                      }
-                      placeholder="Example: Musanze Main Station"
-                    />
-
-                    <Field
-                      label="Estimated Minutes Optional"
-                      value={routeForm.estimatedMinutes}
-                      onChange={(value: string) =>
-                        setRouteForm({ ...routeForm, estimatedMinutes: value })
-                      }
-                      placeholder="Example: 120"
-                    />
-
-                    <Field
-                      label="Base Price RWF"
-                      value={routeForm.basePriceRwf}
-                      onChange={(value: string) =>
-                        setRouteForm({ ...routeForm, basePriceRwf: value })
-                      }
-                      placeholder="Example: 5000"
-                    />
-
-                    <ActionButton disabled={loading} onClick={createRoute}>
-                      Create Route
-                    </ActionButton>
-                  </Panel>
-
-                  <Field
-                    label="Filter Routes"
-                    value={routeFilter}
-                    onChange={setRouteFilter}
-                    placeholder="Search origin, destination, boarding, price..."
+                    label="Custom Origin"
+                    value={customOrigin}
+                    onChange={(value: string) => {
+                      setCustomOrigin(value);
+                      setRouteForm({ ...routeForm, origin: value });
+                    }}
+                    placeholder="Example: Kicukiro Centre, Nyamirambo, Gatuna..."
                   />
+                )}
 
-                  <ListPanel title="Operational Routes">
-                    {filteredOperatorRoutes.length === 0 ? (
-                      <EmptyText>No operational routes found.</EmptyText>
-                    ) : (
-                      filteredOperatorRoutes.map((route) => (
-                        <div
-                          key={route.id}
-                          className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
+                <SelectField
+                  label="Destination"
+                  value={destinationChoice}
+                  onChange={(value: string) => {
+                    setDestinationChoice(value);
+
+                    if (value !== CUSTOM_LOCATION_VALUE) {
+                      setRouteForm({ ...routeForm, destination: value });
+                      setCustomDestination("");
+                    }
+                  }}
+                  options={LOCATION_SELECT_OPTIONS}
+                />
+
+                {destinationChoice === CUSTOM_LOCATION_VALUE && (
+                  <Field
+                    label="Custom Destination"
+                    value={customDestination}
+                    onChange={(value: string) => {
+                      setCustomDestination(value);
+                      setRouteForm({ ...routeForm, destination: value });
+                    }}
+                    placeholder="Example: Kacyiru, Gatuna, Kampala..."
+                  />
+                )}
+
+                <SelectField
+                  label="Boarding Point"
+                  value={boardingPointChoice}
+                  onChange={(value: string) => {
+                    setBoardingPointChoice(value);
+
+                    if (value !== CUSTOM_LOCATION_VALUE) {
+                      setRouteForm({ ...routeForm, boardingPoint: value });
+                      setCustomBoardingPoint("");
+                    }
+                  }}
+                  options={BOARDING_POINT_OPTIONS}
+                />
+
+                {boardingPointChoice === CUSTOM_LOCATION_VALUE && (
+                  <Field
+                    label="Custom Boarding Point"
+                    value={customBoardingPoint}
+                    onChange={(value: string) => {
+                      setCustomBoardingPoint(value);
+                      setRouteForm({ ...routeForm, boardingPoint: value });
+                    }}
+                    placeholder="Example: Kicukiro Centre, Rubavu Main Station..."
+                  />
+                )}
+
+                <Field
+                  label="Drop-off Point"
+                  value={routeForm.dropoffPoint}
+                  onChange={(value: string) =>
+                    setRouteForm({ ...routeForm, dropoffPoint: value })
+                  }
+                  placeholder="Example: Musanze Main Station"
+                />
+
+                <Field
+                  label="Estimated Minutes Optional"
+                  value={routeForm.estimatedMinutes}
+                  onChange={(value: string) =>
+                    setRouteForm({ ...routeForm, estimatedMinutes: value })
+                  }
+                  placeholder="Example: 120"
+                />
+
+                <Field
+                  label="Base Price RWF"
+                  value={routeForm.basePriceRwf}
+                  onChange={(value: string) =>
+                    setRouteForm({ ...routeForm, basePriceRwf: value })
+                  }
+                  placeholder="Example: 5000"
+                />
+
+                <ActionButton disabled={loading} onClick={createRoute}>
+                  Create Route
+                </ActionButton>
+              </Panel>
+
+              <Field
+                label="Filter Routes"
+                value={routeFilter}
+                onChange={setRouteFilter}
+                placeholder="Search origin, destination, boarding, price..."
+              />
+
+              <ListPanel title="Operational Routes">
+                {filteredOperatorRoutes.length === 0 ? (
+                  <EmptyText>No operational routes found.</EmptyText>
+                ) : (
+                  filteredOperatorRoutes.map((route) => (
+                    <div
+                      key={route.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
+                    >
+                      <p className="font-black text-slate-200">
+                        {route.origin} → {route.destination}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        Boarding: {route.boardingPoint || "N/A"} · Drop-off:{" "}
+                        {route.dropoffPoint || "N/A"}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Estimated: {route.estimatedMinutes || "N/A"} minutes
+                      </p>
+
+                      <p className="mt-2 text-sm font-bold text-emerald-300">
+                        Base Price: {formatRwf(route.basePriceRwf)}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => editRoute(route)}
+                          disabled={loading}
+                          className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          <p className="font-black text-slate-200">
-                            {route.origin} → {route.destination}
-                          </p>
+                          Edit Route
+                        </button>
 
-                          <p className="mt-1 text-xs text-slate-400">
-                            Boarding: {route.boardingPoint || "N/A"} · Drop-off:{" "}
-                            {route.dropoffPoint || "N/A"}
-                          </p>
-
-                          <p className="mt-1 text-xs text-slate-500">
-                            Estimated: {route.estimatedMinutes || "N/A"} minutes
-                          </p>
-
-                          <p className="mt-2 text-sm font-bold text-emerald-300">
-                            Base Price: {formatRwf(route.basePriceRwf)}
-                          </p>
-
-                          <div className="mt-4 flex flex-wrap gap-2">
-                            <button
-                              onClick={() => editRoute(route)}
-                              disabled={loading}
-                              className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              Edit Route
-                            </button>
-
-                            <button
-                              onClick={() => deleteRoute(route.id)}
-                              disabled={loading}
-                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              Delete Route
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </ListPanel>
-                </>
-              ) : (
-                <Panel title="Trip Staff Access">
-                  <p className="text-sm font-semibold text-slate-400">
-                    You can publish trips using approved operator routes and buses.
-                    Bus, route, driver, account, and settlement management are only available
-                    to operator admins.
-                  </p>
-                </Panel>
-              )}
+                        <button
+                          onClick={() => deleteRoute(route.id)}
+                          disabled={loading}
+                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Delete Route
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </ListPanel>
             </div>
 
             <div className="space-y-6 lg:col-span-2">
