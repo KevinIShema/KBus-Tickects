@@ -100,17 +100,14 @@ export class TripsService {
         operatorId: dto.operatorId,
         routeId: dto.routeId,
         busId: dto.busId,
+        createdByUserId: user.sub,
         departureTime,
         bookingClosesAt,
         priceRwf: tripPriceRwf,
         capacity: platformSeatCapacity,
         status: TripStatus.OPEN
       },
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      }
+      include: this.tripInclude
     });
 
     await this.audit.log({
@@ -134,18 +131,21 @@ export class TripsService {
   }
 
   findAll(user: AuthUserPayload) {
-    return this.prisma.trip.findMany({
-      where:
-        user.role === "OPERATOR_ADMIN"
+    const operatorScopedWhere =
+      user.role === "OPERATOR_ADMIN"
+        ? {
+            operatorId: user.operatorId ?? "__NO_OPERATOR__"
+          }
+        : user.role === "TRIP_STAFF"
           ? {
-              operatorId: user.operatorId ?? "__NO_OPERATOR__"
+              operatorId: user.operatorId ?? "__NO_OPERATOR__",
+              createdByUserId: user.sub
             }
-          : undefined,
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      },
+          : undefined;
+
+    return this.prisma.trip.findMany({
+      where: operatorScopedWhere,
+      include: this.tripInclude,
       orderBy: {
         departureTime: "asc"
       }
@@ -157,11 +157,7 @@ export class TripsService {
       where: {
         id
       },
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      }
+      include: this.tripInclude
     });
 
     if (!trip) {
@@ -169,6 +165,7 @@ export class TripsService {
     }
 
     assertOperatorAccess(user, trip.operatorId);
+    this.assertTripStaffOwnsTrip(user, trip);
 
     return trip;
   }
@@ -348,11 +345,7 @@ export class TripsService {
         id
       },
       data: updateData,
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      }
+      include: this.tripInclude
     });
 
     await this.audit.log({
@@ -381,13 +374,10 @@ export class TripsService {
         id
       },
       data: {
-        status: TripStatus.CLOSED
+        status: TripStatus.CLOSED,
+        closedByUserId: user.sub
       },
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      }
+      include: this.tripInclude
     });
 
     await this.audit.log({
@@ -399,7 +389,8 @@ export class TripsService {
         operatorId: updatedTrip.operatorId,
         routeId: updatedTrip.routeId,
         busId: updatedTrip.busId,
-        status: updatedTrip.status
+        status: updatedTrip.status,
+        closedByUserId: user.sub
       })
     });
 
@@ -427,13 +418,10 @@ export class TripsService {
       },
       data: {
         status: TripStatus.CANCELLED,
-        cancellationReason: reason.trim()
+        cancellationReason: reason.trim(),
+        cancelledByUserId: user.sub
       },
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      }
+      include: this.tripInclude
     });
 
     await this.audit.log({
@@ -447,7 +435,8 @@ export class TripsService {
         busId: updatedTrip.busId,
         reason: reason.trim(),
         confirmedCount: updatedTrip.confirmedCount,
-        reservedCount: updatedTrip.reservedCount
+        reservedCount: updatedTrip.reservedCount,
+        cancelledByUserId: user.sub
       })
     });
 
@@ -501,11 +490,7 @@ export class TripsService {
         busId,
         capacity: newPlatformCapacity
       },
-      include: {
-        operator: true,
-        route: true,
-        bus: true
-      }
+      include: this.tripInclude
     });
 
     await this.audit.log({
@@ -526,6 +511,45 @@ export class TripsService {
     });
 
     return updatedTrip;
+  }
+
+    private readonly tripInclude = {
+      operator: true,
+      route: true,
+      bus: true,
+      createdByUser: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phoneNumber: true,
+          role: true
+        }
+      },
+      closedByUser: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phoneNumber: true,
+          role: true
+        }
+      },
+      cancelledByUser: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phoneNumber: true,
+          role: true
+        }
+      }
+    };
+
+  private assertTripStaffOwnsTrip(user: AuthUserPayload, trip: { createdByUserId: string | null }) {
+    if (user.role === "TRIP_STAFF" && trip.createdByUserId !== user.sub) {
+      throw new NotFoundException("Trip not found");
+    }
   }
 
   private toAuditMetadata(value: unknown) {

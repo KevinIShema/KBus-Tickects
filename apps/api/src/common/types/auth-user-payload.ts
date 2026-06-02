@@ -1,8 +1,12 @@
 ﻿export type AuthUserPayload = {
   sub: string;
   email?: string | null;
-  phoneNumber?: string;
-  role: "PLATFORM_ADMIN" | "OPERATOR_ADMIN" | "DRIVER" | "PASSENGER";
+  phoneNumber?: string | null;
+  role:
+    | "PLATFORM_ADMIN"
+    | "OPERATOR_ADMIN"
+    | "TRIP_STAFF"
+    | "DRIVER"
+    | "PASSENGER";
   operatorId?: string | null;
-  mustChangePassword?: boolean;
 };

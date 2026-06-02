@@ -10,6 +10,7 @@ datasource db {
 enum UserRole {
   PASSENGER
   DRIVER
+  TRIP_STAFF
   OPERATOR_ADMIN
   PLATFORM_ADMIN
 }
@@ -79,6 +80,10 @@ model User {
 
   bookings    Booking[]
   ticketScans TicketScan[] @relation("ScannedByUser")
+
+  createdTrips   Trip[] @relation("TripCreatedBy")
+  closedTrips    Trip[] @relation("TripClosedBy")
+  cancelledTrips Trip[] @relation("TripCancelledBy")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -173,12 +178,24 @@ model Trip {
   tickets            Ticket[]
   cancellationReason String?
 
+  createdByUserId String?
+  createdByUser   User? @relation("TripCreatedBy", fields: [createdByUserId], references: [id])
+
+  closedByUserId String?
+  closedByUser   User? @relation("TripClosedBy", fields: [closedByUserId], references: [id])
+
+  cancelledByUserId String?
+  cancelledByUser   User? @relation("TripCancelledBy", fields: [cancelledByUserId], references: [id])
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([departureTime])
   @@index([operatorId])
   @@index([routeId])
+  @@index([createdByUserId])
+  @@index([closedByUserId])
+  @@index([cancelledByUserId])
 }
 
 model Reservation {
