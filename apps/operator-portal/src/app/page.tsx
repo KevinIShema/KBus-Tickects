@@ -57,10 +57,11 @@ const BOOKING_CLOSE_OPTIONS = [
 
 type AuthUser = {
   id: string;
+  sub?: string;
   fullName?: string | null;
   email?: string | null;
   phoneNumber: string;
-  role: string;
+  role: "OPERATOR_ADMIN" | "TRIP_STAFF" | "PLATFORM_ADMIN" | "DRIVER" | "PASSENGER" | string;
   operatorId?: string | null;
 };
 
@@ -107,6 +108,30 @@ type Trip = {
   reservedCount: number;
   confirmedCount: number;
   status: string;
+  createdByUserId?: string | null;
+  closedByUserId?: string | null;
+  cancelledByUserId?: string | null;
+  createdByUser?: {
+    id: string;
+    fullName?: string | null;
+    email?: string | null;
+    phoneNumber?: string | null;
+    role?: string;
+  } | null;
+  closedByUser?: {
+    id: string;
+    fullName?: string | null;
+    email?: string | null;
+    phoneNumber?: string | null;
+    role?: string;
+  } | null;
+  cancelledByUser?: {
+    id: string;
+    fullName?: string | null;
+    email?: string | null;
+    phoneNumber?: string | null;
+    role?: string;
+  } | null;
   route: RouteItem;
   bus: Bus;
 };
@@ -155,9 +180,113 @@ type CreateDriverInvitationResponse = DriverInvitation & {
 };
 
 type OperatorTab = "OVERVIEW" | "TRIPS" | "DRIVERS" | "SETTLEMENT" | "ACCOUNT";
+type DashboardView = "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM";
 
 function getTodayDateInputValue() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function getDateInputValue(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function getDateRangeForView(view: DashboardView) {
+  const now = new Date();
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+
+  if (view === "WEEKLY") {
+    const day = start.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    start.setDate(start.getDate() + diffToMonday);
+    end.setTime(start.getTime());
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+  }
+
+  if (view === "MONTHLY") {
+    start.setDate(1);
+    end.setMonth(start.getMonth() + 1);
+    end.setDate(0);
+    end.setHours(23, 59, 59, 999);
+  }
+
+  return {
+    from: getDateInputValue(start),
+    to: getDateInputValue(end)
+  };
+}
+
+function isDateInsideRange(value: string, from: string, to: string) {
+  const date = new Date(value).getTime();
+  const fromDate = new Date(`${from}T00:00:00`).getTime();
+  const toDate = new Date(`${to}T23:59:59`).getTime();
+
+  return date >= fromDate && date <= toDate;
+}
+
+// function getUserDisplayName(
+//   user?: {
+//     fullName?: string | null;
+//     email?: string | null;
+//     phoneNumber?: string | null;
+//   } | null
+// ) {
+//   if (!user) return "N/A";
+//   return user.fullName || user.email || user.phoneNumber || "N/A";
+// }
+
+
+// function getDateRangeForView(view: DashboardView) {
+//   const now = new Date();
+//   const start = new Date(now);
+//   start.setHours(0, 0, 0, 0);
+
+//   const end = new Date(now);
+//   end.setHours(23, 59, 59, 999);
+
+//   if (view === "WEEKLY") {
+//     const day = start.getDay();
+//     const diffToMonday = day === 0 ? -6 : 1 - day;
+//     start.setDate(start.getDate() + diffToMonday);
+//     end.setTime(start.getTime());
+//     end.setDate(start.getDate() + 6);
+//     end.setHours(23, 59, 59, 999);
+//   }
+
+//   if (view === "MONTHLY") {
+//     start.setDate(1);
+//     end.setMonth(start.getMonth() + 1);
+//     end.setDate(0);
+//     end.setHours(23, 59, 59, 999);
+//   }
+
+//   return {
+//     from: getDateInputValue(start),
+//     to: getDateInputValue(end)
+//   };
+// }
+
+// function isDateInsideRange(value: string, from: string, to: string) {
+//   const date = new Date(value).getTime();
+//   const fromDate = new Date(`${from}T00:00:00`).getTime();
+//   const toDate = new Date(`${to}T23:59:59`).getTime();
+
+//   return date >= fromDate && date <= toDate;
+// }
+
+function getUserDisplayName(
+  user?: {
+    fullName?: string | null;
+    email?: string | null;
+    phoneNumber?: string | null;
+  } | null
+) {
+  if (!user) return "N/A";
+  return user.fullName || user.email || user.phoneNumber || "N/A";
 }
 
 function combineDateAndTimeToIso(dateValue: string, timeValue: string) {
@@ -276,6 +405,11 @@ export default function OperatorPortalPage() {
 
   const [activeTab, setActiveTab] = useState<OperatorTab>("OVERVIEW");
 
+  const [dashboardView, setDashboardView] = useState<DashboardView>("DAILY");
+  const defaultDailyRange = getDateRangeForView("DAILY");
+  const [dashboardFromDate, setDashboardFromDate] = useState(defaultDailyRange.from);
+  const [dashboardToDate, setDashboardToDate] = useState(defaultDailyRange.to);
+
   const [busForm, setBusForm] = useState({
     plateNumber: "TEST-789-C",
     capacity: "28",
@@ -326,6 +460,10 @@ export default function OperatorPortalPage() {
     email: "operator-driver001@example.test"
   });
 
+  const isTripStaff = user?.role === "TRIP_STAFF";
+  const isOperatorAdmin = user?.role === "OPERATOR_ADMIN";
+  const canSeeSensitiveOperatorTabs = isOperatorAdmin;
+
   const operatorBuses = useMemo(
     () => buses.filter((bus) => bus.operatorId === user?.operatorId),
     [buses, user?.operatorId]
@@ -336,10 +474,21 @@ export default function OperatorPortalPage() {
     [routes, user?.operatorId]
   );
 
-  const operatorTrips = useMemo(
-    () => trips.filter((trip) => trip.operatorId === user?.operatorId),
-    [trips, user?.operatorId]
-  );
+    const operatorTrips = useMemo(() => {
+    const scopedTrips = trips.filter((trip) => trip.operatorId === user?.operatorId);
+
+    if (user?.role === "TRIP_STAFF") {
+      return scopedTrips.filter((trip) => trip.createdByUserId === user.id);
+    }
+
+    return scopedTrips;
+  }, [trips, user?.operatorId, user?.role, user?.id]);
+
+  const dateFilteredOperatorTrips = useMemo(() => {
+    return operatorTrips.filter((trip) =>
+      isDateInsideRange(trip.departureTime, dashboardFromDate, dashboardToDate)
+    );
+  }, [operatorTrips, dashboardFromDate, dashboardToDate]);
 
   const selectedTripBus = useMemo(() => {
     return operatorBuses.find((bus) => bus.id === tripForm.busId) || null;
@@ -352,26 +501,51 @@ export default function OperatorPortalPage() {
   const upcomingOperatorTrips = useMemo(() => {
     const now = Date.now();
 
-    return operatorTrips
+    return dateFilteredOperatorTrips
       .filter((trip) => new Date(trip.departureTime).getTime() >= now)
       .sort(
         (a, b) =>
           new Date(a.departureTime).getTime() -
           new Date(b.departureTime).getTime()
       );
-  }, [operatorTrips]);
+  }, [dateFilteredOperatorTrips]);
+
+
 
   const pastOperatorTrips = useMemo(() => {
     const now = Date.now();
 
-    return operatorTrips
+    return dateFilteredOperatorTrips
       .filter((trip) => new Date(trip.departureTime).getTime() < now)
       .sort(
         (a, b) =>
           new Date(b.departureTime).getTime() -
           new Date(a.departureTime).getTime()
       );
-  }, [operatorTrips]);
+  }, [dateFilteredOperatorTrips]);
+
+
+  const overviewConfirmedTickets = useMemo(() => {
+    return dateFilteredOperatorTrips.reduce(
+      (total, trip) => total + trip.confirmedCount,
+      0
+    );
+  }, [dateFilteredOperatorTrips]);
+
+  const overviewGrossSalesRwf = useMemo(() => {
+    return dateFilteredOperatorTrips.reduce(
+      (total, trip) => total + trip.confirmedCount * trip.priceRwf,
+      0
+    );
+  }, [dateFilteredOperatorTrips]);
+
+  const overviewHeldSeats = useMemo(() => {
+    return dateFilteredOperatorTrips.reduce(
+      (total, trip) => total + trip.reservedCount,
+      0
+    );
+  }, [dateFilteredOperatorTrips]);
+
 
 useEffect(() => {
   restoreSession();
@@ -398,6 +572,15 @@ useEffect(() => {
     busId: current.busId || firstBus?.id || ""
   }));
 }, [routes, buses, user?.operatorId]);
+
+useEffect(() => {
+  if (
+    user?.role === "TRIP_STAFF" &&
+    !["OVERVIEW", "TRIPS"].includes(activeTab)
+  ) {
+    setActiveTab("OVERVIEW");
+  }
+}, [user?.role, activeTab]);
 
 useEffect(() => {
   if (!message && !error) {
@@ -515,7 +698,15 @@ const filteredDrivers = useMemo(() => {
   });
 }, [drivers, driverFilter]);
   
+function changeDashboardView(view: DashboardView) {
+  setDashboardView(view);
 
+  if (view !== "CUSTOM") {
+    const range = getDateRangeForView(view);
+    setDashboardFromDate(range.from);
+    setDashboardToDate(range.to);
+  }
+}
 
   async function restoreSession() {
     const savedToken = localStorage.getItem("kbus_operator_token");
@@ -531,7 +722,10 @@ const filteredDrivers = useMemo(() => {
 
       const currentUser = await response.json();
 
-      if (!response.ok || currentUser.role !== "OPERATOR_ADMIN") {
+      if (
+        !response.ok ||
+        !["OPERATOR_ADMIN", "TRIP_STAFF"].includes(currentUser.role)
+      ) {
         logout();
         return;
       }
@@ -573,7 +767,7 @@ const filteredDrivers = useMemo(() => {
         return;
       }
 
-      if (result.user.role !== "OPERATOR_ADMIN") {
+      if (!["OPERATOR_ADMIN", "TRIP_STAFF"].includes(result.user.role)) {
         setError("This account is not allowed to access the operator portal.");
         return;
       }
@@ -626,29 +820,39 @@ const filteredDrivers = useMemo(() => {
     setMessage("");
 
     try {
-      const [operatorData, busesData, routesData, tripsData, settlementData] =
+      const [operatorData, busesData, routesData, tripsData] =
         await Promise.all([
           requestJson<Operator>("/api/operators/me", undefined, accessToken),
           requestJson<Bus[]>("/api/buses", undefined, accessToken),
           requestJson<RouteItem[]>("/api/routes", undefined, accessToken),
-          requestJson<Trip[]>("/api/trips", undefined, accessToken),
-          requestJson<SettlementResponse>(
-            `/api/operators/${operatorId}/settlement`,
-            undefined,
-            accessToken
-          )
+          requestJson<Trip[]>("/api/trips", undefined, accessToken)
         ]);
 
       setOperator(operatorData);
       setBuses(busesData);
       setRoutes(routesData);
       setTrips(tripsData);
-      setSettlement(settlementData);
 
-      await Promise.all([
-        loadDrivers(accessToken),
-        loadDriverInvitations(accessToken)
-      ]);
+      if (user?.role === "TRIP_STAFF") {
+        setSettlement(null);
+        setDrivers([]);
+        setDriverInvitations([]);
+      } else {
+        const settlementData = await requestJson<SettlementResponse>(
+          `/api/operators/${operatorId}/settlement`,
+          undefined,
+          accessToken
+        );
+
+        setSettlement(settlementData);
+
+        await Promise.all([
+          loadDrivers(accessToken),
+          loadDriverInvitations(accessToken)
+        ]);
+      }
+
+
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Failed to load dashboard";
@@ -1379,12 +1583,14 @@ const filteredDrivers = useMemo(() => {
               Refresh
             </button>
 
-            <button
-              onClick={() => setActiveTab("ACCOUNT")}
-              className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
-            >
-              Account
-            </button>
+            {canSeeSensitiveOperatorTabs && (
+              <button
+                onClick={() => setActiveTab("ACCOUNT")}
+                className="rounded-2xl bg-slate-800 px-5 py-3 font-bold text-white hover:bg-slate-700"
+              >
+                Account
+              </button>
+            )}
 
             <button
               onClick={logout}
@@ -1418,6 +1624,7 @@ const filteredDrivers = useMemo(() => {
             }}
           />
 
+        {canSeeSensitiveOperatorTabs && (
           <TabButton
             label="Drivers"
             active={activeTab === "DRIVERS"}
@@ -1427,7 +1634,9 @@ const filteredDrivers = useMemo(() => {
               setActiveTab("DRIVERS");
             }}
           />
+        )}
 
+        {canSeeSensitiveOperatorTabs && (
           <TabButton
             label="Settlement"
             active={activeTab === "SETTLEMENT"}
@@ -1437,6 +1646,10 @@ const filteredDrivers = useMemo(() => {
               setActiveTab("SETTLEMENT");
             }}
           />
+        )}
+
+
+
 
           {/* <TabButton
             label="Account"
@@ -1485,6 +1698,78 @@ const filteredDrivers = useMemo(() => {
 
         {activeTab === "OVERVIEW" && (
           <>
+            <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <p className="text-sm font-black uppercase tracking-[0.25em] text-blue-300">
+                    Dashboard Period
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {isTripStaff
+                      ? "Showing only trips and sales created by you."
+                      : "Showing operator-wide trips and sales."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {(["DAILY", "WEEKLY", "MONTHLY", "CUSTOM"] as DashboardView[]).map(
+                    (view) => (
+                      <button
+                        key={view}
+                        type="button"
+                        onClick={() => changeDashboardView(view)}
+                        className={`rounded-xl px-4 py-2 text-xs font-black ${
+                          dashboardView === view
+                            ? "bg-blue-600 text-white"
+                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        }`}
+                      >
+                        {view === "DAILY"
+                          ? "Daily View"
+                          : view === "WEEKLY"
+                            ? "Weekly View"
+                            : view === "MONTHLY"
+                              ? "Monthly View"
+                              : "Custom Date Range"}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              {dashboardView === "CUSTOM" && (
+                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                  <label>
+                    <span className="text-xs font-bold text-slate-400">
+                      From Date
+                    </span>
+                    <input
+                      type="date"
+                      value={dashboardFromDate}
+                      onChange={(event) => setDashboardFromDate(event.target.value)}
+                      className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                    />
+                  </label>
+
+                  <label>
+                    <span className="text-xs font-bold text-slate-400">
+                      To Date
+                    </span>
+                    <input
+                      type="date"
+                      value={dashboardToDate}
+                      onChange={(event) => setDashboardToDate(event.target.value)}
+                      className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <p className="mt-4 text-xs font-semibold text-slate-500">
+                Active range: {dashboardFromDate} → {dashboardToDate}
+              </p>
+            </div>
+
             {operator && (
               <div className="mb-6 rounded-3xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
                 <div className="grid gap-3 md:grid-cols-4">
@@ -1499,24 +1784,57 @@ const filteredDrivers = useMemo(() => {
             <div className="grid gap-5 md:grid-cols-3">
               <MetricCard
                 label="Trips"
-                value={String(operatorTrips.length)}
-                description="Created trips in your operator account"
+                value={String(dateFilteredOperatorTrips.length)}
+                description={
+                  isTripStaff
+                    ? "Trips you created in the selected period"
+                    : "Operator trips in the selected period"
+                }
+              />
+
+              {canSeeSensitiveOperatorTabs ? (
+                <MetricCard
+                  label="Drivers"
+                  value={String(drivers.length)}
+                  description="Accepted driver accounts linked to this operator"
+                />
+              ) : (
+                <MetricCard
+                  label="Tickets Sold"
+                  value={String(overviewConfirmedTickets)}
+                  description="Confirmed passenger tickets from your trips"
+                />
+              )}
+
+                          <div className="mt-5 grid gap-5 md:grid-cols-3">
+              <MetricCard
+                label="Gross Sales"
+                value={formatRwf(overviewGrossSalesRwf)}
+                description={
+                  isTripStaff
+                    ? "Ticket sales generated by your trips"
+                    : "Ticket sales in selected period"
+                }
               />
 
               <MetricCard
-                label="Buses"
-                value={String(operatorBuses.length)}
-                description="Buses registered for this operator"
+                label="Confirmed Tickets"
+                value={String(overviewConfirmedTickets)}
+                description="Confirmed booked seats"
               />
 
               <MetricCard
-                label="Drivers"
-                value={String(drivers.length)}
-                description="Accepted driver accounts linked to this operator"
+                label="Held Seats"
+                value={String(overviewHeldSeats)}
+                description="Temporary reserved seats"
               />
             </div>
 
-            {settlement && (
+
+            </div>
+
+            {canSeeSensitiveOperatorTabs && settlement && (
+
               <div className="mt-5 grid gap-5 md:grid-cols-3">
                 <MetricCard
                   label="Gross Ticket Sales"
@@ -1543,270 +1861,278 @@ const filteredDrivers = useMemo(() => {
         {activeTab === "TRIPS" && (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6">
-              <Panel title="Create Bus">
-                <Field
-                  label="Plate Number"
-                  value={busForm.plateNumber}
-                  onChange={(value: string) =>
-                    setBusForm({ ...busForm, plateNumber: value })
-                  }
-                />
+              {/* 13. Hide bus/route management from TRIP_STAFF conditional wrapper */}
+              {canSeeSensitiveOperatorTabs ? (
+                <>
+                  <Panel title="Create Bus">
+                    <Field
+                      label="Plate Number"
+                      value={busForm.plateNumber}
+                      onChange={(value: string) =>
+                        setBusForm({ ...busForm, plateNumber: value })
+                      }
+                    />
 
-                <Field
-                  label="Capacity"
-                  value={busForm.capacity}
-                  onChange={(value: string) =>
-                    setBusForm({ ...busForm, capacity: value })
-                  }
-                />
+                    <Field
+                      label="Capacity"
+                      value={busForm.capacity}
+                      onChange={(value: string) =>
+                        setBusForm({ ...busForm, capacity: value })
+                      }
+                    />
 
-                <Field
-                  label="Bus Type"
-                  value={busForm.busType}
-                  onChange={(value: string) =>
-                    setBusForm({ ...busForm, busType: value })
-                  }
-                />
+                    <Field
+                      label="Bus Type"
+                      value={busForm.busType}
+                      onChange={(value: string) =>
+                        setBusForm({ ...busForm, busType: value })
+                      }
+                    />
 
-                <Field
-                  label="Amenities"
-                  value={busForm.amenities}
-                  onChange={(value: string) =>
-                    setBusForm({ ...busForm, amenities: value })
-                  }
-                  placeholder="Example: AC, USB Charging, Luggage Rack"
-                />
+                    <Field
+                      label="Amenities"
+                      value={busForm.amenities}
+                      onChange={(value: string) =>
+                        setBusForm({ ...busForm, amenities: value })
+                      }
+                      placeholder="Example: AC, USB Charging, Luggage Rack"
+                    />
 
-                <div className="mt-4">
-                  <Button onClick={createBus} disabled={loading}>
-                    Create Bus
-                  </Button>
-                </div>
-              </Panel>
-
-              <Field
-                label="Filter Buses"
-                value={busFilter}
-                onChange={setBusFilter}
-                placeholder="Search plate, type, amenities..."
-              />  
-
-              <ListPanel title="Registered Buses">
-                {filteredOperatorBuses.length === 0 ? (
-                  <EmptyText>No registered buses found.</EmptyText>
-                ) : (
-                  filteredOperatorBuses.map((bus) => (
-                    <div
-                      key={bus.id}
-                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
-                    >
-                      <p className="font-black text-slate-200">
-                        {bus.plateNumber}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-400">
-                        Type: {bus.busType || "N/A"} · Capacity: {bus.capacity} seats
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        Amenities:{" "}
-                        {Array.isArray(bus.amenities)
-                          ? bus.amenities.join(", ") || "N/A"
-                          : "N/A"}
-                      </p>
-
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          onClick={() => editBus(bus)}
-                          disabled={loading}
-                          className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          Edit Bus
-                        </button>
-
-                        <button
-                          onClick={() => deleteBus(bus.id)}
-                          disabled={loading}
-                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          Delete Bus
-                        </button>
-                      </div>
+                    <div className="mt-4">
+                      <Button onClick={createBus} disabled={loading}>
+                        Create Bus
+                      </Button>
                     </div>
-                  ))
-                )}
-              </ListPanel>
+                  </Panel>
 
-              <Panel title="Create Route">
-                <SelectField
-                  label="Origin"
-                  value={originChoice}
-                  onChange={(value: string) => {
-                    setOriginChoice(value);
-
-                    if (value !== CUSTOM_LOCATION_VALUE) {
-                      setRouteForm({ ...routeForm, origin: value });
-                      setCustomOrigin("");
-                    }
-                  }}
-                  options={LOCATION_SELECT_OPTIONS}
-                />
-
-                {originChoice === CUSTOM_LOCATION_VALUE && (
                   <Field
-                    label="Custom Origin"
-                    value={customOrigin}
-                    onChange={(value: string) => {
-                      setCustomOrigin(value);
-                      setRouteForm({ ...routeForm, origin: value });
-                    }}
-                    placeholder="Example: Kicukiro Centre, Nyamirambo, Gatuna..."
-                  />
-                )}
+                    label="Filter Buses"
+                    value={busFilter}
+                    onChange={setBusFilter}
+                    placeholder="Search plate, type, amenities..."
+                  />  
 
-                <SelectField
-                  label="Destination"
-                  value={destinationChoice}
-                  onChange={(value: string) => {
-                    setDestinationChoice(value);
-
-                    if (value !== CUSTOM_LOCATION_VALUE) {
-                      setRouteForm({ ...routeForm, destination: value });
-                      setCustomDestination("");
-                    }
-                  }}
-                  options={LOCATION_SELECT_OPTIONS}
-                />
-
-                {destinationChoice === CUSTOM_LOCATION_VALUE && (
-                  <Field
-                    label="Custom Destination"
-                    value={customDestination}
-                    onChange={(value: string) => {
-                      setCustomDestination(value);
-                      setRouteForm({ ...routeForm, destination: value });
-                    }}
-                    placeholder="Example: Kacyiru, Gatuna, Kampala..."
-                  />
-                )}
-
-                <SelectField
-                  label="Boarding Point"
-                  value={boardingPointChoice}
-                  onChange={(value: string) => {
-                    setBoardingPointChoice(value);
-
-                    if (value !== CUSTOM_LOCATION_VALUE) {
-                      setRouteForm({ ...routeForm, boardingPoint: value });
-                      setCustomBoardingPoint("");
-                    }
-                  }}
-                  options={BOARDING_POINT_OPTIONS}
-                />
-
-                {boardingPointChoice === CUSTOM_LOCATION_VALUE && (
-                  <Field
-                    label="Custom Boarding Point"
-                    value={customBoardingPoint}
-                    onChange={(value: string) => {
-                      setCustomBoardingPoint(value);
-                      setRouteForm({ ...routeForm, boardingPoint: value });
-                    }}
-                    placeholder="Example: Kicukiro Centre, Rubavu Main Station..."
-                  />
-                )}
-
-                <Field
-                  label="Drop-off Point"
-                  value={routeForm.dropoffPoint}
-                  onChange={(value: string) =>
-                    setRouteForm({ ...routeForm, dropoffPoint: value })
-                  }
-                  placeholder="Example: Musanze Main Station"
-                />
-
-                <Field
-                  label="Estimated Minutes Optional"
-                  value={routeForm.estimatedMinutes}
-                  onChange={(value: string) =>
-                    setRouteForm({ ...routeForm, estimatedMinutes: value })
-                  }
-                  placeholder="Example: 120"
-                />
-
-                <Field
-                  label="Base Price RWF"
-                  value={routeForm.basePriceRwf}
-                  onChange={(value: string) =>
-                    setRouteForm({ ...routeForm, basePriceRwf: value })
-                  }
-                  placeholder="Example: 5000"
-                />
-
-                <ActionButton disabled={loading} onClick={createRoute}>
-                  Create Route
-                </ActionButton>
-              </Panel>
-
-
-              <Field
-                label="Filter Routes"
-                value={routeFilter}
-                onChange={setRouteFilter}
-                placeholder="Search origin, destination, boarding, price..."
-              />
-
-
-
-
-
-              <ListPanel title="Operational Routes">
-                {filteredOperatorRoutes.length === 0 ? (
-                  <EmptyText>No operational routes found.</EmptyText>
-                ) : (
-                  filteredOperatorRoutes.map((route) => (
-                    <div
-                      key={route.id}
-                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
-                    >
-                      <p className="font-black text-slate-200">
-                        {route.origin} → {route.destination}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-400">
-                        Boarding: {route.boardingPoint || "N/A"} · Drop-off:{" "}
-                        {route.dropoffPoint || "N/A"}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        Estimated: {route.estimatedMinutes || "N/A"} minutes
-                      </p>
-
-                      <p className="mt-2 text-sm font-bold text-emerald-300">
-                        Base Price: {formatRwf(route.basePriceRwf)}
-                      </p>
-
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          onClick={() => editRoute(route)}
-                          disabled={loading}
-                          className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  <ListPanel title="Registered Buses">
+                    {filteredOperatorBuses.length === 0 ? (
+                      <EmptyText>No registered buses found.</EmptyText>
+                    ) : (
+                      filteredOperatorBuses.map((bus) => (
+                        <div
+                          key={bus.id}
+                          className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
                         >
-                          Edit Route
-                        </button>
+                          <p className="font-black text-slate-200">
+                            {bus.plateNumber}
+                          </p>
 
-                        <button
-                          onClick={() => deleteRoute(route.id)}
-                          disabled={loading}
-                          className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                          <p className="mt-1 text-xs text-slate-400">
+                            Type: {bus.busType || "N/A"} · Capacity: {bus.capacity} seats
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            Amenities:{" "}
+                            {Array.isArray(bus.amenities)
+                              ? bus.amenities.join(", ") || "N/A"
+                              : "N/A"}
+                          </p>
+
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            <button
+                              onClick={() => editBus(bus)}
+                              disabled={loading}
+                              className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Edit Bus
+                            </button>
+
+                            <button
+                              onClick={() => deleteBus(bus.id)}
+                              disabled={loading}
+                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Delete Bus
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </ListPanel>
+
+                  <Panel title="Create Route">
+                    <SelectField
+                      label="Origin"
+                      value={originChoice}
+                      onChange={(value: string) => {
+                        setOriginChoice(value);
+
+                        if (value !== CUSTOM_LOCATION_VALUE) {
+                          setRouteForm({ ...routeForm, origin: value });
+                          setCustomOrigin("");
+                        }
+                      }}
+                      options={LOCATION_SELECT_OPTIONS}
+                    />
+
+                    {originChoice === CUSTOM_LOCATION_VALUE && (
+                      <Field
+                        label="Custom Origin"
+                        value={customOrigin}
+                        onChange={(value: string) => {
+                          setCustomOrigin(value);
+                          setRouteForm({ ...routeForm, origin: value });
+                        }}
+                        placeholder="Example: Kicukiro Centre, Nyamirambo, Gatuna..."
+                      />
+                    )}
+
+                    <SelectField
+                      label="Destination"
+                      value={destinationChoice}
+                      onChange={(value: string) => {
+                        setDestinationChoice(value);
+
+                        if (value !== CUSTOM_LOCATION_VALUE) {
+                          setRouteForm({ ...routeForm, destination: value });
+                          setCustomDestination("");
+                        }
+                      }}
+                      options={LOCATION_SELECT_OPTIONS}
+                    />
+
+                    {destinationChoice === CUSTOM_LOCATION_VALUE && (
+                      <Field
+                        label="Custom Destination"
+                        value={customDestination}
+                        onChange={(value: string) => {
+                          setCustomDestination(value);
+                          setRouteForm({ ...routeForm, destination: value });
+                        }}
+                        placeholder="Example: Kacyiru, Gatuna, Kampala..."
+                      />
+                    )}
+
+                    <SelectField
+                      label="Boarding Point"
+                      value={boardingPointChoice}
+                      onChange={(value: string) => {
+                        setBoardingPointChoice(value);
+
+                        if (value !== CUSTOM_LOCATION_VALUE) {
+                          setRouteForm({ ...routeForm, boardingPoint: value });
+                          setCustomBoardingPoint("");
+                        }
+                      }}
+                      options={BOARDING_POINT_OPTIONS}
+                    />
+
+                    {boardingPointChoice === CUSTOM_LOCATION_VALUE && (
+                      <Field
+                        label="Custom Boarding Point"
+                        value={customBoardingPoint}
+                        onChange={(value: string) => {
+                          setCustomBoardingPoint(value);
+                          setRouteForm({ ...routeForm, boardingPoint: value });
+                        }}
+                        placeholder="Example: Kicukiro Centre, Rubavu Main Station..."
+                      />
+                    )}
+
+                    <Field
+                      label="Drop-off Point"
+                      value={routeForm.dropoffPoint}
+                      onChange={(value: string) =>
+                        setRouteForm({ ...routeForm, dropoffPoint: value })
+                      }
+                      placeholder="Example: Musanze Main Station"
+                    />
+
+                    <Field
+                      label="Estimated Minutes Optional"
+                      value={routeForm.estimatedMinutes}
+                      onChange={(value: string) =>
+                        setRouteForm({ ...routeForm, estimatedMinutes: value })
+                      }
+                      placeholder="Example: 120"
+                    />
+
+                    <Field
+                      label="Base Price RWF"
+                      value={routeForm.basePriceRwf}
+                      onChange={(value: string) =>
+                        setRouteForm({ ...routeForm, basePriceRwf: value })
+                      }
+                      placeholder="Example: 5000"
+                    />
+
+                    <ActionButton disabled={loading} onClick={createRoute}>
+                      Create Route
+                    </ActionButton>
+                  </Panel>
+
+                  <Field
+                    label="Filter Routes"
+                    value={routeFilter}
+                    onChange={setRouteFilter}
+                    placeholder="Search origin, destination, boarding, price..."
+                  />
+
+                  <ListPanel title="Operational Routes">
+                    {filteredOperatorRoutes.length === 0 ? (
+                      <EmptyText>No operational routes found.</EmptyText>
+                    ) : (
+                      filteredOperatorRoutes.map((route) => (
+                        <div
+                          key={route.id}
+                          className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
                         >
-                          Delete Route
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </ListPanel>
+                          <p className="font-black text-slate-200">
+                            {route.origin} → {route.destination}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-400">
+                            Boarding: {route.boardingPoint || "N/A"} · Drop-off:{" "}
+                            {route.dropoffPoint || "N/A"}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            Estimated: {route.estimatedMinutes || "N/A"} minutes
+                          </p>
+
+                          <p className="mt-2 text-sm font-bold text-emerald-300">
+                            Base Price: {formatRwf(route.basePriceRwf)}
+                          </p>
+
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            <button
+                              onClick={() => editRoute(route)}
+                              disabled={loading}
+                              className="rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Edit Route
+                            </button>
+
+                            <button
+                              onClick={() => deleteRoute(route.id)}
+                              disabled={loading}
+                              className="rounded-xl bg-red-700 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Delete Route
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </ListPanel>
+                </>
+              ) : (
+                <Panel title="Trip Staff Access">
+                  <p className="text-sm font-semibold text-slate-400">
+                    You can publish trips using approved operator routes and buses.
+                    Bus, route, driver, account, and settlement management are only available
+                    to operator admins.
+                  </p>
+                </Panel>
+              )}
             </div>
 
             <div className="space-y-6 lg:col-span-2">
@@ -1911,9 +2237,6 @@ const filteredDrivers = useMemo(() => {
                 </div>
               </Panel>
 
-
-
-
               <div className="grid gap-3 md:grid-cols-2">
                 <Field
                   label="Filter Trips"
@@ -1936,18 +2259,6 @@ const filteredDrivers = useMemo(() => {
                   ]}
                 />
               </div>
-
-
-
-
-
-
-
-
-
-
-
-
 
               <ListPanel title="Upcoming Operational Schedules">
                 {filteredUpcomingOperatorTrips.length === 0 ? (
@@ -1977,6 +2288,23 @@ const filteredDrivers = useMemo(() => {
                           <p className="mt-1 text-xs text-slate-400">
                             Vehicle: {trip.bus?.plateNumber || "N/A"}
                           </p>
+
+                          {/* 14. Upcoming Trip Card metadata injection */}
+                          <p className="mt-1 text-xs text-slate-500">
+                            Created by: {getUserDisplayName(trip.createdByUser)}
+                          </p>
+
+                          {trip.closedByUser && (
+                            <p className="mt-1 text-xs text-amber-300">
+                              Closed by: {getUserDisplayName(trip.closedByUser)}
+                            </p>
+                          )}
+
+                          {trip.cancelledByUser && (
+                            <p className="mt-1 text-xs text-red-300">
+                              Cancelled by: {getUserDisplayName(trip.cancelledByUser)}
+                            </p>
+                          )}
 
                           <p className="mt-1 text-xs font-semibold text-blue-400">
                             Seats: {trip.confirmedCount} confirmed ·{" "}
@@ -2037,6 +2365,11 @@ const filteredDrivers = useMemo(() => {
                       <p className="mt-1 text-xs">
                         Departed: {formatDate(trip.departureTime)} · Tickets Sold:{" "}
                         {trip.confirmedCount}
+                      </p>
+
+                      {/* 14. Past Trip Card metadata injection */}
+                      <p className="mt-1 text-xs">
+                        Created by: {getUserDisplayName(trip.createdByUser)}
                       </p>
                     </div>
                   ))

@@ -3,6 +3,44 @@ import * as bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+async function upsertOperatorMembership({
+  operatorId,
+  userId,
+  role
+}: {
+  operatorId: string;
+  userId: string;
+  role: "OPERATOR_ADMIN" | "TRIP_STAFF" | "DRIVER";
+}) {
+  const existingMembership = await prisma.operatorStaff.findFirst({
+    where: {
+      operatorId,
+      userId
+    }
+  });
+
+  if (existingMembership) {
+    return prisma.operatorStaff.update({
+      where: {
+        id: existingMembership.id
+      },
+      data: {
+        role,
+        isActive: true
+      }
+    });
+  }
+
+  return prisma.operatorStaff.create({
+    data: {
+      operatorId,
+      userId,
+      role,
+      isActive: true
+    }
+  });
+}
+
 async function main() {
   const defaultPassword = "Password123!";
   const passwordHash = await bcrypt.hash(defaultPassword, 10);
@@ -80,33 +118,42 @@ async function main() {
     }
   });
 
-  const existingMembership = await prisma.operatorStaff.findFirst({
+  await upsertOperatorMembership({
+    operatorId: operator.id,
+    userId: operatorAdmin.id,
+    role: "OPERATOR_ADMIN"
+  });
+
+  const tripStaff = await prisma.user.upsert({
     where: {
+      email: "tripstaff1001@example.test"
+    },
+    update: {
+      fullName: "Trip Staff Demo",
+      phoneNumber: "0788777001",
+      role: "TRIP_STAFF",
       operatorId: operator.id,
-      userId: operatorAdmin.id
+      passwordHash,
+      isActive: true,
+      mustChangePassword: false
+    },
+    create: {
+      fullName: "Trip Staff Demo",
+      phoneNumber: "0788777001",
+      email: "tripstaff1001@example.test",
+      role: "TRIP_STAFF",
+      operatorId: operator.id,
+      passwordHash,
+      isActive: true,
+      mustChangePassword: false
     }
   });
 
-  if (existingMembership) {
-    await prisma.operatorStaff.update({
-      where: {
-        id: existingMembership.id
-      },
-      data: {
-        role: "OPERATOR_ADMIN",
-        isActive: true
-      }
-    });
-  } else {
-    await prisma.operatorStaff.create({
-      data: {
-        operatorId: operator.id,
-        userId: operatorAdmin.id,
-        role: "OPERATOR_ADMIN",
-        isActive: true
-      }
-    });
-  }
+  await upsertOperatorMembership({
+    operatorId: operator.id,
+    userId: tripStaff.id,
+    role: "TRIP_STAFF"
+  });
 
   console.log("Seed completed successfully.");
   console.log("");
@@ -118,11 +165,16 @@ async function main() {
   console.log("Email: operator1001@example.test");
   console.log(`Password: ${defaultPassword}`);
   console.log("");
+  console.log("Trip Staff:");
+  console.log("Email: tripstaff1001@example.test");
+  console.log(`Password: ${defaultPassword}`);
+  console.log("");
   console.log("Created/updated records:");
   console.log({
     platformAdminId: platformAdmin.id,
     operatorId: operator.id,
-    operatorAdminId: operatorAdmin.id
+    operatorAdminId: operatorAdmin.id,
+    tripStaffId: tripStaff.id
   });
 }
 
