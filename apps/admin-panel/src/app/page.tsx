@@ -344,6 +344,63 @@ export default function AdminPage() {
   }
 
 
+  function getAuditMetadataRecord(log: AuditLog) {
+    return (log.metadata || {}) as Record<string, unknown>;
+  }
+
+  function getAuditTextValue(value: unknown) {
+    if (value === null || value === undefined || value === "") {
+      return "N/A";
+    }
+
+    if (value instanceof Date) {
+      return formatDate(value.toISOString());
+    }
+
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+
+    return JSON.stringify(value);
+  }
+
+  function getAuditActorLabel(log: AuditLog) {
+    const actor = getAuditActor(log);
+
+    if (!actor) {
+      return log.actorUserId || "System / Unknown";
+    }
+
+    return [
+      actor.name || "Unknown user",
+      actor.email || "",
+      actor.role || "",
+      actor.operatorName || ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  function isTripAuditAction(action: string) {
+    return [
+      "TRIP_CREATED",
+      "TRIP_UPDATED",
+      "TRIP_CLOSED",
+      "TRIP_CANCELLED",
+      "TRIP_BUS_CHANGED"
+    ].includes(action);
+  }
+
+  function getTripAuditTitle(log: AuditLog) {
+    if (log.action === "TRIP_CREATED") return "Trip created";
+    if (log.action === "TRIP_UPDATED") return "Trip updated";
+    if (log.action === "TRIP_CLOSED") return "Trip closed";
+    if (log.action === "TRIP_CANCELLED") return "Trip cancelled";
+    if (log.action === "TRIP_BUS_CHANGED") return "Trip bus changed";
+    return log.action;
+  }
+
+
 
 
   const filteredOperators = useMemo(() => {
@@ -421,6 +478,8 @@ const filteredAuditLogs = useMemo(() => {
         actor?.email || "",
         actor?.role || "",
         actor?.operatorName || "",
+        getAuditActorLabel(log),
+        getTripAuditTitle(log),
         JSON.stringify(getAuditMetadataWithoutActor(log))
       ]
         .join(" ")
@@ -1203,9 +1262,11 @@ const filteredFiscalDocuments = useMemo(() => {
                 onChange={(value: string) => setUserForm({ ...userForm, role: value })}
                 options={[
                   { label: "DRIVER", value: "DRIVER" },
+                  { label: "TRIP_STAFF", value: "TRIP_STAFF" },
                   { label: "OPERATOR_ADMIN", value: "OPERATOR_ADMIN" },
                   { label: "PLATFORM_ADMIN", value: "PLATFORM_ADMIN" }
                 ]}
+                
               />
 
               {userForm.role !== "PLATFORM_ADMIN" && (
@@ -1438,62 +1499,160 @@ const filteredFiscalDocuments = useMemo(() => {
                 </thead>
 
                 <tbody>
-                  {filteredAuditLogs.map((log) => (
-                    <tr
-                      key={log.id}
-                      className="border-t border-zinc-800 text-sm text-zinc-200"
-                    >
-                      <td className="px-4 py-4 text-zinc-400">
-                        {formatDate(log.createdAt)}
-                      </td>
+                  {filteredAuditLogs.map((log) => {
+                    const metadata = getAuditMetadataRecord(log);
+                    const cleanMetadata = getAuditMetadataWithoutActor(log);
+                    const isTripAudit = isTripAuditAction(log.action);
 
-                      <td className="px-4 py-4">
-                        <span className="rounded-full bg-zinc-800 px-3 py-1 text-xs font-bold">
-                          {log.action}
-                        </span>
-                      </td>
+                    return (
+                      <tr
+                        key={log.id}
+                        className="border-t border-zinc-800 text-sm text-zinc-200"
+                      >
+                        <td className="px-4 py-4 text-zinc-400">
+                          {formatDate(log.createdAt)}
+                        </td>
 
-                      <td className="px-4 py-4 font-semibold">{log.entityType}</td>
-
-                      <td className="px-4 py-4 text-xs text-zinc-500">
-                        {log.entityId || "N/A"}
-                      </td>
-
-                      <td className="px-4 py-4 text-xs">
-                        {getAuditActor(log) ? (
-                          <div className="space-y-1">
-                            <p className="font-bold text-zinc-200">
-                              {getAuditActor(log)?.name || "Unknown user"}
-                            </p>
-
-                            <p className="text-zinc-500">
-                              Email: {getAuditActor(log)?.email || "N/A"}
-                            </p>
-
-                            <p className="text-zinc-500">
-                              Role: {getAuditActor(log)?.role || "N/A"}
-                            </p>
-
-                            {getAuditActor(log)?.operatorName && (
-                              <p className="text-zinc-500">
-                                Operator: {getAuditActor(log)?.operatorName}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-zinc-500">
-                            {log.actorUserId || "System"}
+                        <td className="px-4 py-4">
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              isTripAudit
+                                ? "bg-blue-900 text-blue-100"
+                                : "bg-zinc-800 text-zinc-200"
+                            }`}
+                          >
+                            {log.action}
                           </span>
-                        )}
-                      </td>
+                        </td>
 
-                      <td className="px-4 py-4">
-                        <pre className="max-w-md overflow-x-auto rounded-xl bg-zinc-950 p-3 text-xs text-zinc-300">
-                          {JSON.stringify(getAuditMetadataWithoutActor(log), null, 2)}
-                        </pre>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="px-4 py-4">{log.entityType}</td>
+
+                        <td className="px-4 py-4 text-xs text-zinc-500">
+                          {log.entityId || "N/A"}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="font-bold text-zinc-100">
+                            {getAuditActorLabel(log)}
+                          </div>
+
+                          {log.actorUserId && (
+                            <div className="mt-1 text-xs text-zinc-500">
+                              User ID: {log.actorUserId}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          {isTripAudit ? (
+                            <div className="space-y-2 rounded-xl bg-zinc-950 p-3 text-xs">
+                              <div className="font-black text-blue-200">
+                                {getTripAuditTitle(log)}
+                              </div>
+
+                              <div className="grid gap-2 md:grid-cols-2">
+                                <div>
+                                  <span className="text-zinc-500">Action time</span>
+                                  <div className="font-bold text-zinc-200">
+                                    {formatDate(log.createdAt)}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="text-zinc-500">Operator ID</span>
+                                  <div className="font-bold text-zinc-200">
+                                    {getAuditTextValue(metadata.operatorId)}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="text-zinc-500">Route ID</span>
+                                  <div className="font-bold text-zinc-200">
+                                    {getAuditTextValue(metadata.routeId)}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <span className="text-zinc-500">Bus ID</span>
+                                  <div className="font-bold text-zinc-200">
+                                    {getAuditTextValue(metadata.busId)}
+                                  </div>
+                                </div>
+
+                                {"status" in metadata && (
+                                  <div>
+                                    <span className="text-zinc-500">Status</span>
+                                    <div className="font-bold text-zinc-200">
+                                      {getAuditTextValue(metadata.status)}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {"reason" in metadata && (
+                                  <div>
+                                    <span className="text-zinc-500">Reason</span>
+                                    <div className="font-bold text-red-200">
+                                      {getAuditTextValue(metadata.reason)}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {"departureTime" in metadata && (
+                                  <div>
+                                    <span className="text-zinc-500">Departure</span>
+                                    <div className="font-bold text-zinc-200">
+                                      {getAuditTextValue(metadata.departureTime)}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {"priceRwf" in metadata && (
+                                  <div>
+                                    <span className="text-zinc-500">Price</span>
+                                    <div className="font-bold text-emerald-300">
+                                      {formatRwf(Number(metadata.priceRwf || 0))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {"platformSeatCapacity" in metadata && (
+                                  <div>
+                                    <span className="text-zinc-500">K-BUS seats</span>
+                                    <div className="font-bold text-zinc-200">
+                                      {getAuditTextValue(metadata.platformSeatCapacity)}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {"confirmedCount" in metadata && (
+                                  <div>
+                                    <span className="text-zinc-500">Confirmed tickets</span>
+                                    <div className="font-bold text-zinc-200">
+                                      {getAuditTextValue(metadata.confirmedCount)}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+
+                              <details className="mt-2">
+                                <summary className="cursor-pointer font-bold text-zinc-400">
+                                  View raw metadata
+                                </summary>
+
+                                <pre className="mt-2 max-w-lg whitespace-pre-wrap rounded-xl bg-black/40 p-3 text-[11px] text-zinc-300">
+                                  {JSON.stringify(cleanMetadata, null, 2)}
+                                </pre>
+                              </details>
+                            </div>
+                          ) : (
+                            <pre className="max-w-lg whitespace-pre-wrap rounded-xl bg-zinc-950 p-3 text-xs text-zinc-300">
+                              {JSON.stringify(cleanMetadata, null, 2)}
+                            </pre>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
 
                   {filteredAuditLogs.length === 0 && (
                     <tr>

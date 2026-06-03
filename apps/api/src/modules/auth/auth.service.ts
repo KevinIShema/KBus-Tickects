@@ -41,7 +41,7 @@ export class AuthService {
     }
 
     if (
-      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER") &&
+      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF") &&
       !dto.operatorId
     ) {
       throw new BadRequestException("operatorId is required for operator staff");
@@ -76,7 +76,7 @@ export class AuthService {
 
     if (
       dto.operatorId &&
-      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER")
+      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF")
     ) {
       await this.prisma.operatorStaff.upsert({
         where: {
@@ -261,7 +261,7 @@ export class AuthService {
   }
 
   private async getMembershipInfo(userId: string, role: string) {
-    if (role !== "OPERATOR_ADMIN" && role !== "DRIVER") {
+    if (role !== "OPERATOR_ADMIN" && role !== "DRIVER" && role !== "TRIP_STAFF") {
       return {
         activeOperatorId: null,
         memberships: []

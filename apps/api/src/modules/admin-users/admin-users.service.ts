@@ -44,7 +44,7 @@ export class AdminUsersService {
 
   async create(dto: AdminCreateUserDto, actor: AuthUserPayload) {
     if (
-      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER") &&
+      dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF" &&
       !dto.operatorId
     ) {
       throw new BadRequestException("operatorId is required for operator users and drivers");

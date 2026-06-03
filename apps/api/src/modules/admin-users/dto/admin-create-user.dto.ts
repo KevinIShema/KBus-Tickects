@@ -3,6 +3,7 @@
 export enum AdminCreateUserRole {
   PLATFORM_ADMIN = "PLATFORM_ADMIN",
   OPERATOR_ADMIN = "OPERATOR_ADMIN",
+  TRIP_STAFF = "TRIP_STAFF",
   DRIVER = "DRIVER"
 }
 

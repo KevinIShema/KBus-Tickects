@@ -4,7 +4,7 @@ import {
   PrimaryButton,
   TextField
 } from "./src/components";
-
+import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
@@ -27,6 +27,9 @@ const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
+
+const PASSENGER_TOKEN_KEY = "kbus_passenger_token";
+const PASSENGER_USER_KEY = "kbus_passenger_user";
 
 type AppStep = "SEARCH" | "CHECKOUT" | "TICKET";
 
@@ -313,6 +316,7 @@ export default function App() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [lookingUpTicket, setLookingUpTicket] = useState(false);
 
+
   const [searchMessage, setSearchMessage] = useState("");
   const [searchMessageType, setSearchMessageType] = useState<
     "INFO" | "SUCCESS" | "ERROR"
@@ -325,7 +329,7 @@ export default function App() {
   const [customOrigin, setCustomOrigin] = useState("");
   const [customDestination, setCustomDestination] = useState("");
 
-
+  const [restoringPassengerSession, setRestoringPassengerSession] = useState(true);
   const [passengerToken, setPassengerToken] = useState("");
   const [passengerUser, setPassengerUser] = useState<PassengerUser | null>(null);
   const [authMode, setAuthMode] = useState<"LOGIN" | "REGISTER">("LOGIN");
@@ -700,6 +704,10 @@ export default function App() {
 
       setPassengerToken(result.accessToken);
       setPassengerUser(result.user);
+
+      await SecureStore.setItemAsync(PASSENGER_TOKEN_KEY, result.accessToken);
+      await SecureStore.setItemAsync(PASSENGER_USER_KEY, JSON.stringify(result.user));
+
       setProfileForm({
         fullName: result.user.fullName || "",
         phoneNumber: result.user.phoneNumber,
@@ -712,6 +720,43 @@ export default function App() {
     } catch (error) {
       setSearchMessageType("ERROR");
       setSearchMessage(error instanceof Error ? error.message : "Login failed.");
+    }
+  }
+
+  async function restorePassengerSession() {
+    try {
+      const savedToken = await SecureStore.getItemAsync(PASSENGER_TOKEN_KEY);
+      const savedUserJson = await SecureStore.getItemAsync(PASSENGER_USER_KEY);
+
+      if (!savedToken || !savedUserJson) {
+        return;
+      }
+
+      const savedUser = JSON.parse(savedUserJson) as PassengerUser;
+
+      const currentUser = await passengerRequest<PassengerUser>(
+        "/api/passengers/me",
+        undefined,
+        savedToken
+      );
+
+      setPassengerToken(savedToken);
+      setPassengerUser(currentUser);
+      setProfileForm({
+        fullName: currentUser.fullName || "",
+        phoneNumber: currentUser.phoneNumber,
+        email: currentUser.email || ""
+      });
+
+      await loadMyTickets(savedToken);
+    } catch {
+      await SecureStore.deleteItemAsync(PASSENGER_TOKEN_KEY);
+      await SecureStore.deleteItemAsync(PASSENGER_USER_KEY);
+      setPassengerToken("");
+      setPassengerUser(null);
+      setMyTickets([]);
+    } finally {
+      setRestoringPassengerSession(false);
     }
   }
 
@@ -758,6 +803,10 @@ export default function App() {
 
       setPassengerToken(result.accessToken);
       setPassengerUser(result.user);
+
+      await SecureStore.setItemAsync(PASSENGER_TOKEN_KEY, result.accessToken);
+      await SecureStore.setItemAsync(PASSENGER_USER_KEY, JSON.stringify(result.user));
+      
       setProfileForm({
         fullName: result.user.fullName || "",
         phoneNumber: result.user.phoneNumber,
@@ -776,9 +825,15 @@ export default function App() {
   }
 
   useEffect(() => {
+    restorePassengerSession();
+  }, []);
+
+
+  useEffect(() => {
     if (!searchMessage) {
       return;
     }
+
 
     const timeout = setTimeout(() => {
       setSearchMessage("");
@@ -809,6 +864,9 @@ export default function App() {
       );
 
       setPassengerUser(updatedUser);
+      await SecureStore.setItemAsync(PASSENGER_USER_KEY, JSON.stringify(updatedUser));
+
+    
       setProfileForm({
         fullName: updatedUser.fullName || "",
         phoneNumber: updatedUser.phoneNumber,
@@ -942,7 +1000,12 @@ export default function App() {
 
 
 
-  function logoutPassenger() {
+  async function logoutPassenger() {
+
+    await SecureStore.deleteItemAsync(PASSENGER_TOKEN_KEY);
+    await SecureStore.deleteItemAsync(PASSENGER_USER_KEY);
+
+
     setPassengerToken("");
     setPassengerUser(null);
     setMyTickets([]);
