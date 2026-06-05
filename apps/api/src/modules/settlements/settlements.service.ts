@@ -24,6 +24,7 @@ export class SettlementsService {
         createdAt: "desc"
       },
       include: {
+        operator: true,
         booking: {
           select: {
             id: true,
@@ -75,25 +76,40 @@ export class SettlementsService {
         platformInvoiceCount: platformInvoices.length,
         fiscalDocumentCount: fiscalDocuments.length
       },
-      recentDocuments: fiscalDocuments.slice(0, 20).map((doc) => ({
-        id: doc.id,
-        bookingRef: doc.booking.bookingRef,
-        passengerName: doc.booking.passengerName,
-        documentType: doc.documentType,
-        status: doc.status,
-        sellerName: doc.sellerName,
-        sellerTin: doc.sellerTin,
-        buyerName: doc.buyerName,
-        buyerTin: doc.buyerTin,
-        itemName: doc.itemName,
-        grossAmountRwf: doc.grossAmountRwf,
-        vatAmountRwf: doc.vatAmountRwf,
-        taxCategory: doc.taxCategory,
-        platformCommissionRwf: doc.platformCommissionRwf,
-        operatorPayoutRwf: doc.operatorPayoutRwf,
-        mockInvoiceNumber: doc.mockInvoiceNumber,
-        verificationCode: doc.verificationCode,
-        createdAt: doc.createdAt
+      recentDocuments: fiscalDocuments.map((document) => ({
+        id: document.id,
+        operatorId: document.operatorId,
+        operatorName:
+          document.operator?.tradingName || document.operator?.legalName || "N/A",
+        bookingRef: document.booking.bookingRef,
+        passengerName: document.booking.passengerName,
+        documentType: document.documentType,
+        status: document.status,
+
+        sellerName: document.sellerName,
+        sellerTin: document.sellerTin,
+        buyerName: document.buyerName,
+        buyerTin: document.buyerTin,
+
+        grossAmountRwf: document.grossAmountRwf,
+        vatAmountRwf: document.vatAmountRwf,
+        taxCategory: document.taxCategory,
+
+        mockInvoiceNumber: document.mockInvoiceNumber,
+        verificationCode: document.verificationCode,
+
+        officialReceiptNumber: document.officialReceiptNumber,
+        externalFiscalRef: document.externalFiscalRef,
+        fiscalQrCode: document.fiscalQrCode,
+        verificationUrl: document.verificationUrl,
+        issuedAt: document.issuedAt,
+        failureReason: document.failureReason,
+
+        rawRequest: document.rawRequest,
+        rawResponse: document.rawResponse,
+
+        createdAt: document.createdAt,
+        updatedAt: document.updatedAt
       }))
     };
   }

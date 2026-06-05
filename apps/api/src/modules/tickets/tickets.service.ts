@@ -461,6 +461,8 @@ export class TicketsService {
               sellerName: receipt.sellerName,
               sellerTin: receipt.sellerTin,
               amountRwf: receipt.grossAmountRwf,
+              ebmReceiptNumber: receipt?.officialReceiptNumber || receipt?.mockInvoiceNumber || null,
+              ebmIssuedAt: receipt?.issuedAt || receipt?.createdAt || null,
               taxCategory: receipt.taxCategory
             }
           : null,

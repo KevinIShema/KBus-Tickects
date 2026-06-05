@@ -1,3 +1,6 @@
+// 
+
+
 import {
   InitiatePaymentInput,
   InitiatePaymentResult,
@@ -15,8 +18,13 @@ export class MockPaymentProvider implements PaymentProvider {
     return {
       provider: this.name,
       providerReference: `MOCK-PAY-${input.bookingId}-${Date.now()}`,
-      status: "SUCCESS",
-      message: "Mock payment completed successfully."
+      status: "SUCCESSFUL",
+      message: "Mock payment completed successfully.",
+      rawResponse: {
+        bookingId: input.bookingId,
+        phoneNumber: input.phoneNumber,
+        amountRwf: input.amountRwf
+      }
     };
   }
 
@@ -25,8 +33,11 @@ export class MockPaymentProvider implements PaymentProvider {
   ): Promise<VerifyPaymentResult> {
     return {
       providerReference: input.providerReference,
-      status: "SUCCESS",
-      message: "Mock payment verified successfully."
+      status: "SUCCESSFUL",
+      message: "Mock payment verified successfully.",
+      rawResponse: {
+        providerReference: input.providerReference
+      }
     };
   }
 }

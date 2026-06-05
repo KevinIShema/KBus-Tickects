@@ -39,6 +39,14 @@ export class OperatorsController {
   findOne(@Param("id") id: string) {
     return this.operatorsService.findOne(id);
   }
+  
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("me/fiscal-documents")
+  @Roles("OPERATOR_ADMIN", "TRIP_STAFF")
+  findMyFiscalDocuments(@CurrentUser() user: AuthUserPayload) {
+    return this.operatorsService.findMyFiscalDocuments(user);
+  }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("PLATFORM_ADMIN")

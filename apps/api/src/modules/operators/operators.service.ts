@@ -1,4 +1,4 @@
-﻿import { Injectable, NotFoundException } from "@nestjs/common";
+﻿import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -31,6 +31,58 @@ export class OperatorsService {
     });
 
     return operator;
+  }
+
+  async findMyFiscalDocuments(user: AuthUserPayload) {
+    if (!user) {
+      throw new ForbiddenException("Missing authenticated user");
+    }
+
+    if (user.role !== "OPERATOR_ADMIN" && user.role !== "TRIP_STAFF") {
+      throw new ForbiddenException("Only operator users can view fiscal documents");
+    }
+
+    if (!user.operatorId) {
+      throw new ForbiddenException("User is not linked to an operator");
+    }
+
+    return this.prisma.fiscalDocument.findMany({
+      where: {
+        operatorId: user.operatorId
+      },
+      include: {
+        booking: {
+          select: {
+            id: true,
+            bookingRef: true,
+            bookingNumber: true,
+            passengerName: true,
+            phoneNumber: true,
+            totalAmountRwf: true,
+            status: true,
+            createdAt: true,
+            trip: {
+              select: {
+                id: true,
+                departureTime: true,
+                route: {
+                  select: {
+                    origin: true,
+                    destination: true,
+                    boardingPoint: true,
+                    dropoffPoint: true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: 200
+    });
   }
 
   findAll() {

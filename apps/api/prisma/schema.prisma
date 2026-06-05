@@ -80,12 +80,18 @@ model User {
 
   bookings    Booking[]
   ticketScans TicketScan[] @relation("ScannedByUser")
-  
-  createdBuses  Bus[]   @relation("BusCreatedBy")
-  createdRoutes Route[] @relation("RouteCreatedBy")
-  createdTrips   Trip[] @relation("TripCreatedBy")
-  closedTrips    Trip[] @relation("TripClosedBy")
-  cancelledTrips Trip[] @relation("TripCancelledBy")
+
+  createdOperatorPaymentAccounts OperatorPaymentAccount[] @relation("OperatorPaymentAccountCreatedBy")
+  recordedCommissionPayments     CommissionPayment[]      @relation("CommissionPaymentRecordedBy")
+  refundRequestsCreated          Refund[]                 @relation("RefundRequestedBy")
+  refundRequestsApproved         Refund[]                 @relation("RefundApprovedBy")
+  refundRequestsProcessed        Refund[]                 @relation("RefundProcessedBy")
+
+  createdBuses   Bus[]   @relation("BusCreatedBy")
+  createdRoutes  Route[] @relation("RouteCreatedBy")
+  createdTrips   Trip[]  @relation("TripCreatedBy")
+  closedTrips    Trip[]  @relation("TripClosedBy")
+  cancelledTrips Trip[]  @relation("TripCancelledBy")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -111,6 +117,11 @@ model Operator {
   fiscalDocuments  FiscalDocument[]
   staffMemberships OperatorStaff[]
 
+  paymentAccounts    OperatorPaymentAccount[]
+  payments           Payment[]
+  refunds            Refund[]
+  commissionInvoices CommissionInvoice[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -128,11 +139,10 @@ model Bus {
 
   trips Trip[]
 
-
   createdByUserId String?
-  createdByUser   User? @relation("BusCreatedBy", fields: [createdByUserId], references: [id])
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdByUser   User?    @relation("BusCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@unique([operatorId, plateNumber])
   @@index([createdByUserId])
@@ -144,7 +154,7 @@ model Route {
   operator   Operator @relation(fields: [operatorId], references: [id])
 
   createdByUserId String?
-  createdByUser   User? @relation("RouteCreatedBy", fields: [createdByUserId], references: [id])
+  createdByUser   User?   @relation("RouteCreatedBy", fields: [createdByUserId], references: [id])
 
   origin                  String
   originNormalized        String?
@@ -190,13 +200,13 @@ model Trip {
   cancellationReason String?
 
   createdByUserId String?
-  createdByUser   User? @relation("TripCreatedBy", fields: [createdByUserId], references: [id])
+  createdByUser   User?   @relation("TripCreatedBy", fields: [createdByUserId], references: [id])
 
   closedByUserId String?
-  closedByUser   User? @relation("TripClosedBy", fields: [closedByUserId], references: [id])
+  closedByUser   User?   @relation("TripClosedBy", fields: [closedByUserId], references: [id])
 
   cancelledByUserId String?
-  cancelledByUser   User? @relation("TripCancelledBy", fields: [cancelledByUserId], references: [id])
+  cancelledByUser   User?   @relation("TripCancelledBy", fields: [cancelledByUserId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -251,11 +261,12 @@ model Booking {
   totalAmountRwf Int
   status         BookingStatus @default(PENDING_PAYMENT)
 
-  payment         Payment?
-  ticket          Ticket?
-  ebmReceipt      EbmReceipt?
-  refund          Refund?
-  fiscalDocuments FiscalDocument[]
+  payment                Payment?
+  ticket                 Ticket?
+  ebmReceipt             EbmReceipt?
+  refund                 Refund?
+  commissionInvoiceLines CommissionInvoiceLine[]
+  fiscalDocuments        FiscalDocument[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -269,15 +280,45 @@ model Payment {
   bookingId String  @unique
   booking   Booking @relation(fields: [bookingId], references: [id])
 
-  provider    String
-  providerRef String?       @unique
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  operatorPaymentAccountId String?
+  operatorPaymentAccount   OperatorPaymentAccount? @relation(fields: [operatorPaymentAccountId], references: [id])
+
+  provider       String
+  settlementMode PaymentSettlementMode @default(DIRECT_TO_OPERATOR)
+
+  providerRef       String? @unique
+  externalReference String? @unique
+
   phoneNumber String
   amountRwf   Int
   status      PaymentStatus @default(PENDING)
+
+  receiverLabel String?
+  receiverPhone String?
+  receiverCode  String?
+
+  rawRequest  Json?
   rawResponse Json?
+  rawCallback Json?
+  rawStatus   Json?
+
+  confirmedAt DateTime?
+  failedAt    DateTime?
+  expiresAt   DateTime?
+
+  commissionInvoiceLines CommissionInvoiceLine[]
+  refunds                Refund[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([operatorPaymentAccountId])
+  @@index([status])
+  @@index([provider])
 }
 
 model Ticket {
@@ -294,7 +335,8 @@ model Ticket {
   status       TicketStatus @default(VALID)
   usedAt       DateTime?
 
-  scans TicketScan[]
+  scans                  TicketScan[]
+  commissionInvoiceLines CommissionInvoiceLine[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -335,13 +377,44 @@ model Refund {
   bookingId String  @unique
   booking   Booking @relation(fields: [bookingId], references: [id])
 
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+
   amountRwf   Int
   reason      String
   providerRef String?
   status      String  @default("PENDING")
 
+  passengerName  String?
+  passengerPhone String?
+
+  operatorDecisionNote String?
+  adminNote            String?
+
+  requestedByUserId String?
+  requestedByUser   User?   @relation("RefundRequestedBy", fields: [requestedByUserId], references: [id])
+
+  approvedByUserId String?
+  approvedByUser   User?   @relation("RefundApprovedBy", fields: [approvedByUserId], references: [id])
+
+  processedByUserId String?
+  processedByUser   User?   @relation("RefundProcessedBy", fields: [processedByUserId], references: [id])
+
+  requestedAt DateTime  @default(now())
+  approvedAt  DateTime?
+  processedAt DateTime?
+  refundedAt  DateTime?
+  rejectedAt  DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([paymentId])
+  @@index([status])
 }
 
 model Payout {
@@ -356,6 +429,134 @@ model Payout {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model CommissionInvoice {
+  id String @id @default(cuid())
+
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  invoiceNumber String @unique
+
+  periodStart DateTime
+  periodEnd   DateTime
+  dueDate     DateTime?
+
+  grossSalesRwf       Int
+  refundedSalesRwf    Int @default(0)
+  netSalesRwf         Int
+  ticketCount         Int
+  refundedTicketCount Int @default(0)
+
+  commissionRate       Decimal @db.Decimal(5, 2)
+  commissionAmountRwf  Int
+  amountPaidRwf        Int     @default(0)
+  outstandingAmountRwf Int
+
+  status CommissionInvoiceStatus @default(DRAFT)
+
+  notes String?
+
+  lines    CommissionInvoiceLine[]
+  payments CommissionPayment[]
+
+  issuedAt DateTime?
+  sentAt   DateTime?
+  paidAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([status])
+  @@index([periodStart, periodEnd])
+}
+
+model CommissionInvoiceLine {
+  id String @id @default(cuid())
+
+  invoiceId String
+  invoice   CommissionInvoice @relation(fields: [invoiceId], references: [id])
+
+  bookingId String?
+  booking   Booking? @relation(fields: [bookingId], references: [id])
+
+  ticketId String?
+  ticket   Ticket? @relation(fields: [ticketId], references: [id])
+
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+
+  fareAmountRwf       Int
+  commissionRate      Decimal @db.Decimal(5, 2)
+  commissionAmountRwf Int
+
+  isRefunded Boolean   @default(false)
+  refundedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([bookingId])
+  @@index([ticketId])
+  @@index([paymentId])
+}
+
+model CommissionPayment {
+  id String @id @default(cuid())
+
+  invoiceId String
+  invoice   CommissionInvoice @relation(fields: [invoiceId], references: [id])
+
+  amountRwf Int
+  method    CommissionPaymentMethod
+  reference String?
+  notes     String?
+
+  receivedAt DateTime @default(now())
+
+  recordedByUserId String?
+  recordedByUser   User?   @relation("CommissionPaymentRecordedBy", fields: [recordedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([recordedByUserId])
+}
+
+model OperatorPaymentAccount {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  provider       String
+  accountType    OperatorPaymentAccountType
+  settlementMode PaymentSettlementMode      @default(DIRECT_TO_OPERATOR)
+
+  accountName     String?
+  phoneNumber     String?
+  merchantCode    String?
+  bankName        String?
+  bankAccountNo   String?
+  subMerchantId   String?
+  manualReference String?
+
+  isVerified Boolean @default(false)
+  isDefault  Boolean @default(false)
+  isActive   Boolean @default(true)
+
+  createdByUserId String?
+  createdByUser   User?   @relation("OperatorPaymentAccountCreatedBy", fields: [createdByUserId], references: [id])
+
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([provider])
+  @@index([createdByUserId])
 }
 
 model AuditLog {
@@ -414,6 +615,13 @@ model FiscalDocument {
 
   mockInvoiceNumber String @unique
   verificationCode  String @unique
+
+  officialReceiptNumber String?
+  externalFiscalRef     String?
+  fiscalQrCode          String?
+  verificationUrl       String?
+  issuedAt              DateTime?
+  failureReason         String?
 
   rawRequest  Json?
   rawResponse Json?
@@ -495,4 +703,35 @@ model NotificationLog {
   @@index([recipient])
   @@index([status])
   @@index([entityType, entityId])
+}
+
+enum PaymentSettlementMode {
+  DIRECT_TO_OPERATOR
+  PLATFORM_WALLET
+}
+
+enum OperatorPaymentAccountType {
+  MOMO_PHONE
+  MOMO_MERCHANT_CODE
+  BANK_ACCOUNT
+  PROVIDER_SUB_MERCHANT
+  MANUAL_REFERENCE
+}
+
+enum CommissionInvoiceStatus {
+  DRAFT
+  ISSUED
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum CommissionPaymentMethod {
+  MTN_MOMO
+  AIRTEL_MONEY
+  BANK
+  CASH
+  MANUAL
 }

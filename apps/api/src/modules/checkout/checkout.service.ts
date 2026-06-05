@@ -120,6 +120,14 @@ export class CheckoutService {
         throw new NotFoundException("Operator not found");
       }
 
+      const operatorPaymentAccount = await tx.operatorPaymentAccount.findFirst({
+        where: {
+          operatorId: trip.operatorId,
+          isActive: true,
+          isDefault: true
+        }
+      });
+
       const fullTrip = await tx.trip.findUnique({
         where: {
           id: trip.id
@@ -151,7 +159,7 @@ export class CheckoutService {
       const ticketRef = this.generateReference("TKT-INT");
 
       const publicNumbers = await this.generateDailyPublicNumbers(tx);
-      const passengerCount = 1;
+      const passengerCount = seatHold.passengerCount;
 
       const booking = await tx.booking.create({
         data: {
@@ -176,14 +184,59 @@ export class CheckoutService {
         description: `K-BUS ticket payment for booking ${booking.bookingNumber}`
       });
 
+      const mappedPaymentStatus = this.mapPaymentStatus(paymentResult.status);
+
       const payment = await tx.payment.create({
         data: {
           bookingId: booking.id,
+          operatorId: trip.operatorId,
+          operatorPaymentAccountId: operatorPaymentAccount?.id,
           phoneNumber: booking.phoneNumber,
           provider: paymentResult.provider,
           providerRef: paymentResult.providerReference,
+          externalReference: `KBUS-${booking.bookingNumber}`,
+          settlementMode: "DIRECT_TO_OPERATOR",
           amountRwf: booking.totalAmountRwf,
-          status: this.mapPaymentStatus(paymentResult.status)
+          status: mappedPaymentStatus,
+          receiverLabel:
+            operatorPaymentAccount?.accountName ||
+            operator.tradingName ||
+            operator.legalName,
+          receiverPhone: operatorPaymentAccount?.phoneNumber,
+          receiverCode:
+            operatorPaymentAccount?.merchantCode ||
+            operatorPaymentAccount?.subMerchantId ||
+            operatorPaymentAccount?.manualReference,
+          rawResponse: {
+            message: paymentResult.message,
+            provider: paymentResult.provider,
+            providerReference: paymentResult.providerReference,
+            status: paymentResult.status,
+            providerRawResponse: paymentResult.rawResponse || null
+          },
+          
+          confirmedAt:
+            mappedPaymentStatus === PaymentStatus.SUCCESSFUL ? now : undefined,
+          failedAt: mappedPaymentStatus === PaymentStatus.FAILED ? now : undefined
+        }
+      });
+
+
+
+      if (mappedPaymentStatus !== PaymentStatus.SUCCESSFUL) {
+        return {
+          message: "Payment is pending",
+          booking,
+          payment
+        };
+      }
+
+      const confirmedBooking = await tx.booking.update({
+        where: {
+          id: booking.id
+        },
+        data: {
+          status: BookingStatus.CONFIRMED
         }
       });
 
@@ -194,15 +247,15 @@ export class CheckoutService {
       });
 
       const ticket = await tx.ticket.create({
-      data: {
-        bookingId: booking.id,
-        tripId: trip.id,
-        ticketRef,
-        ticketNumber: publicNumbers.ticketNumber,
-        qrPayload: ticketRef,
-        status: "VALID"
-      }
-    });
+        data: {
+          bookingId: booking.id,
+          tripId: trip.id,
+          ticketRef,
+          ticketNumber: publicNumbers.ticketNumber,
+          qrPayload,
+          status: TicketStatus.VALID
+        }
+      });
 
       const passengerReceiptProviderResult =
         await this.fiscalService.issueDocument({
@@ -234,7 +287,16 @@ export class CheckoutService {
           platformCommissionRwf: 0,
           operatorPayoutRwf: booking.totalAmountRwf,
           mockInvoiceNumber: passengerReceiptProviderResult.invoiceNumber,
-          verificationCode: passengerReceiptProviderResult.verificationCode
+          verificationCode: passengerReceiptProviderResult.verificationCode,
+          officialReceiptNumber: passengerReceiptProviderResult.invoiceNumber,
+          issuedAt: now,
+          rawRequest: {
+            bookingId: booking.id,
+            operatorId: trip.operatorId,
+            documentType: "OPERATOR_PASSENGER_RECEIPT",
+            ticketNumber: publicNumbers.ticketNumber
+          },
+          rawResponse: passengerReceiptProviderResult
         }
       });
 
@@ -268,7 +330,16 @@ export class CheckoutService {
           platformCommissionRwf,
           operatorPayoutRwf,
           mockInvoiceNumber: platformInvoiceProviderResult.invoiceNumber,
-          verificationCode: platformInvoiceProviderResult.verificationCode
+          verificationCode: platformInvoiceProviderResult.verificationCode,
+          officialReceiptNumber: platformInvoiceProviderResult.invoiceNumber,
+          issuedAt: now,
+          rawRequest: {
+            bookingId: booking.id,
+            operatorId: trip.operatorId,  
+            documentType: "PLATFORM_COMMISSION_INVOICE",
+            ticketNumber: publicNumbers.ticketNumber
+          },
+          rawResponse: platformInvoiceProviderResult
         }
       });
 
@@ -328,25 +399,30 @@ export class CheckoutService {
 
       return {
         message: "Checkout completed successfully",
-        booking,
+        booking: confirmedBooking,
         payment,
         ticket,
         passengerReceipt: {
-          invoiceNumber: passengerReceipt.mockInvoiceNumber,
-          verificationCode: passengerReceipt.verificationCode,
+          invoiceNumber:
+            passengerReceipt.officialReceiptNumber ||
+            passengerReceipt.mockInvoiceNumber,
+          officialReceiptNumber: passengerReceipt.officialReceiptNumber,
+          issuedAt: passengerReceipt.issuedAt,
           sellerName: passengerReceipt.sellerName,
-          sellerTin: passengerReceipt.sellerTin,
-          amountRwf: passengerReceipt.grossAmountRwf,
-          taxCategory: passengerReceipt.taxCategory
+          amountRwf: passengerReceipt.grossAmountRwf
         },
-        platformInvoice: {
-          invoiceNumber: platformInvoice.mockInvoiceNumber,
-          verificationCode: platformInvoice.verificationCode,
-          sellerName: platformInvoice.sellerName,
-          sellerTin: platformInvoice.sellerTin,
-          amountRwf: platformInvoice.grossAmountRwf,
-          taxCategory: platformInvoice.taxCategory
-        },
+
+        // platformInvoice: {
+        //   invoiceNumber: platformInvoice.mockInvoiceNumber,
+        //   verificationCode: platformInvoice.verificationCode,
+        //   sellerName: platformInvoice.sellerName,
+        //   sellerTin: platformInvoice.sellerTin,
+        //   amountRwf: platformInvoice.grossAmountRwf,
+        //   taxCategory: platformInvoice.taxCategory
+        // },
+
+
+
         passengerTicket: {
           ticketNumber: ticket.ticketNumber,
           bookingNumber: booking.bookingNumber,
@@ -376,13 +452,14 @@ export class CheckoutService {
             phoneNumber: fullTrip.operator.phoneNumber
           },
           operatorReceipt: {
-            receiptNumber: passengerReceipt.mockInvoiceNumber,
-            verificationCode: passengerReceipt.verificationCode,
+            receiptNumber:
+              passengerReceipt.officialReceiptNumber ||
+              passengerReceipt.mockInvoiceNumber,
+            issuedAt: passengerReceipt.issuedAt,
             sellerName: passengerReceipt.sellerName,
-            sellerTin: passengerReceipt.sellerTin,
-            amountRwf: passengerReceipt.grossAmountRwf,
-            taxCategory: passengerReceipt.taxCategory
+            amountRwf: passengerReceipt.grossAmountRwf
           },
+
           smsFallback: {
             phoneNumber: booking.phoneNumber,
             message: smsFallbackMessage
@@ -392,8 +469,10 @@ export class CheckoutService {
     });
   }
 
-  private mapPaymentStatus(status: "PENDING" | "SUCCESS" | "FAILED") {
-    if (status === "SUCCESS") {
+  private mapPaymentStatus(
+    status: "PENDING" | "SUCCESS" | "SUCCESSFUL" | "FAILED"
+  ) {
+    if (status === "SUCCESSFUL" || status === "SUCCESS") {
       return PaymentStatus.SUCCESSFUL;
     }
 

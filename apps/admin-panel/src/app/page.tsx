@@ -79,6 +79,17 @@ type AdminSettlementOverview = {
     mockInvoiceNumber: string;
     verificationCode: string;
     createdAt: string;
+
+
+    officialReceiptNumber?: string | null;
+    externalFiscalRef?: string | null;
+    fiscalQrCode?: string | null;
+    verificationUrl?: string | null;
+    issuedAt?: string | null;
+    failureReason?: string | null;
+
+    rawRequest?: unknown;
+    rawResponse?: unknown;
   }>;
 };
 
@@ -536,6 +547,12 @@ const filteredFiscalDocuments = useMemo(() => {
       document.taxCategory,
       document.mockInvoiceNumber,
       document.verificationCode,
+      document.officialReceiptNumber || "",
+      document.externalFiscalRef || "",
+      document.failureReason || "",
+      document.mockInvoiceNumber || "",
+      document.verificationCode || "",
+      document.status || "",
       formatDate(document.createdAt)
     ]
       .join(" ")
@@ -1702,6 +1719,8 @@ const filteredFiscalDocuments = useMemo(() => {
                     <th className="px-4 py-3">Buyer</th>
                     <th className="px-4 py-3">Amount</th>
                     <th className="px-4 py-3">Invoice</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Raw</th>
                   </tr>
                 </thead>
 
@@ -1750,13 +1769,85 @@ const filteredFiscalDocuments = useMemo(() => {
                         {formatRwf(document.grossAmountRwf)}
                       </td>
 
+                      {/* Replaced invoice/receipt cell */}
                       <td className="px-4 py-4">
-                        <div className="font-semibold">
-                          {document.mockInvoiceNumber}
+                        <div className="font-semibold text-zinc-100">
+                          {document.officialReceiptNumber ||
+                            document.mockInvoiceNumber ||
+                            "Not issued yet"}
                         </div>
-                        <div className="text-xs text-zinc-500">
-                          Verify: {document.verificationCode}
-                        </div>
+
+                        {document.externalFiscalRef && (
+                          <div className="mt-1 text-xs text-zinc-500">
+                            External ref: {document.externalFiscalRef}
+                          </div>
+                        )}
+
+                        {document.verificationCode && (
+                          <div className="mt-1 text-xs text-zinc-500">
+                            Verify: {document.verificationCode}
+                          </div>
+                        )}
+
+                        {document.issuedAt && (
+                          <div className="mt-1 text-xs text-emerald-400">
+                            Issued: {formatDate(document.issuedAt)}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Added Status cell */}
+                      <td className="px-4 py-4">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-bold ${
+                            document.status === "SUBMITTED"
+                              ? "bg-emerald-900 text-emerald-100"
+                              : document.status === "FAILED"
+                                ? "bg-red-900 text-red-100"
+                                : document.status === "PENDING"
+                                  ? "bg-amber-900 text-amber-100"
+                                  : "bg-zinc-800 text-zinc-200"
+                          }`}
+                        >
+                          {document.status}
+                        </span>
+
+                        {document.failureReason && (
+                          <div className="mt-2 max-w-xs text-xs font-semibold text-red-300">
+                            {document.failureReason}
+                          </div>
+                        )}
+
+                        {document.status === "FAILED" && (
+                          <button
+                            type="button"
+                            disabled
+                            className="mt-2 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-black text-zinc-400"
+                            title="Retry will be connected after EBM provider integration"
+                          >
+                            Retry later
+                          </button>
+                        )}
+                      </td>
+
+                      {/* Added raw request/response details cell */}
+                      <td className="px-4 py-4">
+                        <details className="max-w-lg">
+                          <summary className="cursor-pointer text-xs font-black text-blue-300">
+                            View raw fiscal data
+                          </summary>
+
+                          <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-zinc-300">
+                            {JSON.stringify(
+                              {
+                                rawRequest: document.rawRequest || null,
+                                rawResponse: document.rawResponse || null
+                              },
+                              null,
+                              2
+                            )}
+                          </pre>
+                        </details>
                       </td>
                     </tr>
                   ))}
@@ -1764,7 +1855,7 @@ const filteredFiscalDocuments = useMemo(() => {
                   {filteredFiscalDocuments.length === 0 && (
                     <tr>
                       <td
-                        colSpan={9}
+                        colSpan={11}
                         className="px-4 py-10 text-center text-zinc-400"
                       >
                         {fiscalDocumentFilter.trim()

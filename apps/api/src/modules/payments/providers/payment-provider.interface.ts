@@ -1,5 +1,7 @@
 export type PaymentProviderName = "MOCK" | "MTN_MOMO" | "AIRTEL_MONEY";
 
+export type ProviderPaymentStatus = "PENDING" | "SUCCESSFUL" | "FAILED";
+
 export type InitiatePaymentInput = {
   bookingId: string;
   phoneNumber: string;
@@ -10,8 +12,9 @@ export type InitiatePaymentInput = {
 export type InitiatePaymentResult = {
   provider: PaymentProviderName;
   providerReference: string;
-  status: "PENDING" | "SUCCESS" | "FAILED";
+  status: ProviderPaymentStatus;
   message: string;
+  rawResponse?: unknown;
 };
 
 export type VerifyPaymentInput = {
@@ -20,8 +23,9 @@ export type VerifyPaymentInput = {
 
 export type VerifyPaymentResult = {
   providerReference: string;
-  status: "PENDING" | "SUCCESS" | "FAILED";
+  status: ProviderPaymentStatus;
   message: string;
+  rawResponse?: unknown;
 };
 
 export interface PaymentProvider {

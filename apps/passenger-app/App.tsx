@@ -24,7 +24,7 @@ import {
 import QRCode from "react-native-qrcode-svg";
 
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000" || "http:// 10.242.73.234:4000";
 
 const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
 
@@ -99,6 +99,8 @@ type PassengerTicket = {
     sellerTin: string;
     amountRwf: number;
     taxCategory: string;
+    ebmReceiptNumber?: string | null;
+    ebmIssuedAt?: string | null;  
   } | null;
   smsFallback: {
     phoneNumber: string;
@@ -136,6 +138,11 @@ type CheckoutResponse = {
     sellerTin: string;
     amountRwf: number;
     taxCategory: string;
+    ebmReceiptNumber?: string | null;
+    ebmIssuedAt?: string | null;
+    officialReceiptNumber?: string;
+    issuedAt?: string;
+
   } | null;
   passengerTicket?: PassengerTicket;
   message: string;
@@ -999,7 +1006,6 @@ export default function App() {
 
 
 
-
   async function logoutPassenger() {
 
     await SecureStore.deleteItemAsync(PASSENGER_TOKEN_KEY);
@@ -1538,29 +1544,30 @@ export default function App() {
               Booking confirmed. Keep this ticket for boarding.
             </Text>
 
-           <View style={styles.ticketNumberBox}>
-            <View style={styles.ticketNumberItem}>
-              <Text style={styles.ticketNumberLabel}>Ticket No.</Text>
-              <Text style={styles.ticketNumberValue}>
-                {formatPublicNumber(getTicketNumber(checkoutResult))}
-              </Text>
-            </View>
+            <View style={styles.ticketNumberBox}>
+              <View style={styles.ticketNumberItem}>
+                <Text style={styles.ticketNumberLabel}>Ticket No.</Text>
+                <Text style={styles.ticketNumberValue}>
+                  {formatPublicNumber(getTicketNumber(checkoutResult))}
+                </Text>
+              </View>
 
-            <View style={styles.ticketNumberDivider} />
+              <View style={styles.ticketNumberDivider} />
 
-            <View style={styles.ticketNumberItem}>
-              <Text style={styles.ticketNumberLabel}>Booking No.</Text>
-              <Text style={styles.ticketNumberValue}>
-                {formatPublicNumber(getBookingNumber(checkoutResult))}
-              </Text>
+              <View style={styles.ticketNumberItem}>
+                <Text style={styles.ticketNumberLabel}>Booking No.</Text>
+                <Text style={styles.ticketNumberValue}>
+                  {formatPublicNumber(getBookingNumber(checkoutResult))}
+                </Text>
+              </View>
             </View>
-          </View>
 
             <View style={styles.qrBox}>
               <QRCode
                 value={
                   checkoutResult.passengerTicket?.qrPayload ||
                   checkoutResult.ticket?.qrPayload ||
+
                   ""
                 }
                 size={220}
@@ -1572,22 +1579,26 @@ export default function App() {
               <Text style={styles.detailLabel}>Passenger</Text>
               <Text style={styles.detailValue}>
                 {checkoutResult.passengerTicket?.passengerName ||
-                  checkoutResult.booking?.passengerName}
+                  checkoutResult.booking?.passengerName ||
+                  "N/A"}
               </Text>
 
               <Text style={styles.detailLabel}>Phone Number</Text>
               <Text style={styles.detailValue}>
                 {checkoutResult.passengerTicket?.phoneNumber ||
-                  checkoutResult.booking?.phoneNumber}
+                  checkoutResult.booking?.phoneNumber ||
+                  "N/A"}
               </Text>
 
               <Text style={styles.detailLabel}>Route</Text>
               <Text style={styles.detailValue}>
                 {checkoutResult.passengerTicket?.route?.origin ||
-                  selectedTrip?.route.origin}{" "}
+                  selectedTrip?.route.origin ||
+                  "N/A"}{" "}
                 →{" "}
                 {checkoutResult.passengerTicket?.route?.destination ||
-                  selectedTrip?.route.destination}
+                  selectedTrip?.route.destination ||
+                  "N/A"}
               </Text>
 
               <Text style={styles.detailLabel}>Boarding Point</Text>
@@ -1608,7 +1619,8 @@ export default function App() {
               <Text style={styles.detailValue}>
                 {formatDateTime(
                   checkoutResult.passengerTicket?.trip?.departureTime ||
-                    selectedTrip?.departureTime
+                    selectedTrip?.departureTime ||
+                    ""
                 )}
               </Text>
 
@@ -1629,7 +1641,8 @@ export default function App() {
               <Text style={styles.detailLabel}>Passenger Count</Text>
               <Text style={styles.detailValue}>
                 {checkoutResult.passengerTicket?.passengerCount ||
-                  checkoutResult.booking?.passengerCount}
+                  checkoutResult.booking?.passengerCount ||
+                  1}
               </Text>
 
               <Text style={styles.detailLabel}>Total Fare Paid</Text>
@@ -1641,7 +1654,7 @@ export default function App() {
                 )}
               </Text>
 
-              <Text style={styles.detailLabel}>Operator / Seller</Text>
+              <Text style={styles.detailLabel}>Operator</Text>
               <Text style={styles.detailValue}>
                 {checkoutResult.passengerReceipt?.sellerName ||
                   checkoutResult.passengerTicket?.operator?.tradingName ||
@@ -1649,28 +1662,29 @@ export default function App() {
                   "N/A"}
               </Text>
 
-              {checkoutResult.passengerReceipt && (
-                <>
-                  <Text style={styles.detailLabel}>Seller TIN</Text>
-                  <Text style={styles.detailValue}>
-                    {checkoutResult.passengerReceipt.sellerTin}
+              {(checkoutResult.passengerReceipt?.officialReceiptNumber ||
+                checkoutResult.passengerReceipt?.invoiceNumber ||
+                checkoutResult.passengerReceipt?.ebmReceiptNumber) && (
+                <View style={styles.receiptInfoBox}>
+                  <Text style={styles.receiptInfoLabel}>EBM Receipt No.</Text>
+                  <Text style={styles.receiptInfoValue}>
+                    {checkoutResult.passengerReceipt?.officialReceiptNumber ||
+                      checkoutResult.passengerReceipt?.invoiceNumber ||
+                      checkoutResult.passengerReceipt?.ebmReceiptNumber}
                   </Text>
 
-                  <Text style={styles.detailLabel}>EBM Receipt Number</Text>
-                  <Text style={styles.detailValue}>
-                    {checkoutResult.passengerReceipt.invoiceNumber}
-                  </Text>
-
-                  <Text style={styles.detailLabel}>EBM Verification Code</Text>
-                  <Text style={styles.detailValue}>
-                    {checkoutResult.passengerReceipt.verificationCode}
-                  </Text>
-
-                  <Text style={styles.detailLabel}>Tax Category</Text>
-                  <Text style={styles.detailValue}>
-                    {checkoutResult.passengerReceipt.taxCategory}
-                  </Text>
-                </>
+                  {(checkoutResult.passengerReceipt?.issuedAt ||
+                    checkoutResult.passengerReceipt?.ebmIssuedAt) && (
+                    <Text style={styles.receiptInfoHint}>
+                      Issued on{" "}
+                      {formatDateTime(
+                        checkoutResult.passengerReceipt?.issuedAt ||
+                          checkoutResult.passengerReceipt?.ebmIssuedAt ||
+                          ""
+                      )}
+                    </Text>
+                  )}
+                </View>
               )}
 
               {checkoutResult.passengerTicket?.smsFallback && (
@@ -2137,6 +2151,36 @@ ticketHistoryHint: {
   fontSize: 13,
   fontWeight: "900",
   marginTop: 10
+},
+
+receiptInfoBox: {
+  backgroundColor: "#F8FAFC",
+  borderWidth: 1,
+  borderColor: "#E2E8F0",
+  borderRadius: 16,
+  padding: 14,
+  marginTop: 12
+},
+
+receiptInfoLabel: {
+  color: "#64748B",
+  fontSize: 12,
+  fontWeight: "900",
+  textTransform: "uppercase"
+},
+
+receiptInfoValue: {
+  color: "#020617",
+  fontSize: 16,
+  fontWeight: "900",
+  marginTop: 4
+},
+
+receiptInfoHint: {
+  color: "#475569",
+  fontSize: 12,
+  fontWeight: "700",
+  marginTop: 4
 },
 
 });

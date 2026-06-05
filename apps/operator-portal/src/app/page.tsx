@@ -96,6 +96,65 @@ type RouteItem = {
   createdAt: string;
 };
 
+type OperatorFiscalDocument = {
+  id: string;
+  operatorId?: string | null;
+  bookingId: string;
+  documentType: string;
+  status: string;
+
+  sellerName: string;
+  sellerTin: string;
+  buyerName?: string | null;
+  buyerPhone?: string | null;
+  buyerTin?: string | null;
+
+  itemName: string;
+  grossAmountRwf: number;
+  vatAmountRwf: number;
+  taxCategory: string;
+
+  platformCommissionRwf?: number | null;
+  operatorPayoutRwf?: number | null;
+
+  mockInvoiceNumber?: string | null;
+  verificationCode?: string | null;
+
+  officialReceiptNumber?: string | null;
+  externalFiscalRef?: string | null;
+  fiscalQrCode?: string | null;
+  verificationUrl?: string | null;
+  issuedAt?: string | null;
+  failureReason?: string | null;
+
+  rawRequest?: unknown;
+  rawResponse?: unknown;
+
+  createdAt: string;
+  updatedAt: string;
+
+  booking?: {
+    id: string;
+    bookingRef: string;
+    bookingNumber?: string | null;
+    passengerName: string;
+    phoneNumber: string;
+    totalAmountRwf: number;
+    status: string;
+    createdAt: string;
+    trip?: {
+      id: string;
+      departureTime: string;
+      route?: {
+        origin: string;
+        destination: string;
+        boardingPoint?: string | null;
+        dropoffPoint?: string | null;
+      };
+    };
+  };
+};
+
 type Trip = {
   id: string;
   operatorId: string;
@@ -174,12 +233,40 @@ type DriverInvitation = {
   createdAt: string;
 };
 
+
+type OperatorPaymentAccount = {
+  id: string;
+  operatorId: string;
+  provider: string;
+  accountType:
+    | "MOMO_PHONE"
+    | "MOMO_MERCHANT_CODE"
+    | "BANK_ACCOUNT"
+    | "PROVIDER_SUB_MERCHANT"
+    | "MANUAL_REFERENCE";
+  settlementMode: "DIRECT_TO_OPERATOR" | "PLATFORM_WALLET";
+  accountName?: string | null;
+  phoneNumber?: string | null;
+  merchantCode?: string | null;
+  bankName?: string | null;
+  bankAccountNo?: string | null;
+  subMerchantId?: string | null;
+  manualReference?: string | null;
+  isVerified: boolean;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+};
+
+
+
+
 type CreateDriverInvitationResponse = DriverInvitation & {
   inviteLink: string;
   message: string;
 };
 
-type OperatorTab = "OVERVIEW" | "TRIPS" | "DRIVERS" | "SETTLEMENT" | "ACCOUNT";
+type OperatorTab = "OVERVIEW" | "TRIPS" | "DRIVERS" | "SETTLEMENT" | "ACCOUNT"| "FISCAL";
 type DashboardView = "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM";
 
 function getTodayDateInputValue() {
@@ -406,6 +493,9 @@ export default function OperatorPortalPage() {
     DriverInvitation[]
   >([]);
 
+  const [fiscalDocuments, setFiscalDocuments] = useState<OperatorFiscalDocument[]>([]);
+  const [fiscalSearch, setFiscalSearch] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [message, setMessage] = useState("");
@@ -422,6 +512,22 @@ export default function OperatorPortalPage() {
   const defaultDailyRange = getDateRangeForView("DAILY");
   const [dashboardFromDate, setDashboardFromDate] = useState(defaultDailyRange.from);
   const [dashboardToDate, setDashboardToDate] = useState(defaultDailyRange.to);
+
+
+
+  const [paymentAccounts, setPaymentAccounts] = useState<OperatorPaymentAccount[]>([]);
+  const [paymentAccountForm, setPaymentAccountForm] = useState({
+    provider: "MOCK",
+    accountType: "MOMO_PHONE",
+    accountName: "",
+    phoneNumber: "",
+    merchantCode: "",
+    bankName: "",
+    bankAccountNo: "",
+    subMerchantId: "",
+    manualReference: "",
+    isDefault: true
+  });
 
   const [busForm, setBusForm] = useState({
     plateNumber: "TEST-789-C",
@@ -503,6 +609,60 @@ export default function OperatorPortalPage() {
       isDateInsideRange(trip.departureTime, dashboardFromDate, dashboardToDate)
     );
   }, [operatorTrips, dashboardFromDate, dashboardToDate]);
+
+
+
+
+
+  const filteredFiscalDocuments = useMemo(() => {
+    const term = fiscalSearch.trim().toLowerCase();
+
+    if (!term) return fiscalDocuments;
+
+    return fiscalDocuments.filter((document) => {
+      const text = [
+        document.documentType,
+        document.status,
+        document.sellerName,
+        document.sellerTin,
+        document.buyerName || "",
+        document.buyerPhone || "",
+        document.itemName,
+        document.taxCategory,
+        document.mockInvoiceNumber || "",
+        document.verificationCode || "",
+        document.officialReceiptNumber || "",
+        document.externalFiscalRef || "",
+        document.failureReason || "",
+        document.booking?.bookingNumber || "",
+        document.booking?.bookingRef || "",
+        document.booking?.passengerName || "",
+        document.booking?.phoneNumber || "",
+        document.booking?.trip?.route?.origin || "",
+        document.booking?.trip?.route?.destination || ""
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      return text.includes(term);
+    });
+  }, [fiscalDocuments, fiscalSearch]);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   const selectedTripBus = useMemo(() => {
     return operatorBuses.find((bus) => bus.id === tripForm.busId) || null;
@@ -757,6 +917,168 @@ function changeDashboardView(view: DashboardView) {
     }
   }
 
+
+
+  async function loadFiscalDocuments(accessToken = token) {
+    if (!accessToken) return;
+
+    const documents = await requestJson<OperatorFiscalDocument[]>(
+      "/api/operators/me/fiscal-documents",
+      undefined,
+      accessToken
+    );
+
+    setFiscalDocuments(documents);
+  }
+
+
+  async function loadPaymentAccounts(accessToken = token) {
+    if (!accessToken) return;
+
+    const accounts = await requestJson<OperatorPaymentAccount[]>(
+      "/api/payments/operator/accounts",
+      undefined,
+      accessToken
+    );
+
+    setPaymentAccounts(accounts);
+  }
+
+  async function createPaymentAccount() {
+    if (!token) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson<OperatorPaymentAccount>(
+        "/api/payments/operator/accounts",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            provider: paymentAccountForm.provider,
+            accountType: paymentAccountForm.accountType,
+            accountName: paymentAccountForm.accountName || undefined,
+            phoneNumber: paymentAccountForm.phoneNumber || undefined,
+            merchantCode: paymentAccountForm.merchantCode || undefined,
+            bankName: paymentAccountForm.bankName || undefined,
+            bankAccountNo: paymentAccountForm.bankAccountNo || undefined,
+            subMerchantId: paymentAccountForm.subMerchantId || undefined,
+            manualReference: paymentAccountForm.manualReference || undefined,
+            isDefault: paymentAccountForm.isDefault
+          })
+        },
+        token
+      );
+
+      setMessage("Payment receiving account saved successfully.");
+      setPaymentAccountForm({
+        provider: "MOCK",
+        accountType: "MOMO_PHONE",
+        accountName: "",
+        phoneNumber: "",
+        merchantCode: "",
+        bankName: "",
+        bankAccountNo: "",
+        subMerchantId: "",
+        manualReference: "",
+        isDefault: true
+      });
+    
+      await loadPaymentAccounts(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save payment account.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function setDefaultPaymentAccount(accountId: string) {
+    if (!token) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson<OperatorPaymentAccount>(
+        `/api/payments/operator/accounts/${accountId}/default`,
+        {
+          method: "PATCH"
+        },
+        token
+      );
+
+      setMessage("Default payment receiving account updated.");
+      await loadPaymentAccounts(token);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update default payment account."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function deactivatePaymentAccount(accountId: string) {
+    if (!token) return;
+
+    const confirmed = window.confirm(
+      "Remove this payment receiving account from active use?"
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson<OperatorPaymentAccount>(
+        `/api/payments/operator/accounts/${accountId}`,
+        {
+          method: "DELETE"
+        },
+        token
+      );
+
+      setMessage("Payment receiving account removed.");
+      await loadPaymentAccounts(token);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to remove payment account."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   async function login() {
     setLoggingIn(true);
     setError("");
@@ -852,6 +1174,14 @@ function changeDashboardView(view: DashboardView) {
       setBuses(busesData);
       setRoutes(routesData);
       setTrips(tripsData);
+
+      setOperator(operatorData);
+      setBuses(busesData);
+      setRoutes(routesData);
+      setTrips(tripsData);
+
+      await loadPaymentAccounts(accessToken);
+      await loadFiscalDocuments(accessToken);
 
       if (isStaffRequest) {
         setSettlement(null);
@@ -1672,6 +2002,16 @@ function changeDashboardView(view: DashboardView) {
           />
         )}
 
+          <TabButton
+            active={activeTab === "FISCAL"}
+            label="Fiscal"
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setActiveTab("FISCAL");
+            }}
+          />
+
 
 
 
@@ -2249,6 +2589,20 @@ function changeDashboardView(view: DashboardView) {
                 </div>
               </Panel>
 
+
+              {paymentAccounts.length > 0 && (
+                <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-4 text-sm font-semibold text-emerald-100">
+                  Passenger payments are configured to go directly to:{" "}
+                  <span className="font-black">
+                    {paymentAccounts.find((account) => account.isDefault)?.accountName ||
+                      paymentAccounts.find((account) => account.isDefault)?.phoneNumber ||
+                      paymentAccounts[0]?.accountName ||
+                      paymentAccounts[0]?.phoneNumber ||
+                      "operator receiving account"}
+                  </span>
+                </div>
+              )}
+
               <div className="grid gap-3 md:grid-cols-2">
                 <Field
                   label="Filter Trips"
@@ -2586,6 +2940,205 @@ function changeDashboardView(view: DashboardView) {
           </Panel>
         )}
 
+
+
+
+        {activeTab === "FISCAL" && (
+          <div className="space-y-6">
+            <Panel title="Fiscal / EBM Documents">
+              <p className="mb-4 text-sm font-semibold text-slate-400">
+                These records are for operator/admin tracking. Passengers only see the
+                EBM receipt number when it is issued.
+              </p>
+
+              <Field
+                label="Search fiscal records"
+                value={fiscalSearch}
+                onChange={setFiscalSearch}
+                placeholder="Search booking, passenger, receipt, status, route..."
+              />
+
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[1000px] text-left">
+                  <thead>
+                    <tr className="text-xs uppercase text-slate-500">
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Booking</th>
+                      <th className="px-4 py-3">Route / Passenger</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Receipt</th>
+                      <th className="px-4 py-3">Amount</th>
+                      <th className="px-4 py-3">Raw</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredFiscalDocuments.map((document) => (
+                      <tr
+                        key={document.id}
+                        className="border-t border-slate-800 text-sm text-slate-200"
+                      >
+                        <td className="px-4 py-4 text-slate-400">
+                          {formatDate(document.createdAt)}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="font-black text-slate-100">
+                            {document.booking?.bookingNumber ||
+                              document.booking?.bookingRef ||
+                              "N/A"}
+                          </div>
+                          <div className="mt-1 text-xs text-slate-500">
+                            {document.booking?.status || "N/A"}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="font-bold text-slate-100">
+                            {document.booking?.trip?.route?.origin || "N/A"} →{" "}
+                            {document.booking?.trip?.route?.destination || "N/A"}
+                          </div>
+                          <div className="mt-1 text-xs text-slate-500">
+                            {document.booking?.passengerName || document.buyerName || "N/A"} ·{" "}
+                            {document.booking?.phoneNumber || document.buyerPhone || "N/A"}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-200">
+                            {document.documentType}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              document.status === "SUBMITTED"
+                                ? "bg-emerald-900 text-emerald-100"
+                                : document.status === "FAILED"
+                                  ? "bg-red-900 text-red-100"
+                                  : document.status === "PENDING"
+                                    ? "bg-amber-900 text-amber-100"
+                                    : "bg-slate-800 text-slate-200"
+                            }`}
+                          >
+                            {document.status}
+                          </span>
+
+                          {document.failureReason && (
+                            <div className="mt-2 max-w-xs text-xs font-semibold text-red-300">
+                              {document.failureReason}
+                            </div>
+                          )}
+
+                          {document.status === "FAILED" && (
+                            <button
+                              type="button"
+                              disabled
+                              className="mt-2 rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-slate-400"
+                              title="Retry will be connected after EBM provider integration"
+                            >
+                              Retry later
+                            </button>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="font-semibold text-slate-100">
+                            {document.officialReceiptNumber ||
+                              document.mockInvoiceNumber ||
+                              "Not issued yet"}
+                          </div>
+
+                          {document.externalFiscalRef && (
+                            <div className="mt-1 text-xs text-slate-500">
+                              External ref: {document.externalFiscalRef}
+                            </div>
+                          )}
+
+                          {document.verificationCode && (
+                            <div className="mt-1 text-xs text-slate-500">
+                              Verify: {document.verificationCode}
+                            </div>
+                          )}
+
+                          {document.issuedAt && (
+                            <div className="mt-1 text-xs text-emerald-400">
+                              Issued: {formatDate(document.issuedAt)}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <div className="font-black text-slate-100">
+                            {formatRwf(document.grossAmountRwf)}
+                          </div>
+                          <div className="mt-1 text-xs text-slate-500">
+                            VAT: {formatRwf(document.vatAmountRwf)} · {document.taxCategory}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-4">
+                          <details className="max-w-lg">
+                            <summary className="cursor-pointer text-xs font-black text-blue-300">
+                              View raw
+                            </summary>
+
+                            <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-slate-300">
+                              {JSON.stringify(
+                                {
+                                  rawRequest: document.rawRequest || null,
+                                  rawResponse: document.rawResponse || null
+                                },
+                                null,
+                                2
+                              )}
+                            </pre>
+                          </details>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {filteredFiscalDocuments.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={8}
+                          className="px-4 py-10 text-center text-slate-400"
+                        >
+                          No fiscal documents found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          </div>
+        )}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         {activeTab === "ACCOUNT" && (
           <div className="max-w-md">
             <Panel title="Security & Passwords">
@@ -2621,6 +3174,240 @@ function changeDashboardView(view: DashboardView) {
                   Update Password
                 </Button>
               </div>
+            </Panel>
+
+
+
+            <Panel title="Payment Receiving Account">
+              <p className="mb-4 text-sm font-semibold text-slate-400">
+                This is where passenger payments will land when real payment providers are
+                connected. K-BUS does not hold operator fare money in the launch model.
+              </p>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <SelectField
+                  label="Provider"
+                  value={paymentAccountForm.provider}
+                  onChange={(value: string) =>
+                    setPaymentAccountForm({
+                      ...paymentAccountForm,
+                      provider: value
+                    })
+                  }
+                  options={[
+                    { label: "Mock / Sandbox", value: "MOCK" },
+                    { label: "MTN MoMo", value: "MTN_MOMO" },
+                    { label: "Airtel Money", value: "AIRTEL_MONEY" },
+                    { label: "Bank / Manual", value: "BANK" }
+                  ]}
+                />
+
+                <SelectField
+                  label="Account Type"
+                  value={paymentAccountForm.accountType}
+                  onChange={(value: string) =>
+                    setPaymentAccountForm({
+                      ...paymentAccountForm,
+                      accountType: value
+                    })
+                  }
+                  options={[
+                    { label: "MoMo Phone", value: "MOMO_PHONE" },
+                    { label: "MoMo Merchant Code", value: "MOMO_MERCHANT_CODE" },
+                    { label: "Bank Account", value: "BANK_ACCOUNT" },
+                    { label: "Provider Sub-Merchant", value: "PROVIDER_SUB_MERCHANT" },
+                    { label: "Manual Reference", value: "MANUAL_REFERENCE" }
+                  ]}
+                />
+
+                <Field
+                  label="Account Name"
+                  value={paymentAccountForm.accountName}
+                  onChange={(value: string) =>
+                    setPaymentAccountForm({
+                      ...paymentAccountForm,
+                      accountName: value
+                    })
+                  }
+                  placeholder="Example: Volcano Express MoMo"
+                />
+
+                {paymentAccountForm.accountType === "MOMO_PHONE" && (
+                  <Field
+                    label="MoMo Phone Number"
+                    value={paymentAccountForm.phoneNumber}
+                    onChange={(value: string) =>
+                      setPaymentAccountForm({
+                        ...paymentAccountForm,
+                        phoneNumber: value.replace(/\D/g, "").slice(0, 10)
+                      })
+                    }
+                    placeholder="0788111001"
+                  />
+                )}
+
+                {paymentAccountForm.accountType === "MOMO_MERCHANT_CODE" && (
+                  <Field
+                    label="Merchant Code"
+                    value={paymentAccountForm.merchantCode}
+                    onChange={(value: string) =>
+                      setPaymentAccountForm({
+                        ...paymentAccountForm,
+                        merchantCode: value
+                      })
+                    }
+                    placeholder="Merchant code"
+                  />
+                )}
+
+                {paymentAccountForm.accountType === "BANK_ACCOUNT" && (
+                  <>
+                    <Field
+                      label="Bank Name"
+                      value={paymentAccountForm.bankName}
+                      onChange={(value: string) =>
+                        setPaymentAccountForm({
+                          ...paymentAccountForm,
+                          bankName: value
+                        })
+                      }
+                      placeholder="Bank of Kigali"
+                    />
+
+                    <Field
+                      label="Bank Account Number"
+                      value={paymentAccountForm.bankAccountNo}
+                      onChange={(value: string) =>
+                        setPaymentAccountForm({
+                          ...paymentAccountForm,
+                          bankAccountNo: value
+                        })
+                      }
+                      placeholder="Account number"
+                    />
+                  </>
+                )}
+
+                {paymentAccountForm.accountType === "PROVIDER_SUB_MERCHANT" && (
+                  <Field
+                    label="Sub-Merchant ID"
+                    value={paymentAccountForm.subMerchantId}
+                    onChange={(value: string) =>
+                      setPaymentAccountForm({
+                        ...paymentAccountForm,
+                        subMerchantId: value
+                      })
+                    }
+                    placeholder="Provider sub-merchant ID"
+                  />
+                )}
+
+                {paymentAccountForm.accountType === "MANUAL_REFERENCE" && (
+                  <Field
+                    label="Manual Payment Reference"
+                    value={paymentAccountForm.manualReference}
+                    onChange={(value: string) =>
+                      setPaymentAccountForm({
+                        ...paymentAccountForm,
+                        manualReference: value
+                      })
+                    }
+                    placeholder="Manual receiving reference"
+                  />
+                )}
+              </div>
+
+              <label className="mt-4 flex items-center gap-2 text-sm font-bold text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={paymentAccountForm.isDefault}
+                  onChange={(event) =>
+                    setPaymentAccountForm({
+                      ...paymentAccountForm,
+                      isDefault: event.target.checked
+                    })
+                  }
+                />
+                Set as default receiving account
+              </label>
+
+              <div className="mt-4">
+                <Button
+                  children={loading ? "Saving..." : "Save Payment Account"}
+                  onClick={createPaymentAccount}
+                  disabled={loading}
+                />
+              </div>
+            </Panel>
+
+
+            <Panel title="Saved Receiving Accounts">
+              {paymentAccounts.length === 0 ? (
+                <p className="text-sm font-semibold text-slate-400">
+                  No receiving account saved yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {paymentAccounts.map((account) => (
+                    <div
+                      key={account.id}
+                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-black text-slate-100">
+                            {account.accountName || account.provider}
+                          </div>
+
+                          <div className="mt-1 text-xs font-bold text-slate-400">
+                            {account.provider} · {account.accountType} ·{" "}
+                            {account.settlementMode}
+                          </div>
+
+                          <div className="mt-2 text-sm font-semibold text-slate-300">
+                            {account.phoneNumber && <>Phone: {account.phoneNumber}</>}
+                            {account.merchantCode && <>Merchant: {account.merchantCode}</>}
+                            {account.bankName && (
+                              <>
+                                Bank: {account.bankName} · {account.bankAccountNo}
+                              </>
+                            )}
+                            {account.subMerchantId && (
+                              <>Sub-merchant: {account.subMerchantId}</>
+                            )}
+                            {account.manualReference && (
+                              <>Reference: {account.manualReference}</>
+                            )}
+                          </div>
+
+                          <div className="mt-2 text-xs font-bold text-slate-500">
+                            {account.isDefault ? "Default account" : "Backup account"} ·{" "}
+                            {account.isVerified ? "Verified" : "Not verified yet"}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {!account.isDefault && (
+                            <Button
+                              children="Set Default"
+                              variant="secondary"
+                              onClick={() => setDefaultPaymentAccount(account.id)}
+                              disabled={loading}
+                            />
+                          )}
+
+                          <Button
+                            children="Remove"
+                            variant="danger"
+                            onClick={() => deactivatePaymentAccount(account.id)}
+                            disabled={loading}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Panel>
           </div>
         )}
