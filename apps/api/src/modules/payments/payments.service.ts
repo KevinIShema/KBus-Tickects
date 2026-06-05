@@ -1,15 +1,23 @@
-﻿import {
+﻿// 
+
+
+
+
+import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException
 } from "@nestjs/common";
-// import {
-//   OperatorPaymentAccountType,
-//   PaymentSettlementMode
-// } from "@prisma/client";
+import {
+  BookingStatus,
+  FiscalDocumentStatus,
+  PaymentStatus,
+  TicketStatus
+} from "@prisma/client";
 import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateOperatorPaymentAccountDto } from "./dto/create-operator-payment-account.dto";
+import { FiscalService } from "../fiscal/fiscal.service";
 import { createPaymentProvider } from "./providers/payment-provider.factory";
 import {
   InitiatePaymentInput,
@@ -19,6 +27,8 @@ import {
   VerifyPaymentResult
 } from "./providers/payment-provider.interface";
 
+import { CreateOperatorPaymentAccountDto } from "./dto/create-operator-payment-account.dto";
+
 @Injectable()
 export class PaymentsService {
   private readonly providerName =
@@ -26,7 +36,10 @@ export class PaymentsService {
 
   private readonly provider = createPaymentProvider(this.providerName);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly fiscalService: FiscalService
+  ) {}
 
   initiatePayment(input: InitiatePaymentInput): Promise<InitiatePaymentResult> {
     return this.provider.initiatePayment(input);
@@ -40,14 +53,29 @@ export class PaymentsService {
     return this.provider.name;
   }
 
-  async findMyOperatorPaymentAccounts(actor: AuthUserPayload) {
-    if (!actor.operatorId) {
-      throw new BadRequestException("User is not linked to an operator");
+
+
+
+
+
+
+
+
+  async findMyOperatorPaymentAccounts(user: AuthUserPayload) {
+    if (
+      user.role !== "OPERATOR_ADMIN" &&
+      user.role !== "TRIP_STAFF"
+    ) {
+      throw new ForbiddenException("Only operator users can view payment accounts");
+    }
+
+    if (!user.operatorId) {
+      throw new ForbiddenException("User is not linked to an operator");
     }
 
     return this.prisma.operatorPaymentAccount.findMany({
       where: {
-        operatorId: actor.operatorId,
+        operatorId: user.operatorId,
         isActive: true
       },
       orderBy: [
@@ -63,90 +91,71 @@ export class PaymentsService {
 
   async createMyOperatorPaymentAccount(
     dto: CreateOperatorPaymentAccountDto,
-    actor: AuthUserPayload
+    user: AuthUserPayload
   ) {
-    if (actor.role !== "OPERATOR_ADMIN") {
-      throw new BadRequestException(
-        "Only operator admins can manage payment accounts"
-      );
+    if (user.role !== "OPERATOR_ADMIN") {
+      throw new ForbiddenException("Only operator admins can create payment accounts");
     }
 
-    if (!actor.operatorId) {
-      throw new BadRequestException("Operator admin is not linked to an operator");
+    if (!user.operatorId) {
+      throw new ForbiddenException("User is not linked to an operator");
     }
 
-    const provider = dto.provider.trim().toUpperCase();
 
-    if (
-      dto.accountType === "MOMO_PHONE" &&
-      (!dto.phoneNumber || !/^\d{10}$/.test(dto.phoneNumber))
-    ) {
-      throw new BadRequestException(
-        "MoMo phone number must be exactly 10 digits"
-      );
-    }
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.isDefault) {
+        await tx.operatorPaymentAccount.updateMany({
+          where: {
+            operatorId: user.operatorId ?? undefined,
+            isDefault: true
+          },
+          data: {
+            isDefault: false
+          }
+        });
+      }
 
-    if (dto.accountType === "MOMO_MERCHANT_CODE" && !dto.merchantCode) {
-      throw new BadRequestException("Merchant code is required");
-    }
 
-    if (
-      dto.accountType === "BANK_ACCOUNT" &&
-      (!dto.bankName || !dto.bankAccountNo)
-    ) {
-      throw new BadRequestException(
-        "Bank name and bank account number are required"
-      );
-    }
+      if (!user.operatorId) {
+        throw new ForbiddenException("Operator account required");
+      }
 
-    if (dto.isDefault) {
-      await this.prisma.operatorPaymentAccount.updateMany({
-        where: {
-          operatorId: actor.operatorId
-        },
+
+      return tx.operatorPaymentAccount.create({
         data: {
-          isDefault: false
+          operatorId: user.operatorId,
+          provider: dto.provider,
+          accountType: dto.accountType,
+          settlementMode: "DIRECT_TO_OPERATOR",
+          accountName: dto.accountName || null,
+          phoneNumber: dto.phoneNumber || null,
+          merchantCode: dto.merchantCode || null,
+          bankName: dto.bankName || null,
+          bankAccountNo: dto.bankAccountNo || null,
+          subMerchantId: dto.subMerchantId || null,
+          manualReference: dto.manualReference || null,
+          isDefault: dto.isDefault ?? false,
+          isVerified: false,
+          isActive: true,
+          createdByUserId: user.sub
         }
       });
-    }
-
-    return this.prisma.operatorPaymentAccount.create({
-      data: {
-        operatorId: actor.operatorId,
-        provider,
-        accountType: dto.accountType,
-        settlementMode: "DIRECT_TO_OPERATOR",
-        accountName: dto.accountName?.trim(),
-        phoneNumber: dto.phoneNumber?.trim(),
-        merchantCode: dto.merchantCode?.trim(),
-        bankName: dto.bankName?.trim(),
-        bankAccountNo: dto.bankAccountNo?.trim(),
-        subMerchantId: dto.subMerchantId?.trim(),
-        manualReference: dto.manualReference?.trim(),
-        isDefault: dto.isDefault ?? false,
-        createdByUserId: actor.sub
-      }
     });
   }
 
-  async setDefaultOperatorPaymentAccount(
-    accountId: string,
-    actor: AuthUserPayload
-  ) {
-    if (actor.role !== "OPERATOR_ADMIN") {
-      throw new BadRequestException(
-        "Only operator admins can manage payment accounts"
-      );
+  async setDefaultOperatorPaymentAccount(id: string, user: AuthUserPayload) {
+    if (user.role !== "OPERATOR_ADMIN") {
+      throw new ForbiddenException("Only operator admins can update payment accounts");
     }
 
-    if (!actor.operatorId) {
-      throw new BadRequestException("Operator admin is not linked to an operator");
+    if (!user.operatorId) {
+      throw new ForbiddenException("User is not linked to an operator");
     }
 
     const account = await this.prisma.operatorPaymentAccount.findFirst({
       where: {
-        id: accountId,
-        operatorId: actor.operatorId,
+        id,
+        operatorId: user.operatorId,
         isActive: true
       }
     });
@@ -155,43 +164,42 @@ export class PaymentsService {
       throw new NotFoundException("Payment account not found");
     }
 
-    await this.prisma.operatorPaymentAccount.updateMany({
-      where: {
-        operatorId: actor.operatorId
-      },
-      data: {
-        isDefault: false
-      }
-    });
+    return this.prisma.$transaction(async (tx) => {
+      await tx.operatorPaymentAccount.updateMany({
+        where: {
+          operatorId: user.operatorId ?? undefined,
+          isDefault: true
+        },
+        data: {
+          isDefault: false
+        }
+      });
 
-    return this.prisma.operatorPaymentAccount.update({
-      where: {
-        id: account.id
-      },
-      data: {
-        isDefault: true
-      }
+      return tx.operatorPaymentAccount.update({
+        where: {
+          id
+        },
+        data: {
+          isDefault: true
+        }
+      });
     });
   }
 
-  async deactivateOperatorPaymentAccount(
-    accountId: string,
-    actor: AuthUserPayload
-  ) {
-    if (actor.role !== "OPERATOR_ADMIN") {
-      throw new BadRequestException(
-        "Only operator admins can manage payment accounts"
-      );
+  async deactivateOperatorPaymentAccount(id: string, user: AuthUserPayload) {
+    if (user.role !== "OPERATOR_ADMIN") {
+      throw new ForbiddenException("Only operator admins can remove payment accounts");
     }
 
-    if (!actor.operatorId) {
-      throw new BadRequestException("Operator admin is not linked to an operator");
+    if (!user.operatorId) {
+      throw new ForbiddenException("User is not linked to an operator");
     }
 
     const account = await this.prisma.operatorPaymentAccount.findFirst({
       where: {
-        id: accountId,
-        operatorId: actor.operatorId
+        id,
+        operatorId: user.operatorId,
+        isActive: true
       }
     });
 
@@ -201,12 +209,561 @@ export class PaymentsService {
 
     return this.prisma.operatorPaymentAccount.update({
       where: {
-        id: account.id
+        id
       },
       data: {
         isActive: false,
         isDefault: false
       }
     });
+  }
+
+
+
+
+
+  private async releaseSeatHold(bookingId: string) {
+    // 1. Load booking with reservation + trip
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        reservation: true,
+        trip: true
+      }
+    });
+
+    if (!booking) return;
+
+    const reservation = booking.reservation;
+
+    // If no reservation, nothing to release
+    if (!reservation) return;
+
+    // 2. Reduce reservedCount on the trip
+    await this.prisma.trip.update({
+      where: { id: booking.tripId },
+      data: {
+        reservedCount: booking.trip.reservedCount - reservation.passengerCount
+      }
+    });
+
+    // 3. Delete the reservation (seat hold)
+    await this.prisma.reservation.delete({
+      where: { id: reservation.id }
+    });
+
+    // 4. Cancel the booking
+    await this.prisma.booking.update({
+      where: { id: bookingId },
+      data: { status: "CANCELLED" }
+    });
+  }
+
+
+
+
+
+
+
+
+
+
+    
+  async verifyAndCompletePayment(paymentId: string, user?: AuthUserPayload) {
+    const now = new Date();
+
+    const payment = await this.prisma.payment.findUnique({
+      where: {
+        id: paymentId
+      },
+      include: {
+        booking: {
+          include: {
+            ticket: true,
+            fiscalDocuments: true,
+            trip: {
+              include: {
+                operator: true,
+                route: true,
+                bus: true
+              }
+            }
+          }
+        },
+        reservation: true
+      }
+    });
+
+    if (!payment) {
+      throw new NotFoundException("Payment not found");
+    }
+
+    if (!payment.providerRef) {
+      throw new BadRequestException("Payment has no provider reference");
+    }
+
+    if (
+      user &&
+      user.role !== "PLATFORM_ADMIN" &&
+      user.role !== "PASSENGER" &&
+      user.operatorId !== payment.booking.operatorId
+    ) {
+      throw new ForbiddenException("You cannot verify this payment");
+    }
+
+    if (payment.status === PaymentStatus.SUCCESSFUL && payment.booking.ticket) {
+      return this.formatCompletedPaymentResponse(payment.booking, payment);
+    }
+
+    if (payment.status === "PENDING" && payment.expiresAt && payment.expiresAt < new Date()) {
+      await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: "FAILED", failedAt: new Date() }
+      });
+
+      // release seat hold
+      await this.releaseSeatHold(payment.bookingId);
+
+      throw new BadRequestException("Payment expired");
+    }
+
+
+    const verification = await this.verifyPayment({
+      providerReference: payment.providerRef
+    });
+
+    const mappedStatus = this.mapProviderStatus(verification.status);
+
+    const updatedPayment = await this.prisma.payment.update({
+      where: {
+        id: payment.id
+      },
+      data: {
+        status: mappedStatus,
+        verifiedAt: now,
+        confirmedAt:
+          mappedStatus === PaymentStatus.SUCCESSFUL
+            ? payment.confirmedAt || now
+            : payment.confirmedAt,
+        failedAt:
+          mappedStatus === PaymentStatus.FAILED
+            ? payment.failedAt || now
+            : payment.failedAt,
+        rawResponse: {
+          previous: payment.rawResponse || null,
+          latestVerification: {
+            providerReference: verification.providerReference,
+            status: verification.status,
+            message: verification.message,
+            rawResponse: verification.rawResponse || null
+          }
+        }
+      }
+    });
+
+    if (mappedStatus === PaymentStatus.PENDING) {
+      return {
+        message: "Payment is still pending",
+        payment: updatedPayment,
+        booking: payment.booking
+      };
+    }
+
+    if (mappedStatus === PaymentStatus.FAILED) {
+      return {
+        message: "Payment failed",
+        payment: updatedPayment,
+        booking: payment.booking
+      };
+    }
+
+    return this.completeSuccessfulPayment(payment.id);
+  }
+
+  private async completeSuccessfulPayment(paymentId: string) {
+    const now = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findUnique({
+        where: {
+          id: paymentId
+        },
+        include: {
+          booking: {
+            include: {
+              ticket: true,
+              fiscalDocuments: true,
+              trip: {
+                include: {
+                  operator: true,
+                  route: true,
+                  bus: true
+                }
+              }
+            }
+          },
+          reservation: true
+        }
+      });
+
+      if (!payment) {
+        throw new NotFoundException("Payment not found");
+      }
+
+      const booking = payment.booking;
+      const fullTrip = booking.trip;
+      const operator = fullTrip.operator;
+
+      if (booking.ticket) {
+        return this.formatCompletedPaymentResponse(booking, payment);
+      }
+
+      if (booking.status === BookingStatus.CANCELLED) {
+        throw new BadRequestException("Booking has already been cancelled");
+      }
+
+      if (fullTrip.status !== "OPEN") {
+        throw new BadRequestException("Trip is no longer open");
+      }
+
+      const ticketNumber = await this.generateUniquePublicNumber(tx);
+      let bookingNumber = booking.bookingNumber;
+
+      if (!bookingNumber) {
+        bookingNumber = await this.generateUniquePublicNumber(tx);
+      }
+
+      const ticketRef = this.generateReference("TKT-INT");
+
+      const qrPayload = JSON.stringify({
+        ticketNumber,
+        bookingNumber,
+        bookingId: booking.id,
+        paymentId: payment.id,
+        passengerCount: booking.passengerCount
+      });
+
+      const updatedBooking = await tx.booking.update({
+        where: {
+          id: booking.id
+        },
+        data: {
+          bookingNumber,
+          status: BookingStatus.CONFIRMED
+        },
+        include: {
+          trip: {
+            include: {
+              operator: true,
+              route: true,
+              bus: true
+            }
+          },
+          fiscalDocuments: true
+        }
+      });
+
+      const ticket = await tx.ticket.create({
+        data: {
+          bookingId: booking.id,
+          tripId: fullTrip.id,
+          ticketRef,
+          ticketNumber,
+          qrPayload,
+          status: TicketStatus.VALID
+        }
+      });
+
+      if (payment.reservationId) {
+        await tx.reservation.update({
+          where: {
+            id: payment.reservationId
+          },
+          data: {
+            isConfirmed: true
+          }
+        });
+      }
+
+      await tx.trip.update({
+        where: {
+          id: fullTrip.id
+        },
+        data: {
+          reservedCount: {
+            decrement: booking.passengerCount
+          },
+          confirmedCount: {
+            increment: booking.passengerCount
+          }
+        }
+      });
+
+      const existingPassengerReceipt = booking.fiscalDocuments.find(
+        (document) =>
+          document.documentType === "OPERATOR_PASSENGER_RECEIPT"
+      );
+
+      let passengerReceipt = existingPassengerReceipt;
+
+      if (!passengerReceipt) {
+        const passengerReceiptProviderResult =
+          await this.fiscalService.issueDocument({
+            bookingId: booking.id,
+            operatorId: fullTrip.operatorId,
+            documentType: "OPERATOR_PASSENGER_RECEIPT",
+            sellerName: operator.tradingName,
+            sellerTin: operator.tin,
+            buyerName: booking.passengerName,
+            buyerTin: null,
+            grossAmountRwf: booking.totalAmountRwf,
+            taxCategory: "EXEMPT"
+          });
+
+        passengerReceipt = await tx.fiscalDocument.create({
+          data: {
+            bookingId: booking.id,
+            operatorId: fullTrip.operatorId,
+            documentType: "OPERATOR_PASSENGER_RECEIPT",
+            status: FiscalDocumentStatus[passengerReceiptProviderResult.status],
+            sellerName: operator.tradingName,
+            sellerTin: operator.tin,
+            buyerName: booking.passengerName,
+            buyerPhone: booking.phoneNumber,
+            buyerTin: null,
+            itemName: `Passenger bus ticket - ${ticket.ticketNumber}`,
+            grossAmountRwf: booking.totalAmountRwf,
+            vatAmountRwf: 0,
+            taxCategory: "EXEMPT",
+            platformCommissionRwf: 0,
+            operatorPayoutRwf: booking.totalAmountRwf,
+            mockInvoiceNumber: passengerReceiptProviderResult.invoiceNumber,
+            verificationCode: passengerReceiptProviderResult.verificationCode,
+            officialReceiptNumber: passengerReceiptProviderResult.invoiceNumber,
+            issuedAt: now,
+            rawRequest: {
+              bookingId: booking.id,
+              operatorId: fullTrip.operatorId,
+              documentType: "OPERATOR_PASSENGER_RECEIPT",
+              ticketNumber: ticket.ticketNumber
+            },
+            rawResponse: passengerReceiptProviderResult
+          }
+        });
+      }
+
+      const commissionRatePercent = operator.commissionRate
+        ? Number(operator.commissionRate)
+        : 10;
+
+      const platformCommissionRwf = Math.round(
+        (booking.totalAmountRwf * commissionRatePercent) / 100
+      );
+
+      const operatorPayoutRwf =
+        booking.totalAmountRwf - platformCommissionRwf;
+
+      const existingPlatformInvoice = booking.fiscalDocuments.find(
+        (document) =>
+          document.documentType === "PLATFORM_COMMISSION_INVOICE"
+      );
+
+      if (!existingPlatformInvoice) {
+        const platformInvoiceProviderResult =
+          await this.fiscalService.issueDocument({
+            bookingId: booking.id,
+            operatorId: fullTrip.operatorId,
+            documentType: "PLATFORM_COMMISSION_INVOICE",
+            sellerName: "K-BUS Platform Ltd",
+            sellerTin: "PLATFORM-TIN-TBD",
+            buyerName: operator.legalName,
+            buyerTin: operator.tin,
+            grossAmountRwf: platformCommissionRwf,
+            taxCategory: "VATABLE"
+          });
+
+        await tx.fiscalDocument.create({
+          data: {
+            bookingId: booking.id,
+            operatorId: operator.id,
+            documentType: "PLATFORM_COMMISSION_INVOICE",
+            status: FiscalDocumentStatus[platformInvoiceProviderResult.status],
+            sellerName: "K-BUS Platform Ltd",
+            sellerTin: "PLATFORM-TIN-TBD",
+            buyerName: operator.legalName,
+            buyerTin: operator.tin,
+            itemName: `Digital ticketing commission - ${ticket.ticketNumber}`,
+            grossAmountRwf: platformCommissionRwf,
+            vatAmountRwf: 0,
+            taxCategory: "VATABLE",
+            platformCommissionRwf,
+            operatorPayoutRwf,
+            mockInvoiceNumber: platformInvoiceProviderResult.invoiceNumber,
+            verificationCode: platformInvoiceProviderResult.verificationCode,
+            officialReceiptNumber: platformInvoiceProviderResult.invoiceNumber,
+            issuedAt: now,
+            rawRequest: {
+              bookingId: booking.id,
+              operatorId: fullTrip.operatorId,
+              documentType: "PLATFORM_COMMISSION_INVOICE",
+              ticketNumber: ticket.ticketNumber
+            },
+            rawResponse: platformInvoiceProviderResult
+          }
+        });
+      }
+
+      const smsFallbackMessage = [
+        `K-BUS Ticket ${ticket.ticketNumber}`,
+        `Booking ${bookingNumber}`,
+        `${fullTrip.route.origin} to ${fullTrip.route.destination}`,
+        `Departure: ${fullTrip.departureTime.toISOString()}`,
+        `Passengers: ${booking.passengerCount}`,
+        `Amount: ${booking.totalAmountRwf} RWF`,
+        `Show this ticket number to the driver if QR is unavailable.`
+      ].join("\n");
+
+      await tx.notificationLog.create({
+        data: {
+          channel: "SMS",
+          provider: "MOCK_SMS",
+          recipient: booking.phoneNumber,
+          subject: "K-BUS Ticket",
+          message: smsFallbackMessage,
+          status: "SENT",
+          entityType: "Ticket",
+          entityId: ticket.id,
+          metadata: {
+            bookingId: booking.id,
+            bookingNumber,
+            ticketId: ticket.id,
+            ticketNumber: ticket.ticketNumber,
+            operatorId: fullTrip.operatorId,
+            tripId: fullTrip.id
+          }
+        }
+      });
+
+      return {
+        message: "Payment verified and ticket issued successfully",
+        booking: updatedBooking,
+        payment,
+        ticket,
+        passengerReceipt: {
+          invoiceNumber:
+            passengerReceipt.officialReceiptNumber ||
+            passengerReceipt.mockInvoiceNumber,
+          officialReceiptNumber: passengerReceipt.officialReceiptNumber,
+          issuedAt: passengerReceipt.issuedAt,
+          sellerName: passengerReceipt.sellerName,
+          amountRwf: passengerReceipt.grossAmountRwf
+        },
+        passengerTicket: {
+          ticketNumber: ticket.ticketNumber,
+          bookingNumber,
+          passengerName: booking.passengerName,
+          phoneNumber: booking.phoneNumber,
+          email: booking.email,
+          passengerCount: booking.passengerCount,
+          totalAmountRwf: booking.totalAmountRwf,
+          qrPayload: ticket.qrPayload,
+          status: ticket.status,
+          route: {
+            origin: fullTrip.route.origin,
+            destination: fullTrip.route.destination,
+            boardingPoint: fullTrip.route.boardingPoint,
+            dropoffPoint: fullTrip.route.dropoffPoint
+          },
+          trip: {
+            departureTime: fullTrip.departureTime,
+            bookingClosesAt: fullTrip.bookingClosesAt,
+            busPlateNumber: fullTrip.bus.plateNumber,
+            busType: fullTrip.bus.busType
+          },
+          operator: {
+            id: fullTrip.operator.id,
+            tradingName: fullTrip.operator.tradingName,
+            legalName: fullTrip.operator.legalName,
+            phoneNumber: fullTrip.operator.phoneNumber
+          },
+          operatorReceipt: {
+            receiptNumber:
+              passengerReceipt.officialReceiptNumber ||
+              passengerReceipt.mockInvoiceNumber,
+            issuedAt: passengerReceipt.issuedAt,
+            sellerName: passengerReceipt.sellerName,
+            amountRwf: passengerReceipt.grossAmountRwf
+          },
+          smsFallback: {
+            phoneNumber: booking.phoneNumber,
+            message: smsFallbackMessage
+          }
+        }
+      };
+    });
+  }
+
+  private formatCompletedPaymentResponse(booking: any, payment: any) {
+    const ticket = booking.ticket;
+    const fullTrip = booking.trip;
+
+    return {
+      message: "Payment already completed",
+      booking,
+      payment,
+      ticket
+    };
+  }
+
+  private mapProviderStatus(status: "PENDING" | "SUCCESSFUL" | "FAILED") {
+    if (status === "SUCCESSFUL") {
+      return PaymentStatus.SUCCESSFUL;
+    }
+
+    if (status === "FAILED") {
+      return PaymentStatus.FAILED;
+    }
+
+    return PaymentStatus.PENDING;
+  }
+
+  private generateReference(prefix: string) {
+    return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+  }
+
+  private async generateUniquePublicNumber(tx: any) {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const value = String(Math.floor(10000000 + Math.random() * 90000000));
+
+      const existingBooking = await tx.booking.findFirst({
+        where: {
+          bookingNumber: value
+        },
+        select: {
+          id: true
+        }
+      });
+
+      if (existingBooking) {
+        continue;
+      }
+
+      const existingTicket = await tx.ticket.findFirst({
+        where: {
+          ticketNumber: value
+        },
+        select: {
+          id: true
+        }
+      });
+
+      if (existingTicket) {
+        continue;
+      }
+
+      return value;
+    }
+
+    throw new BadRequestException("Could not generate unique public number.");
   }
 }

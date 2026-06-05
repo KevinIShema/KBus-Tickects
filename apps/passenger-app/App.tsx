@@ -457,10 +457,109 @@ export default function App() {
     setStep("CHECKOUT");
   }
 
-  async function completeCheckout() {
-    if (checkingOut) {
-      return;
+
+
+  async function waitForPaymentVerification(paymentId: string) {
+  // Show a simple waiting message
+    setSearchMessageType("INFO");
+    setSearchMessage("Processing payment... Please approve the MoMo prompt.");
+
+    let attempts = 0;
+
+    while (attempts < 10) { // e.g. try for ~30–40 seconds
+      attempts += 1;
+
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/payments/${paymentId}/verify`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${passengerToken}`
+            }
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          // Don’t show technical error, just a generic one
+          setSearchMessageType("ERROR");
+          setSearchMessage("Could not verify payment. Please try again.");
+          return;
+        }
+
+        // Payment still pending → keep waiting
+        if (data.payment?.status === "PENDING") {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          continue;
+        }
+
+        // Payment failed
+        if (data.payment?.status === "FAILED") {
+          Alert.alert(
+            "Payment not approved",
+            "Your MoMo payment was not approved. Please try again."
+          );
+          return;
+        }
+
+        // Payment successful → ticket issued
+        setCheckoutResult(data);
+        await loadMyTickets();
+
+        Alert.alert(
+          "Payment Successful",
+          "Your ticket has been confirmed."
+        );
+
+        setStep("TICKET");
+        return;
+      } catch {
+        setSearchMessageType("ERROR");
+        setSearchMessage("Could not verify payment. Please try again.");
+        return;
+      }
     }
+
+    // Timeout
+    setSearchMessageType("ERROR");
+    setSearchMessage("Payment is taking too long. Please try again.");
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  async function completeCheckout() {
+    if (checkingOut) return;
 
     if (!selectedTrip) {
       Alert.alert("No trip selected", "Select a trip first.");
@@ -468,21 +567,17 @@ export default function App() {
     }
 
     if (!passengerName.trim() || !phoneNumber.trim()) {
-      Alert.alert(
-        "Missing passenger info",
-        "Enter passenger name and phone number."
-      );
+      Alert.alert("Missing passenger info", "Enter passenger name and phone number.");
       return;
     }
 
     setCheckingOut(true);
 
     try {
+      // 1. HOLD SEATS
       const seatHoldResponse = await fetch(`${API_BASE_URL}/api/seat-holds`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tripId: selectedTrip.id,
           phoneNumber: phoneNumber.trim(),
@@ -504,6 +599,7 @@ export default function App() {
         return;
       }
 
+      // 2. CHECKOUT
       const checkoutResponse = await fetch(
         `${API_BASE_URL}/api/checkout/confirm`,
         {
@@ -523,18 +619,16 @@ export default function App() {
 
       const checkoutData = await checkoutResponse.json();
 
+      // 3. HANDLE CHECKOUT ERRORS
       if (!checkoutResponse.ok) {
         const message = getReadableApiError(checkoutData);
 
-        if (
-          message.toLowerCase().includes("expired") ||
-          message.toLowerCase().includes("not found")
-        ) {
+        if (message.toLowerCase().includes("expired") ||
+            message.toLowerCase().includes("not found")) {
           Alert.alert(
             "Seat hold expired",
             "Your temporary seat hold expired. Please select the trip again."
           );
-
           setStep("SEARCH");
           await searchTrips();
           return;
@@ -544,10 +638,27 @@ export default function App() {
         return;
       }
 
-      setCheckoutResult(checkoutData);
-      await loadMyTickets();
-      setStep("TICKET");
-      await searchTrips();
+      // 4. PAYMENT SUCCESSFUL IMMEDIATELY (MOCK or instant)
+      if (checkoutData.payment?.status === "SUCCESSFUL") {
+        setCheckoutResult(checkoutData);
+        await loadMyTickets();
+
+        Alert.alert("Payment Successful", "Your ticket has been confirmed.");
+        setStep("TICKET");
+        return;
+      }
+
+      // 5. PAYMENT PENDING (MTN MOMO)
+      if (checkoutData.payment?.status === "PENDING") {
+        setCheckoutResult(checkoutData);
+        setStep("CHECKOUT"); // show waiting UI
+        await waitForPaymentVerification(checkoutData.payment.id);
+        return;
+      }
+
+      // 6. UNKNOWN STATUS
+      Alert.alert("Payment status unknown", "Please try again.");
+
     } catch {
       Alert.alert(
         "Connection error",
@@ -557,6 +668,16 @@ export default function App() {
       setCheckingOut(false);
     }
   }
+
+
+  
+
+
+
+
+
+
+
 
   async function lookupTicket() {
     if (lookingUpTicket) {
@@ -1381,7 +1502,7 @@ export default function App() {
               disabled={searching}
             />
 
-            {/* {searchMessage && (
+            {searchMessage && (
               <View
                 style={[
                   styles.searchMessage,
@@ -1392,7 +1513,7 @@ export default function App() {
               >
                 <Text style={styles.searchMessageText}>{searchMessage}</Text>
               </View>
-            )} */}
+            )}
           </View>
 
           {trips.length > 0 && (
@@ -1511,7 +1632,7 @@ export default function App() {
                 label="Phone Number"
                 value={phoneNumber}
                 onChangeText={setPhoneNumber}
-                placeholder="078..."
+                placeholder="07XXXXXXXX"
                 keyboardType="phone-pad"
               />
 
@@ -1524,7 +1645,7 @@ export default function App() {
               />
 
               <PrimaryButton
-                label="Mock Pay with MoMo & Get Ticket"
+                label={`Mock Pay ${formatRwf(selectedTrip.priceRwf * passengerCount)} with MoMo & Get Ticket`}
                 onPress={completeCheckout}
                 loading={checkingOut}
                 disabled={checkingOut}

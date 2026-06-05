@@ -16,6 +16,7 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { CreateOperatorPaymentAccountDto } from "./dto/create-operator-payment-account.dto";
 import { PaymentsService } from "./payments.service";
 
+
 @Controller("payments")
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PaymentsController {
@@ -35,6 +36,21 @@ export class PaymentsController {
   ) {
     return this.paymentsService.createMyOperatorPaymentAccount(dto, user);
   }
+
+
+  @Post(":paymentId/verify")
+  @UseGuards(JwtAuthGuard)
+  verifyPayment(
+    @Param("paymentId") paymentId: string,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    return this.paymentsService.verifyAndCompletePayment(paymentId, user);
+  }
+
+
+
+
+
 
   @Patch("operator/accounts/:id/default")
   @Roles("OPERATOR_ADMIN")

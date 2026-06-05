@@ -228,10 +228,13 @@ model Reservation {
   passengerCount Int
   expiresAt      DateTime
   isConfirmed    Boolean  @default(false)
+  releasedAt DateTime?
 
-  booking Booking?
+  booking  Booking?
+  payments Payment[]
 
   createdAt DateTime @default(now())
+
 
   @@index([tripId])
   @@index([expiresAt])
@@ -291,6 +294,10 @@ model Payment {
 
   providerRef       String? @unique
   externalReference String? @unique
+
+  reservationId String?
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+  verifiedAt    DateTime?
 
   phoneNumber String
   amountRwf   Int

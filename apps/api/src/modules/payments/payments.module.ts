@@ -1,12 +1,11 @@
 ﻿import { Module } from "@nestjs/common";
+import { FiscalModule } from "../fiscal/fiscal.module";
 import { PrismaModule } from "../prisma/prisma.module";
 import { PaymentsController } from "./payments.controller";
 import { PaymentsService } from "./payments.service";
-import { AuthModule } from "../auth/auth.module";
-
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, FiscalModule],
   controllers: [PaymentsController],
   providers: [PaymentsService],
   exports: [PaymentsService]

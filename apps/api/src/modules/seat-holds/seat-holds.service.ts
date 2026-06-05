@@ -24,7 +24,7 @@ export class SeatHoldsService {
 
 
   async create(dto: CreateSeatHoldDto) {
-    const holdMinutes = 5;
+    const holdMinutes = 2;
     const now = new Date();
     const expiresAt = new Date(now.getTime() + holdMinutes * 60 * 1000);
 

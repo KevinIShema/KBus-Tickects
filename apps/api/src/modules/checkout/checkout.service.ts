@@ -189,6 +189,7 @@ export class CheckoutService {
       const payment = await tx.payment.create({
         data: {
           bookingId: booking.id,
+          reservationId: seatHold.id,
           operatorId: trip.operatorId,
           operatorPaymentAccountId: operatorPaymentAccount?.id,
           phoneNumber: booking.phoneNumber,

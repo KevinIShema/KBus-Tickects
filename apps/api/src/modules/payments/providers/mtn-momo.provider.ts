@@ -54,8 +54,6 @@ export class MtnMomoProvider implements PaymentProvider {
     const providerReference = crypto.randomUUID();
     const accessToken = await this.getAccessToken();
 
-    const amount = this.getProviderAmount(input.amountRwf);
-
     const response = await fetch(
       `${this.baseUrl}/collection/v1_0/requesttopay`,
       {
@@ -68,8 +66,8 @@ export class MtnMomoProvider implements PaymentProvider {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          amount,
-          currency: this.sandboxCurrency,
+          amount: this.getProviderAmount(input.amountRwf),
+          currency: this.getProviderCurrency(),
           externalId: input.bookingId,
           payer: {
             partyIdType: "MSISDN",
@@ -82,6 +80,7 @@ export class MtnMomoProvider implements PaymentProvider {
     );
 
     const rawText = await response.text();
+    const rawResponse = this.safeParseJson(rawText);
 
     if (!response.ok && response.status !== 202) {
       return {
@@ -89,7 +88,7 @@ export class MtnMomoProvider implements PaymentProvider {
         providerReference,
         status: "FAILED",
         message: `MTN MoMo request-to-pay failed with status ${response.status}`,
-        rawResponse: this.safeParseJson(rawText)
+        rawResponse
       };
     }
 
@@ -98,7 +97,7 @@ export class MtnMomoProvider implements PaymentProvider {
       providerReference,
       status: "PENDING",
       message: "MTN MoMo payment request sent. Waiting for payer approval.",
-      rawResponse: rawText ? this.safeParseJson(rawText) : { accepted: true }
+      rawResponse: rawResponse || { accepted: true }
     };
   }
 
@@ -148,7 +147,8 @@ export class MtnMomoProvider implements PaymentProvider {
       method: "POST",
       headers: {
         Authorization: `Basic ${credentials}`,
-        "Ocp-Apim-Subscription-Key": this.subscriptionKey
+        "Ocp-Apim-Subscription-Key": this.subscriptionKey,
+        "X-Target-Environment": this.targetEnvironment
       }
     });
 
@@ -169,11 +169,12 @@ export class MtnMomoProvider implements PaymentProvider {
     return token.access_token;
   }
 
-  private mapMtnStatus(status?: string) {
+  private mapMtnStatus(status?: string): "PENDING" | "SUCCESSFUL" | "FAILED" {
     if (status === "SUCCESSFUL") return "SUCCESSFUL";
     if (status === "FAILED") return "FAILED";
     if (status === "REJECTED") return "FAILED";
     if (status === "TIMEOUT") return "FAILED";
+
     return "PENDING";
   }
 
@@ -197,6 +198,14 @@ export class MtnMomoProvider implements PaymentProvider {
     }
 
     return String(amountRwf);
+  }
+
+  private getProviderCurrency() {
+    if (this.targetEnvironment === "sandbox") {
+      return this.sandboxCurrency;
+    }
+
+    return "RWF";
   }
 
   private safeParseJson(value: string) {
