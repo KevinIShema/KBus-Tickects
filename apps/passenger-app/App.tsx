@@ -346,6 +346,28 @@ export default function App() {
     password: ""
   });
 
+  const [activeSeatHold, setActiveSeatHold] = useState<{
+    id: string;
+    tripId: string;
+    phoneNumber: string;
+    passengerCount: number;
+    expiresAt: string;
+    expiresInSeconds?: number;
+  } | null>(null);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   const [registerForm, setRegisterForm] = useState({
     fullName: "",
     phoneNumber: "",
@@ -454,6 +476,7 @@ export default function App() {
   function selectTrip(trip: TripSearchResult) {
     setSelectedTrip(trip);
     setCheckoutResult(null);
+    setActiveSeatHold(null);
     setStep("CHECKOUT");
   }
 
@@ -574,28 +597,49 @@ export default function App() {
     setCheckingOut(true);
 
     try {
-      // 1. HOLD SEATS
-      const seatHoldResponse = await fetch(`${API_BASE_URL}/api/seat-holds`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tripId: selectedTrip.id,
-          phoneNumber: phoneNumber.trim(),
-          passengerCount
-        })
-      });
+      let seatHoldData = activeSeatHold;
 
-      const seatHoldData = await seatHoldResponse.json();
+      const activeHoldIsStillUsable =
+        seatHoldData &&
+        seatHoldData.tripId === selectedTrip.id &&
+        seatHoldData.passengerCount === passengerCount &&
+        new Date(seatHoldData.expiresAt).getTime() > Date.now();
 
-      if (!seatHoldResponse.ok) {
-        Alert.alert("Could not hold seats", getReadableApiError(seatHoldData));
-        return;
+      if (!activeHoldIsStillUsable) {
+        const seatHoldResponse = await fetch(`${API_BASE_URL}/api/seat-holds`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tripId: selectedTrip.id,
+            phoneNumber: phoneNumber.trim(),
+            passengerCount
+          })
+        });
+
+        const newSeatHoldData = await seatHoldResponse.json();
+
+        
+
+        if (!seatHoldResponse.ok) {
+          Alert.alert("Could not hold seats", getReadableApiError(newSeatHoldData));
+          return;
+        }
+
+        seatHoldData = newSeatHoldData;
+        setActiveSeatHold(newSeatHoldData);
       }
 
+      
       if (!passengerToken || !passengerUser) {
         setSearchMessageType("ERROR");
         setSearchMessage("Please login or create an account before booking.");
         setAuthMode("LOGIN");
+        return;
+      }
+
+
+      if (!seatHoldData) {
+        Alert.alert("Could not hold seats", "Please try again.");
         return;
       }
 
@@ -1145,6 +1189,7 @@ export default function App() {
     setStep("SEARCH");
     setSelectedTrip(null);
     setCheckoutResult(null);
+    setActiveSeatHold(null);
     setTrips([]);
   }
 

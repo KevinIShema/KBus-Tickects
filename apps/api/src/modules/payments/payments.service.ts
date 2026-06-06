@@ -220,42 +220,107 @@ export class PaymentsService {
 
 
 
-
-
   private async releaseSeatHold(bookingId: string) {
-    // 1. Load booking with reservation + trip
     const booking = await this.prisma.booking.findUnique({
-      where: { id: bookingId },
+      where: {
+        id: bookingId
+      },
       include: {
         reservation: true,
-        trip: true
+        trip: true,
+        ticket: true,
+        payment: true
       }
     });
 
     if (!booking) return;
 
+    // Do not release seats for a completed booking.
+    if (
+      booking.status === "CONFIRMED" ||
+      booking.ticket ||
+      booking.payment?.status === "SUCCESSFUL"
+    ) {
+      return;
+    }
+
     const reservation = booking.reservation;
 
-    // If no reservation, nothing to release
-    if (!reservation) return;
+    if (!reservation) {
+      await this.prisma.booking.update({
+        where: {
+          id: bookingId
+        },
+        data: {
+          status: "CANCELLED"
+        }
+      });
 
-    // 2. Reduce reservedCount on the trip
-    await this.prisma.trip.update({
-      where: { id: booking.tripId },
-      data: {
-        reservedCount: booking.trip.reservedCount - reservation.passengerCount
+      return;
+    }
+
+    // If already confirmed, do not subtract held seats.
+    if (reservation.isConfirmed) {
+      return;
+    }
+
+    // If already released, do not subtract twice.
+    if (reservation.releasedAt) {
+      await this.prisma.booking.update({
+        where: {
+          id: bookingId
+        },
+        data: {
+          status: "CANCELLED"
+        }
+      });
+
+      return;
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const trip = await tx.trip.findUnique({
+        where: {
+          id: booking.tripId
+        },
+        select: {
+          reservedCount: true
+        }
+      });
+
+      if (trip) {
+        await tx.trip.update({
+          where: {
+            id: booking.tripId
+          },
+          data: {
+            reservedCount: Math.max(
+              0,
+              trip.reservedCount - reservation.passengerCount
+            )
+          }
+        });
       }
-    });
 
-    // 3. Delete the reservation (seat hold)
-    await this.prisma.reservation.delete({
-      where: { id: reservation.id }
-    });
+      await tx.reservation.update({
+        where: {
+          id: reservation.id
+        },
+        data: {
+          isConfirmed: false,
+          releasedAt: new Date(),
+          expiresAt: new Date()
+        }
+      });
 
-    // 4. Cancel the booking
-    await this.prisma.booking.update({
-      where: { id: bookingId },
-      data: { status: "CANCELLED" }
+      await tx.booking.update({
+        where: {
+          id: bookingId
+        },
+        data: {
+          status: "CANCELLED"
+        }
+      });
     });
   }
 
@@ -326,6 +391,15 @@ export class PaymentsService {
 
       throw new BadRequestException("Payment expired");
     }
+
+
+
+
+    
+
+
+
+
 
 
     const verification = await this.verifyPayment({
@@ -475,14 +549,18 @@ export class PaymentsService {
       });
 
       if (payment.reservationId) {
+        
+
         await tx.reservation.update({
           where: {
             id: payment.reservationId
           },
           data: {
-            isConfirmed: true
+            isConfirmed: true,
+            releasedAt: null
           }
         });
+
       }
 
       await tx.trip.update({

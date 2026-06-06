@@ -10,4 +10,10 @@ export class SeatHoldsController {
   create(@Body() dto: CreateSeatHoldDto) {
     return this.seatHoldsService.create(dto);
   }
+
+
+  @Post("cleanup-expired")
+  cleanupExpiredHolds() {
+    return this.seatHoldsService.cleanupExpiredHolds();
+  }
 }
