@@ -227,14 +227,13 @@ model Reservation {
   phoneNumber    String
   passengerCount Int
   expiresAt      DateTime
-  isConfirmed    Boolean  @default(false)
-  releasedAt DateTime?
+  isConfirmed    Boolean   @default(false)
+  releasedAt     DateTime?
 
   booking  Booking?
   payments Payment[]
 
   createdAt DateTime @default(now())
-
 
   @@index([tripId])
   @@index([expiresAt])
