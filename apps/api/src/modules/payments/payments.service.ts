@@ -55,7 +55,41 @@ export class PaymentsService {
 
 
 
+  async getPaymentStatus(paymentId: string, user?: AuthUserPayload) {
+    const payment = await this.prisma.payment.findUnique({
+      where: {
+        id: paymentId
+      },
+      include: {
+        booking: {
+          include: {
+            ticket: true
+          }
+        }
+      }
+    });
 
+    if (!payment) {
+      throw new NotFoundException("Payment not found");
+    }
+
+    if (
+      user &&
+      user.role !== "PLATFORM_ADMIN" &&
+      user.role !== "PASSENGER" &&
+      user.operatorId !== payment.booking.operatorId
+    ) {
+      throw new ForbiddenException("You cannot view this payment");
+    }
+
+    return {
+      paymentId: payment.id,
+      bookingId: payment.bookingId,
+      status: payment.status,
+      ticketId: payment.booking.ticket?.id || null,
+      hasTicket: Boolean(payment.booking.ticket)
+    };
+  }
 
 
 
@@ -444,6 +478,8 @@ export class PaymentsService {
     }
 
     if (mappedStatus === PaymentStatus.FAILED) {
+      await this.releaseSeatHold(payment.bookingId);
+
       return {
         message: "Payment failed",
         payment: updatedPayment,
@@ -490,6 +526,33 @@ export class PaymentsService {
 
       if (booking.ticket) {
         return this.formatCompletedPaymentResponse(booking, payment);
+      }
+
+      if (booking.status === BookingStatus.CONFIRMED) {
+        const completedBooking = await tx.booking.findUnique({
+          where: {
+            id: booking.id
+          },
+          include: {
+            ticket: true,
+            fiscalDocuments: true,
+            trip: {
+              include: {
+                operator: true,
+                route: true,
+                bus: true
+              }
+            }
+          }
+        });
+
+        if (completedBooking?.ticket) {
+          return this.formatCompletedPaymentResponse(completedBooking, payment);
+        }
+
+        throw new BadRequestException(
+          "Booking is already confirmed but ticket is missing."
+        );
       }
 
       if (booking.status === BookingStatus.CANCELLED) {
@@ -548,9 +611,84 @@ export class PaymentsService {
         }
       });
 
-      if (payment.reservationId) {
-        
+      const lockedTripRows = await tx.$queryRaw<
+        {
+          id: string;
+          capacity: number;
+          reservedCount: number;
+          confirmedCount: number;
+        }[]
+      >`
+        SELECT
+          id,
+          capacity,
+          "reservedCount",
+          "confirmedCount"
+        FROM "Trip"
+        WHERE id = ${fullTrip.id}
+        FOR UPDATE
+      `;
 
+      const lockedTrip = lockedTripRows[0];
+
+      if (!lockedTrip) {
+        throw new NotFoundException("Trip not found");
+      }
+
+      const reservation = payment.reservationId
+        ? await tx.reservation.findUnique({
+            where: {
+              id: payment.reservationId
+            },
+            select: {
+              id: true,
+              isConfirmed: true,
+              releasedAt: true,
+              passengerCount: true
+            }
+          })
+        : null;
+
+      if (reservation?.isConfirmed) {
+        const alreadyCompletedBooking = await tx.booking.findUnique({
+          where: {
+            id: booking.id
+          },
+          include: {
+            ticket: true,
+            fiscalDocuments: true,
+            trip: {
+              include: {
+                operator: true,
+                route: true,
+                bus: true
+              }
+            }
+          }
+        });
+
+        if (alreadyCompletedBooking?.ticket) {
+          return this.formatCompletedPaymentResponse(alreadyCompletedBooking, payment);
+        }
+
+        throw new BadRequestException("Reservation was already confirmed but ticket is missing.");
+      }
+
+      const newConfirmedCount =
+        lockedTrip.confirmedCount + booking.passengerCount;
+
+      if (newConfirmedCount > lockedTrip.capacity) {
+        throw new BadRequestException(
+          "Trip capacity exceeded. Cannot confirm this booking."
+        );
+      }
+
+      const newReservedCount = Math.max(
+        0,
+        lockedTrip.reservedCount - booking.passengerCount
+      );
+
+      if (payment.reservationId) {
         await tx.reservation.update({
           where: {
             id: payment.reservationId
@@ -560,7 +698,6 @@ export class PaymentsService {
             releasedAt: null
           }
         });
-
       }
 
       await tx.trip.update({
@@ -568,12 +705,8 @@ export class PaymentsService {
           id: fullTrip.id
         },
         data: {
-          reservedCount: {
-            decrement: booking.passengerCount
-          },
-          confirmedCount: {
-            increment: booking.passengerCount
-          }
+          reservedCount: newReservedCount,
+          confirmedCount: newConfirmedCount
         }
       });
 

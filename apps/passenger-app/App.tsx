@@ -494,9 +494,11 @@ export default function App() {
 
       try {
         const response = await fetch(
-          `${API_BASE_URL}/api/payments/${paymentId}/verify`,
+          // `${API_BASE_URL}/api/payments/${paymentId}/verify`,
+          `${API_BASE_URL}/api/payments/${paymentId}/status`,
           {
-            method: "POST",
+            method: "GET",
+            // method: "POST",
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${passengerToken}`
@@ -584,19 +586,39 @@ export default function App() {
   async function completeCheckout() {
     if (checkingOut) return;
 
+    // 1. TRIP MUST BE SELECTED
     if (!selectedTrip) {
       Alert.alert("No trip selected", "Select a trip first.");
       return;
     }
 
+    // 2. USER MUST BE LOGGED IN BEFORE ANY HOLD IS CREATED
+    if (!passengerToken || !passengerUser) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Please login or create an account before booking.");
+      setAuthMode("LOGIN");
+      return;
+    }
+
+    // 3. PASSENGER INFO VALIDATION
     if (!passengerName.trim() || !phoneNumber.trim()) {
       Alert.alert("Missing passenger info", "Enter passenger name and phone number.");
+      return;
+    }
+
+    // 4. SEAT AVAILABILITY CHECK
+    if (passengerCount > selectedTrip.availableSeats) {
+      Alert.alert(
+        "Not enough seats",
+        `Only ${selectedTrip.availableSeats} seat(s) available.`
+      );
       return;
     }
 
     setCheckingOut(true);
 
     try {
+      // 5. USE EXISTING HOLD IF STILL VALID
       let seatHoldData = activeSeatHold;
 
       const activeHoldIsStillUsable =
@@ -605,6 +627,7 @@ export default function App() {
         seatHoldData.passengerCount === passengerCount &&
         new Date(seatHoldData.expiresAt).getTime() > Date.now();
 
+      // 6. OTHERWISE CREATE A NEW HOLD
       if (!activeHoldIsStillUsable) {
         const seatHoldResponse = await fetch(`${API_BASE_URL}/api/seat-holds`, {
           method: "POST",
@@ -618,8 +641,6 @@ export default function App() {
 
         const newSeatHoldData = await seatHoldResponse.json();
 
-        
-
         if (!seatHoldResponse.ok) {
           Alert.alert("Could not hold seats", getReadableApiError(newSeatHoldData));
           return;
@@ -629,21 +650,12 @@ export default function App() {
         setActiveSeatHold(newSeatHoldData);
       }
 
-      
-      if (!passengerToken || !passengerUser) {
-        setSearchMessageType("ERROR");
-        setSearchMessage("Please login or create an account before booking.");
-        setAuthMode("LOGIN");
-        return;
-      }
-
-
       if (!seatHoldData) {
         Alert.alert("Could not hold seats", "Please try again.");
         return;
       }
 
-      // 2. CHECKOUT
+      // 7. CHECKOUT
       const checkoutResponse = await fetch(
         `${API_BASE_URL}/api/checkout/confirm`,
         {
@@ -663,12 +675,14 @@ export default function App() {
 
       const checkoutData = await checkoutResponse.json();
 
-      // 3. HANDLE CHECKOUT ERRORS
+      // 8. HANDLE CHECKOUT ERRORS
       if (!checkoutResponse.ok) {
         const message = getReadableApiError(checkoutData);
 
-        if (message.toLowerCase().includes("expired") ||
-            message.toLowerCase().includes("not found")) {
+        if (
+          message.toLowerCase().includes("expired") ||
+          message.toLowerCase().includes("not found")
+        ) {
           Alert.alert(
             "Seat hold expired",
             "Your temporary seat hold expired. Please select the trip again."
@@ -682,25 +696,24 @@ export default function App() {
         return;
       }
 
-      // 4. PAYMENT SUCCESSFUL IMMEDIATELY (MOCK or instant)
+      // 9. PAYMENT SUCCESSFUL
       if (checkoutData.payment?.status === "SUCCESSFUL") {
         setCheckoutResult(checkoutData);
         await loadMyTickets();
-
         Alert.alert("Payment Successful", "Your ticket has been confirmed.");
         setStep("TICKET");
         return;
       }
 
-      // 5. PAYMENT PENDING (MTN MOMO)
+      // 10. PAYMENT PENDING (MTN MOMO)
       if (checkoutData.payment?.status === "PENDING") {
         setCheckoutResult(checkoutData);
-        setStep("CHECKOUT"); // show waiting UI
+        setStep("CHECKOUT");
         await waitForPaymentVerification(checkoutData.payment.id);
         return;
       }
 
-      // 6. UNKNOWN STATUS
+      // 11. UNKNOWN STATUS
       Alert.alert("Payment status unknown", "Please try again.");
 
     } catch {
@@ -712,6 +725,7 @@ export default function App() {
       setCheckingOut(false);
     }
   }
+
 
 
   

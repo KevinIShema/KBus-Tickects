@@ -24,6 +24,7 @@ import { InvitationsModule } from "./modules/invitations/invitations.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { FiscalModule } from "./modules/fiscal/fiscal.module";
+import { ScheduleModule } from "@nestjs/schedule";
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { FiscalModule } from "./modules/fiscal/fiscal.module";
     AdminSettlementsModule,
     PaymentsModule,
     PassengersModule,
+    ScheduleModule.forRoot(),
     FiscalModule
     
   ],

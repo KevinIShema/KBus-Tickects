@@ -47,6 +47,14 @@ export class PaymentsController {
     return this.paymentsService.verifyAndCompletePayment(paymentId, user);
   }
 
+  @Get(":paymentId/status")
+  async getPaymentStatus(
+    @Param("paymentId") paymentId: string,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    return this.paymentsService.getPaymentStatus(paymentId, user);
+  }
+
 
 
 

@@ -1,4 +1,25 @@
-﻿import { Body, Controller, Post } from "@nestjs/common";
+﻿// import { Body, Controller, Post } from "@nestjs/common";
+// import { CreateSeatHoldDto } from "./dto/create-seat-hold.dto";
+// import { SeatHoldsService } from "./seat-holds.service";
+
+// @Controller("api/seat-holds")
+// export class SeatHoldsController {
+//   constructor(private readonly seatHoldsService: SeatHoldsService) {}
+
+//   @Post()
+//   create(@Body() dto: CreateSeatHoldDto) {
+//     return this.seatHoldsService.create(dto);
+//   }
+
+//   @Post("cleanup-expired")
+//   cleanupExpiredHolds() {
+//     return this.seatHoldsService.cleanupExpiredHolds();
+//   }
+// }
+
+
+
+import { Body, Controller, Post } from "@nestjs/common";
 import { CreateSeatHoldDto } from "./dto/create-seat-hold.dto";
 import { SeatHoldsService } from "./seat-holds.service";
 
@@ -10,7 +31,6 @@ export class SeatHoldsController {
   create(@Body() dto: CreateSeatHoldDto) {
     return this.seatHoldsService.create(dto);
   }
-
 
   @Post("cleanup-expired")
   cleanupExpiredHolds() {

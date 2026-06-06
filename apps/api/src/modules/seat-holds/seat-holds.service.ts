@@ -128,11 +128,41 @@ export class SeatHoldsService {
 
 
 
-    async cleanupExpiredHolds() { 
+    // async cleanupExpiredHolds() { 
+    //   const now = new Date();
+
+    //   await this.prisma.$transaction(async (tx) => {
+    //     const expiredHolds = await tx.reservation.findMany({
+    //       where: {
+    //         isConfirmed: false,
+    //         releasedAt: null,
+    //         expiresAt: {
+    //           lt: now
+    //         }
+    //       },
+    //       select: {
+    //         id: true,
+    //         tripId: true,
+    //         passengerCount: true
+    //       }
+    //     });
+
+    //     for (const hold of expiredHolds) {
+    //       await this.releaseExpiredSeatHoldsForLockedTrip(tx, hold.tripId, now);
+    //     }
+    //   });
+    // } 
+
+    
+
+    async cleanupExpiredHolds(): Promise<{
+      releasedHoldCount: number;
+      releasedSeatCount: number;
+    }> {
       const now = new Date();
 
-      await this.prisma.$transaction(async (tx) => {
-        const expiredHolds = await tx.reservation.findMany({
+      return this.prisma.$transaction(async (tx) => {
+        const expiredTripRefs = await tx.reservation.findMany({
           where: {
             isConfirmed: false,
             releasedAt: null,
@@ -141,17 +171,31 @@ export class SeatHoldsService {
             }
           },
           select: {
-            id: true,
-            tripId: true,
-            passengerCount: true
-          }
+            tripId: true
+          },
+          distinct: ["tripId"]
         });
 
-        for (const hold of expiredHolds) {
-          await this.releaseExpiredSeatHoldsForLockedTrip(tx, hold.tripId, now);
+        let releasedHoldCount = 0;
+        let releasedSeatCount = 0;
+
+        for (const item of expiredTripRefs) {
+          const result = await this.releaseExpiredSeatHoldsForLockedTrip(
+            tx,
+            item.tripId,
+            now
+          );
+
+          releasedHoldCount += result.releasedHoldCount;
+          releasedSeatCount += result.releasedSeatCount;
         }
+
+        return {
+          releasedHoldCount,
+          releasedSeatCount
+        };
       });
-    } 
+    }
 
 
 
@@ -168,13 +212,21 @@ export class SeatHoldsService {
 
 
 
+  // private async releaseExpiredSeatHoldsForLockedTrip(
+  //   tx: any,
+  //   tripId: string,
+  //   now: Date
+  // ) {
 
 
-  private async releaseExpiredSeatHoldsForLockedTrip(
-    tx: any,
-    tripId: string,
-    now: Date
-  ) {
+    private async releaseExpiredSeatHoldsForLockedTrip(
+      tx: any,
+      tripId: string,
+      now: Date
+    ): Promise<{
+      releasedHoldCount: number;
+      releasedSeatCount: number;
+    }> {
 
     
 
@@ -196,7 +248,10 @@ export class SeatHoldsService {
     });
 
     if (expiredHolds.length === 0) {
-      return;
+      return {
+        releasedHoldCount: 0,
+        releasedSeatCount: 0
+      };
     }
 
     const expiredSeatCount = expiredHolds.reduce(
@@ -226,7 +281,10 @@ export class SeatHoldsService {
     });
 
     if (!trip) {
-      return;
+      return {
+        releasedHoldCount: 0,
+        releasedSeatCount: 0
+      };
     }
 
     await tx.trip.update({
@@ -237,5 +295,9 @@ export class SeatHoldsService {
         reservedCount: Math.max(0, trip.reservedCount - expiredSeatCount)
       }
     });
+    return {
+      releasedHoldCount: expiredHolds.length,
+      releasedSeatCount: expiredSeatCount
+    };
   }
 }
