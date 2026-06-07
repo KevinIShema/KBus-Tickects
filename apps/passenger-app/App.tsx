@@ -1,14 +1,23 @@
 ﻿
 import {
-  DistrictPicker,
+  // DistrictPicker,
   PrimaryButton,
   TextField
 } from "./src/components";
+
+
+import {
+  StopSearchField,
+  type StopOption
+} from "./src/components/StopSearchField";
+
+
+
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Picker } from "@react-native-picker/picker";
-import { RWANDA_DISTRICTS } from "./src/constants/rwandaDistricts";
+// import { RWANDA_DISTRICTS } from "./src/constants/rwandaDistricts";
 import {
   ActivityIndicator,
   Alert,
@@ -17,17 +26,15 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || "http:// 10.242.73.234:4000";
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.242.73.234:4000";
 
-const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
-
+// const API_BASE_URL="http://10.242.73.234:4000";
 const PASSENGER_TOKEN_KEY = "kbus_passenger_token";
 const PASSENGER_USER_KEY = "kbus_passenger_user";
 
@@ -297,8 +304,14 @@ function getQrPayload(result: CheckoutResponse | null) {
 export default function App() {
   const [step, setStep] = useState<AppStep>("SEARCH");
 
-  const [origin, setOrigin] = useState("Nyarugenge");
-  const [destination, setDestination] = useState("Musanze");
+  const [origin, setOrigin] = useState("");
+  const [originStopId, setOriginStopId] = useState("");
+
+  const [destination, setDestination] = useState("");
+  const [destinationStopId, setDestinationStopId] = useState("");
+
+
+
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [passengers, setPassengers] = useState("1");
 
@@ -331,10 +344,6 @@ export default function App() {
 
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  const [originChoice, setOriginChoice] = useState("");
-  const [destinationChoice, setDestinationChoice] = useState("");
-  const [customOrigin, setCustomOrigin] = useState("");
-  const [customDestination, setCustomDestination] = useState("");
 
   const [restoringPassengerSession, setRestoringPassengerSession] = useState(true);
   const [passengerToken, setPassengerToken] = useState("");
@@ -397,6 +406,8 @@ export default function App() {
   }
 
   async function searchTrips() {
+    if (searching) return;
+
     const passengerTotal = Number(passengers || "1");
     const finalOrigin = origin.trim();
     const finalDestination = destination.trim();
@@ -407,9 +418,19 @@ export default function App() {
       return;
     }
 
-    if (
-      finalOrigin.trim().toLowerCase() === finalDestination.trim().toLowerCase()
-    ) {
+    if (!originStopId || !destinationStopId) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Please choose From and To from the suggestions.");
+      return;
+    }
+
+    if (originStopId === destinationStopId) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("From and To cannot be the same.");
+      return;
+    }
+
+    if (finalOrigin.toLowerCase() === finalDestination.toLowerCase()) {
       setSearchMessageType("ERROR");
       setSearchMessage("From and To cannot be the same.");
       return;
@@ -429,27 +450,50 @@ export default function App() {
     try {
       const params = new URLSearchParams({
         origin: finalOrigin,
+        originStopId,
         destination: finalDestination,
+        destinationStopId,
         date,
         passengers: String(passengerTotal)
       });
 
       const url = `${API_BASE_URL}/api/search/trips?${params.toString()}`;
 
+      console.log("TRIP SEARCH URL:", url);
+
       const response = await fetch(url);
+      const responseText = await response.text();
+
+      let data: any = null;
+
+      try {
+        data = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        data = null;
+      }
 
       if (!response.ok) {
-        const errorText = await response.text();
-        console.log("Trip search failed:", response.status, errorText);
+        console.log("Trip search failed:", {
+          status: response.status,
+          body: responseText
+        });
 
         setTrips([]);
-        setSearchMessageType("INFO");
-        setSearchMessage("No trips found");
+
+        if (response.status >= 500) {
+          setSearchMessageType("ERROR");
+          setSearchMessage("Could not search trips. Please try again.");
+        } else {
+          setSearchMessageType("INFO");
+          setSearchMessage(
+            data?.message || data?.error?.message || "No trips found"
+          );
+        }
+
         return;
       }
 
-      const data = await response.json();
-      const foundTrips = Array.isArray(data) ? data : data.trips || [];
+      const foundTrips = Array.isArray(data) ? data : data?.trips || [];
 
       setTrips(foundTrips);
 
@@ -467,13 +511,21 @@ export default function App() {
       console.log("Trip search connection error:", error);
 
       setTrips([]);
-      setSearchMessageType("INFO");
-      setSearchMessage("No trips found");
+      setSearchMessageType("ERROR");
+      setSearchMessage("Could not connect to the server. Check your network.");
     } finally {
       setSearching(false);
     }
   }
+
+
   function selectTrip(trip: TripSearchResult) {
+    if (!passengerToken) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Please login or create an account before booking.");
+      return;
+    }
+
     setSelectedTrip(trip);
     setCheckoutResult(null);
     setActiveSeatHold(null);
@@ -482,97 +534,97 @@ export default function App() {
 
 
 
-  async function waitForPaymentVerification(paymentId: string) {
-  // Show a simple waiting message
-    setSearchMessageType("INFO");
-    setSearchMessage("Processing payment... Please approve the MoMo prompt.");
+    async function waitForPaymentVerification(paymentId: string) {
+    // Show a simple waiting message
+      setSearchMessageType("INFO");
+      setSearchMessage("Processing payment... Please approve the MoMo prompt.");
 
-    let attempts = 0;
+      let attempts = 0;
 
-    while (attempts < 10) { // e.g. try for ~30–40 seconds
-      attempts += 1;
+      while (attempts < 10) { // e.g. try for ~30–40 seconds
+        attempts += 1;
 
-      try {
-        const response = await fetch(
-          // `${API_BASE_URL}/api/payments/${paymentId}/verify`,
-          `${API_BASE_URL}/api/payments/${paymentId}/status`,
-          {
-            method: "GET",
-            // method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${passengerToken}`
+        try {
+          const response = await fetch(
+            // `${API_BASE_URL}/api/payments/${paymentId}/verify`,
+            `${API_BASE_URL}/api/payments/${paymentId}/status`,
+            {
+              method: "GET",
+              // method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${passengerToken}`
+              }
             }
+          );
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            // Don’t show technical error, just a generic one
+            setSearchMessageType("ERROR");
+            setSearchMessage("Could not verify payment. Please try again.");
+            return;
           }
-        );
 
-        const data = await response.json();
+          // Payment still pending → keep waiting
+          if (data.payment?.status === "PENDING") {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+            continue;
+          }
 
-        if (!response.ok) {
-          // Don’t show technical error, just a generic one
+          // Payment failed
+          if (data.payment?.status === "FAILED") {
+            Alert.alert(
+              "Payment not approved",
+              "Your MoMo payment was not approved. Please try again."
+            );
+            return;
+          }
+
+          // Payment successful → ticket issued
+          setCheckoutResult(data);
+          await loadMyTickets();
+
+          Alert.alert(
+            "Payment Successful",
+            "Your ticket has been confirmed."
+          );
+
+          setStep("TICKET");
+          return;
+        } catch {
           setSearchMessageType("ERROR");
           setSearchMessage("Could not verify payment. Please try again.");
           return;
         }
+      }
 
-        // Payment still pending → keep waiting
-        if (data.payment?.status === "PENDING") {
-          await new Promise((resolve) => setTimeout(resolve, 3000));
-          continue;
-        }
+      // Timeout
+      setSearchMessageType("ERROR");
+      setSearchMessage("Payment is taking too long. Please try again.");
+    }
 
-        // Payment failed
-        if (data.payment?.status === "FAILED") {
-          Alert.alert(
-            "Payment not approved",
-            "Your MoMo payment was not approved. Please try again."
-          );
-          return;
-        }
 
-        // Payment successful → ticket issued
-        setCheckoutResult(data);
-        await loadMyTickets();
 
-        Alert.alert(
-          "Payment Successful",
-          "Your ticket has been confirmed."
-        );
 
-        setStep("TICKET");
-        return;
+
+
+
+    async function releaseSeatHold(seatHoldId?: string | null) {
+      if (!seatHoldId) return;
+
+      try {
+        await fetch(`${API_BASE_URL}/api/seat-holds/${seatHoldId}/release`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          }
+        });
       } catch {
-        setSearchMessageType("ERROR");
-        setSearchMessage("Could not verify payment. Please try again.");
-        return;
+        // Do not block the user because cleanup cron will still release it later.
       }
     }
-
-    // Timeout
-    setSearchMessageType("ERROR");
-    setSearchMessage("Payment is taking too long. Please try again.");
-  }
-
-
-
-
-
-
-
-  async function releaseSeatHold(seatHoldId?: string | null) {
-    if (!seatHoldId) return;
-
-    try {
-      await fetch(`${API_BASE_URL}/api/seat-holds/${seatHoldId}/release`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        }
-      });
-    } catch {
-      // Do not block the user because cleanup cron will still release it later.
-    }
-  }
 
 
 
@@ -1525,73 +1577,34 @@ async function completeCheckout() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Search Trips</Text>
 
-            <DistrictPicker
+            <StopSearchField
               label="From"
-              value={originChoice}
-              onChange={(value) => {
-                setOriginChoice(value);
-
-                if (value === CUSTOM_LOCATION_VALUE) {
-                  setOrigin("");
-                  return;
-                }
-
+              value={origin}
+              selectedStopId={originStopId}
+              apiBaseUrl={API_BASE_URL}
+              placeholder="Example: Kigali, Nyabugogo"
+              helperText="Search by town, terminal"
+              onChange={(value: string, stop: StopOption | null) => {
                 setOrigin(value);
-                setCustomOrigin("");
+                setOriginStopId(stop?.id || "");
               }}
-              extraOptions={[
-                {
-                  label: "Other / Custom",
-                  value: CUSTOM_LOCATION_VALUE
-                }
-              ]}
             />
 
-            {originChoice === CUSTOM_LOCATION_VALUE && (
-              <TextField
-                label="Custom From"
-                value={customOrigin}
-                onChangeText={(value) => {
-                  setCustomOrigin(value);
-                  setOrigin(value);
-                }}
-                placeholder="Example: Nyamirambo, Kicukiro Centre, Gatuna..."
-              />
-            )}
-
-            <DistrictPicker
+            <StopSearchField
               label="To"
-              value={destinationChoice}
-              onChange={(value) => {
-                setDestinationChoice(value);
-
-                if (value === CUSTOM_LOCATION_VALUE) {
-                  setDestination("");
-                  return;
-                }
-
+              value={destination}
+              selectedStopId={destinationStopId}
+              apiBaseUrl={API_BASE_URL}
+              placeholder="Example: Musanze, Rubavu"
+              helperText="Choose where you want to go."
+              onChange={(value: string, stop: StopOption | null) => {
                 setDestination(value);
-                setCustomDestination("");
+                setDestinationStopId(stop?.id || "");
               }}
-              extraOptions={[
-                {
-                  label: "Other / Custom",
-                  value: CUSTOM_LOCATION_VALUE
-                }
-              ]}
             />
 
-            {destinationChoice === CUSTOM_LOCATION_VALUE && (
-              <TextField
-                label="Custom To"
-                value={customDestination}
-                onChangeText={(value) => {
-                  setCustomDestination(value);
-                  setDestination(value);
-                }}
-                placeholder="Example: Kacyiru, Kampala, Rubavu Main Station..."
-              />
-            )}
+           
+            
 
             <Text style={styles.label}>Travel Date</Text>
 
@@ -1812,17 +1825,33 @@ async function completeCheckout() {
               </View>
             </View>
 
-            <View style={styles.qrBox}>
-              <QRCode
-                value={
-                  checkoutResult.passengerTicket?.qrPayload ||
-                  checkoutResult.ticket?.qrPayload ||
+           <View style={styles.qrBox}>
+             {(
+               checkoutResult?.passengerTicket?.qrPayload ||
+               checkoutResult?.ticket?.qrPayload
+              ) ? (
+                <>
+                  <QRCode
+                    value={
+                      checkoutResult?.passengerTicket?.qrPayload ||
+                      checkoutResult?.ticket?.qrPayload ||
+                      "WAITING_FOR_PAYMENT"
+                    }
+                    size={220}
+                  />
+                  <Text style={styles.scanHint}>Show this QR code to the driver</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.scanHint}>
+                    QR code will appear after payment is confirmed.
+                  </Text>
 
-                  ""
-                }
-                size={220}
-              />
-              <Text style={styles.scanHint}>Show this QR code to the driver</Text>
+                  <Text style={styles.tripText}>
+                    Your booking is still pending payment.
+                  </Text>
+                </>
+              )}
             </View>
 
             <View style={styles.details}>

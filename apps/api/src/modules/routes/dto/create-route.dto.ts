@@ -34,4 +34,27 @@ export class CreateRouteDto {
   @IsInt()
   @Min(1)
   basePriceRwf!: number;
+
+
+
+  @IsOptional()
+  @IsString()
+  originStopId?: string;
+
+  @IsOptional()
+  @IsString()
+  destinationStopId?: string;
+
+  @IsOptional()
+  @IsString()
+  boardingStopId?: string;
+
+  @IsOptional()
+  @IsString()
+  dropoffStopId?: string;
+
+
+
+
+
 }

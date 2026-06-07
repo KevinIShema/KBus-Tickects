@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
+
 import {
   ActionButton,
   Button,
@@ -12,38 +13,16 @@ import {
   SelectField,
   TabButton
 } from "../components/ui";
-import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
+// import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
+
+import {
+  StopSearchField,
+  type StopOption
+} from "../components/ui/StopSearchField";
+
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
-
-const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
-
-const LOCATION_SELECT_OPTIONS = [
-  {
-    label: "Other / Custom",
-    value: CUSTOM_LOCATION_VALUE
-  },
-  ...RWANDA_DISTRICTS.map((district) => ({
-    label: district,
-    value: district
-  }))
-];
-
-const BOARDING_POINT_OPTIONS = [
-  {
-    label: "Other / Custom",
-    value: CUSTOM_LOCATION_VALUE
-  },
-  {
-    label: "Nyabugogo Bus Station",
-    value: "Nyabugogo Bus Station"
-  },
-  {
-    label: "Remera Bus Station",
-    value: "Remera Bus Station"
-  }
-];
 
 const BOOKING_CLOSE_OPTIONS = [
   { label: "15 minutes before departure", value: "15" },
@@ -84,17 +63,51 @@ type Bus = {
   createdAt: string;
 };
 
+
+
+type RouteStopRef = {
+  id: string;
+  canonicalName: string;
+  displayName: string;
+  shortCode?: string | null;
+  province: string;
+  district?: string | null;
+  type: string;
+};
+
+
+
+
+
+
+
+
 type RouteItem = {
   id: string;
   operatorId: string;
+
   origin: string;
+  originStopId?: string | null;
+  originStop?: RouteStopRef | null;
+
   destination: string;
+  destinationStopId?: string | null;
+  destinationStop?: RouteStopRef | null;
+
   boardingPoint: string;
+  boardingStopId?: string | null;
+  boardingStop?: RouteStopRef | null;
+
   dropoffPoint: string;
+  dropoffStopId?: string | null;
+  dropoffStop?: RouteStopRef | null;
+
   estimatedMinutes?: number | null;
   basePriceRwf: number;
   createdAt: string;
 };
+
+
 
 type OperatorFiscalDocument = {
   id: string;
@@ -405,6 +418,37 @@ function subtractMinutesFromIso(isoValue: string, minutes: number) {
   return date.toISOString();
 }
 
+
+
+
+
+function getRouteOriginLabel(route?: RouteItem | null) {
+  return route?.originStop?.displayName || route?.origin || "N/A";
+}
+
+function getRouteDestinationLabel(route?: RouteItem | null) {
+  return route?.destinationStop?.displayName || route?.destination || "N/A";
+}
+
+function getRouteBoardingLabel(route?: RouteItem | null) {
+  return route?.boardingStop?.displayName || route?.boardingPoint || "N/A";
+}
+
+function getRouteDropoffLabel(route?: RouteItem | null) {
+  return route?.dropoffStop?.displayName || route?.dropoffPoint || "N/A";
+}
+
+
+
+
+
+
+
+
+
+
+
+
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
 }
@@ -515,6 +559,38 @@ export default function OperatorPortalPage() {
 
 
 
+
+  const [stopRequestModal, setStopRequestModal] = useState<{
+  isOpen: boolean;
+  requestedName: string;
+  requestedProvince: string;
+  requestedDistrict: string;
+  requestedAliases: string;
+  requestedNote: string;
+}>({
+  isOpen: false,
+  requestedName: "",
+  requestedProvince: "",
+  requestedDistrict: "",
+  requestedAliases: "",
+  requestedNote: ""
+});
+
+const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   const [paymentAccounts, setPaymentAccounts] = useState<OperatorPaymentAccount[]>([]);
   const [paymentAccountForm, setPaymentAccountForm] = useState({
     provider: "MOCK",
@@ -538,9 +614,13 @@ export default function OperatorPortalPage() {
 
   const [routeForm, setRouteForm] = useState({
     origin: "",
+    originStopId: "",
     destination: "",
+    destinationStopId: "",
     boardingPoint: "",
-    dropoffPoint: "Rubavu Main Station",
+    boardingStopId: "",
+    dropoffPoint: "",
+    dropoffStopId: "",
     estimatedMinutes: "210",
     basePriceRwf: "5000"
   });
@@ -554,21 +634,13 @@ export default function OperatorPortalPage() {
     bookingClosesMinutesBefore: "30"
   });
 
-  const [originChoice, setOriginChoice] = useState("");
-  const [destinationChoice, setDestinationChoice] = useState("");
-  const [customOrigin, setCustomOrigin] = useState("");
-  const [customDestination, setCustomDestination] = useState("");
-
+  
   const [busFilter, setBusFilter] = useState("");
   const [routeFilter, setRouteFilter] = useState("");
   const [tripFilter, setTripFilter] = useState("");
   const [tripStatusFilter, setTripStatusFilter] = useState("");
   const [driverFilter, setDriverFilter] = useState("");
 
-  const [boardingPointChoice, setBoardingPointChoice] = useState(
-    "Nyabugogo Bus Station"
-  );
-  const [customBoardingPoint, setCustomBoardingPoint] = useState("");
 
   const [creatingDriverInvite, setCreatingDriverInvite] = useState(false);
   const [latestInviteLink, setLatestInviteLink] = useState("");
@@ -815,6 +887,10 @@ const filteredOperatorRoutes = useMemo(() => {
 
   return operatorRoutes.filter((route) => {
     return [
+      getRouteOriginLabel(route),
+      getRouteDestinationLabel(route),
+      getRouteBoardingLabel(route),
+      getRouteDropoffLabel(route),
       route.origin,
       route.destination,
       route.boardingPoint,
@@ -1175,11 +1251,6 @@ function changeDashboardView(view: DashboardView) {
       setRoutes(routesData);
       setTrips(tripsData);
 
-      setOperator(operatorData);
-      setBuses(busesData);
-      setRoutes(routesData);
-      setTrips(tripsData);
-
       await loadPaymentAccounts(accessToken);
       await loadFiscalDocuments(accessToken);
 
@@ -1225,6 +1296,11 @@ function changeDashboardView(view: DashboardView) {
 
   async function changePassword() {
     if (!token) return;
+
+    if (!currentPassword.trim()) {
+      setError("Enter your current password.");
+      return;
+    }
 
     // 1. Check password length
     if (newPassword.length < 8) {
@@ -1375,24 +1451,28 @@ function changeDashboardView(view: DashboardView) {
     }
   }
 
+
+  function openStopRequestHelper(typedValue: string) {
+    setStopRequestModal({
+      isOpen: true,
+      requestedName: typedValue,
+      requestedProvince: "",
+      requestedDistrict: "",
+      requestedAliases: "",
+      requestedNote: ""
+    });
+  }
+
   async function createRoute() {
     if (!user?.operatorId) {
       setError("Operator account is not linked to an operator.");
       return;
     }
 
-    const finalOrigin =
-      originChoice === CUSTOM_LOCATION_VALUE ? customOrigin.trim() : originChoice;
-
-    const finalDestination =
-      destinationChoice === CUSTOM_LOCATION_VALUE
-        ? customDestination.trim()
-        : destinationChoice;
-
-    const finalBoardingPoint =
-      boardingPointChoice === CUSTOM_LOCATION_VALUE
-        ? customBoardingPoint.trim()
-        : boardingPointChoice;
+    const finalOrigin = routeForm.origin.trim();
+    const finalDestination = routeForm.destination.trim();
+    const finalBoardingPoint = routeForm.boardingPoint.trim();
+    const finalDropoffPoint = routeForm.dropoffPoint.trim();
 
     if (!finalOrigin || !finalDestination) {
       setError("Choose or enter origin and destination.");
@@ -1426,9 +1506,13 @@ function changeDashboardView(view: DashboardView) {
         body: JSON.stringify({
           operatorId: user.operatorId,
           origin: finalOrigin,
+          originStopId: routeForm.originStopId || undefined,
           destination: finalDestination,
+          destinationStopId: routeForm.destinationStopId || undefined,
           boardingPoint: finalBoardingPoint,
-          dropoffPoint: routeForm.dropoffPoint.trim(),
+          boardingStopId: routeForm.boardingStopId || undefined,
+          dropoffPoint: finalDropoffPoint,
+          dropoffStopId: routeForm.dropoffStopId || undefined,
           estimatedMinutes: routeForm.estimatedMinutes.trim()
             ? Number(routeForm.estimatedMinutes)
             : undefined,
@@ -1440,19 +1524,16 @@ function changeDashboardView(view: DashboardView) {
 
       setRouteForm({
         origin: "",
+        originStopId: "",
         destination: "",
+        destinationStopId: "",
         boardingPoint: "",
+        boardingStopId: "",
         dropoffPoint: "",
+        dropoffStopId: "",
         estimatedMinutes: "",
         basePriceRwf: "5000"
       });
-
-      setOriginChoice("");
-      setDestinationChoice("");
-      setCustomOrigin("");
-      setCustomDestination("");
-      setBoardingPointChoice("Nyabugogo Bus Station");
-      setCustomBoardingPoint("");
 
       await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
@@ -1540,6 +1621,162 @@ function changeDashboardView(view: DashboardView) {
       setLoading(false);
     }
   }
+
+
+
+
+  async function submitStopRequest() {
+    if (!token) {
+      setError("Login required.");
+      return;
+    }
+
+    const requestedName = stopRequestModal.requestedName.trim();
+
+    if (requestedName.length < 2) {
+      setError("Stop name must be at least 2 characters.");
+      return;
+    }
+
+    setSubmittingStopRequest(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const aliases = stopRequestModal.requestedAliases
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      await requestJson("/api/operator/stop-requests", {
+        method: "POST",
+        body: JSON.stringify({
+          requestedName,
+          requestedProvince: stopRequestModal.requestedProvince.trim() || undefined,
+          requestedDistrict: stopRequestModal.requestedDistrict.trim() || undefined,
+          requestedAliases: aliases,
+          requestedNote: stopRequestModal.requestedNote.trim() || undefined
+        })
+      });
+
+      setMessage(
+        `Stop request for "${requestedName}" was sent for admin approval.`
+      );
+
+      setStopRequestModal({
+        isOpen: false,
+        requestedName: "",
+        requestedProvince: "",
+        requestedDistrict: "",
+        requestedAliases: "",
+        requestedNote: ""
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not submit stop request."
+      );
+    } finally {
+      setSubmittingStopRequest(false);
+    }
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   async function createTrip() {
     if (!user?.operatorId) {
@@ -2054,6 +2291,157 @@ function changeDashboardView(view: DashboardView) {
           </div>
         )}
 
+
+
+
+        {stopRequestModal.isOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
+            <div className="w-full max-w-lg rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-black uppercase tracking-[0.25em] text-blue-300">
+                    Request New Stop
+                  </p>
+
+                  <h2 className="mt-2 text-2xl font-black text-white">
+                    Add missing location
+                  </h2>
+
+                  <p className="mt-2 text-sm font-semibold text-slate-400">
+                    This request goes to platform admin for correction and approval.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStopRequestModal({
+                      isOpen: false,
+                      requestedName: "",
+                      requestedProvince: "",
+                      requestedDistrict: "",
+                      requestedAliases: "",
+                      requestedNote: ""
+                    })
+                  }
+                  className="rounded-xl bg-slate-800 px-3 py-2 text-sm font-black text-white hover:bg-slate-700"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-4">
+                <Field
+                  label="Requested Stop Name"
+                  value={stopRequestModal.requestedName}
+                  onChange={(value: string) =>
+                    setStopRequestModal({
+                      ...stopRequestModal,
+                      requestedName: value
+                    })
+                  }
+                  placeholder="Example: Nyamuyumba"
+                />
+
+                <Field
+                  label="Province Optional"
+                  value={stopRequestModal.requestedProvince}
+                  onChange={(value: string) =>
+                    setStopRequestModal({
+                      ...stopRequestModal,
+                      requestedProvince: value
+                    })
+                  }
+                  placeholder="Example: Western Province"
+                />
+
+                <Field
+                  label="District / Area Optional"
+                  value={stopRequestModal.requestedDistrict}
+                  onChange={(value: string) =>
+                    setStopRequestModal({
+                      ...stopRequestModal,
+                      requestedDistrict: value
+                    })
+                  }
+                  placeholder="Example: Rubavu"
+                />
+
+                <Field
+                  label="Other Names / Misspellings Optional"
+                  value={stopRequestModal.requestedAliases}
+                  onChange={(value: string) =>
+                    setStopRequestModal({
+                      ...stopRequestModal,
+                      requestedAliases: value
+                    })
+                  }
+                  placeholder="Example: nyamyumba, nyamyuba, nyamumba"
+                />
+
+                <Field
+                  label="Note Optional"
+                  value={stopRequestModal.requestedNote}
+                  onChange={(value: string) =>
+                    setStopRequestModal({
+                      ...stopRequestModal,
+                      requestedNote: value
+                    })
+                  }
+                  placeholder="Why do you need this stop?"
+                />
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={submitStopRequest}
+                  disabled={submittingStopRequest}
+                  className="rounded-2xl bg-blue-600 px-5 py-3 text-sm font-black text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submittingStopRequest ? "Sending..." : "Send Request"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submittingStopRequest}
+                  onClick={() =>
+                    setStopRequestModal({
+                      isOpen: false,
+                      requestedName: "",
+                      requestedProvince: "",
+                      requestedDistrict: "",
+                      requestedAliases: "",
+                      requestedNote: ""
+                    })
+                  }
+                  className="rounded-2xl bg-slate-800 px-5 py-3 text-sm font-black text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         {loading && (
           <div className="mb-4 rounded-2xl border border-blue-800 bg-blue-950 p-4 text-sm font-bold text-blue-200">
             Loading...
@@ -2156,21 +2544,18 @@ function changeDashboardView(view: DashboardView) {
                 }
               />
 
-              {canSeeSensitiveOperatorTabs ? (
-                <MetricCard
-                  label="Drivers"
-                  value={String(drivers.length)}
-                  description="Accepted driver accounts linked to this operator"
-                />
-              ) : (
-                <MetricCard
-                  label="Tickets Sold"
-                  value={String(overviewConfirmedTickets)}
-                  description="Confirmed passenger tickets from your trips"
-                />
-              )}
+              <MetricCard
+                label="Confirmed Tickets"
+                value={String(overviewConfirmedTickets)}
+                description="Confirmed booked seats in the selected period"
+              />
 
-                          <div className="mt-5 grid gap-5 md:grid-cols-3">
+              <MetricCard
+                label="Held Seats"
+                value={String(overviewHeldSeats)}
+                description="Temporary reserved seats in the selected period"
+              />
+
               <MetricCard
                 label="Gross Sales"
                 value={formatRwf(overviewGrossSalesRwf)}
@@ -2181,23 +2566,24 @@ function changeDashboardView(view: DashboardView) {
                 }
               />
 
-              <MetricCard
-                label="Confirmed Tickets"
-                value={String(overviewConfirmedTickets)}
-                description="Confirmed booked seats"
-              />
+              {canSeeSensitiveOperatorTabs && (
+                <MetricCard
+                  label="Drivers"
+                  value={String(drivers.length)}
+                  description="Accepted driver accounts linked to this operator"
+                />
+              )}
 
-              <MetricCard
-                label="Held Seats"
-                value={String(overviewHeldSeats)}
-                description="Temporary reserved seats"
-              />
+              {canSeeSensitiveOperatorTabs && settlement && (
+                <MetricCard
+                  label="All-Time Operator Payout"
+                  value={formatRwf(settlement.summary.operatorPayoutRwf)}
+                  description="Settlement summary from backend"
+                />
+              )}
             </div>
 
-
-            </div>
-
-            {canSeeSensitiveOperatorTabs && settlement && (
+            {/* {canSeeSensitiveOperatorTabs && settlement && (
 
               <div className="mt-5 grid gap-5 md:grid-cols-3">
                 <MetricCard
@@ -2218,7 +2604,7 @@ function changeDashboardView(view: DashboardView) {
                   description="Amount payable to operator"
                 />
               </div>
-            )}
+            )} */}
           </>
         )}
 
@@ -2321,91 +2707,72 @@ function changeDashboardView(view: DashboardView) {
               </ListPanel>
 
               <Panel title="Create Route">
-                <SelectField
+                <StopSearchField
                   label="Origin"
-                  value={originChoice}
-                  onChange={(value: string) => {
-                    setOriginChoice(value);
-
-                    if (value !== CUSTOM_LOCATION_VALUE) {
-                      setRouteForm({ ...routeForm, origin: value });
-                      setCustomOrigin("");
-                    }
-                  }}
-                  options={LOCATION_SELECT_OPTIONS}
+                  value={routeForm.origin}
+                  selectedStopId={routeForm.originStopId}
+                  apiBaseUrl={API_BASE_URL}
+                  placeholder="Example: Nyabugogo, Kigali, Musanze..."
+                  helperText="Choose a clean approved stop from the database."
+                  onChange={(value: string, stop: StopOption | null) =>
+                    setRouteForm({
+                      ...routeForm,
+                      origin: value,
+                      originStopId: stop?.id || ""
+                    })
+                  }
+                  onRequestStop={openStopRequestHelper}
                 />
 
-                {originChoice === CUSTOM_LOCATION_VALUE && (
-                  <Field
-                    label="Custom Origin"
-                    value={customOrigin}
-                    onChange={(value: string) => {
-                      setCustomOrigin(value);
-                      setRouteForm({ ...routeForm, origin: value });
-                    }}
-                    placeholder="Example: Kicukiro Centre, Nyamirambo, Gatuna..."
-                  />
-                )}
-
-                <SelectField
+                <StopSearchField
                   label="Destination"
-                  value={destinationChoice}
-                  onChange={(value: string) => {
-                    setDestinationChoice(value);
-
-                    if (value !== CUSTOM_LOCATION_VALUE) {
-                      setRouteForm({ ...routeForm, destination: value });
-                      setCustomDestination("");
-                    }
-                  }}
-                  options={LOCATION_SELECT_OPTIONS}
+                  value={routeForm.destination}
+                  selectedStopId={routeForm.destinationStopId}
+                  apiBaseUrl={API_BASE_URL}
+                  placeholder="Example: Musanze, Rubavu, Huye, Kamembe..."
+                  helperText="Destination should be an approved stop."
+                  onChange={(value: string, stop: StopOption | null) =>
+                    setRouteForm({
+                      ...routeForm,
+                      destination: value,
+                      destinationStopId: stop?.id || ""
+                    })
+                  }
+                  onRequestStop={openStopRequestHelper}
                 />
 
-                {destinationChoice === CUSTOM_LOCATION_VALUE && (
-                  <Field
-                    label="Custom Destination"
-                    value={customDestination}
-                    onChange={(value: string) => {
-                      setCustomDestination(value);
-                      setRouteForm({ ...routeForm, destination: value });
-                    }}
-                    placeholder="Example: Kacyiru, Gatuna, Kampala..."
-                  />
-                )}
-
-                <SelectField
+                <StopSearchField
                   label="Boarding Point"
-                  value={boardingPointChoice}
-                  onChange={(value: string) => {
-                    setBoardingPointChoice(value);
-
-                    if (value !== CUSTOM_LOCATION_VALUE) {
-                      setRouteForm({ ...routeForm, boardingPoint: value });
-                      setCustomBoardingPoint("");
-                    }
-                  }}
-                  options={BOARDING_POINT_OPTIONS}
+                  value={routeForm.boardingPoint}
+                  selectedStopId={routeForm.boardingStopId}
+                  apiBaseUrl={API_BASE_URL}
+                  placeholder="Example: Nyabugogo Bus Station, Remera Bus Station..."
+                  helperText="Where passengers board the bus."
+                  onChange={(value: string, stop: StopOption | null) =>
+                    setRouteForm({
+                      ...routeForm,
+                      boardingPoint: value,
+                      boardingStopId: stop?.id || ""
+                    })
+                  }
+                  onRequestStop={openStopRequestHelper}
                 />
 
-                {boardingPointChoice === CUSTOM_LOCATION_VALUE && (
-                  <Field
-                    label="Custom Boarding Point"
-                    value={customBoardingPoint}
-                    onChange={(value: string) => {
-                      setCustomBoardingPoint(value);
-                      setRouteForm({ ...routeForm, boardingPoint: value });
-                    }}
-                    placeholder="Example: Kicukiro Centre, Rubavu Main Station..."
-                  />
-                )}
-
-                <Field
+                <StopSearchField
                   label="Drop-off Point"
                   value={routeForm.dropoffPoint}
-                  onChange={(value: string) =>
-                    setRouteForm({ ...routeForm, dropoffPoint: value })
+                  selectedStopId={routeForm.dropoffStopId}
+                  apiBaseUrl={API_BASE_URL}
+                  placeholder="Example: Musanze Bus Park, Rubavu Main Station..."
+                  helperText="Where passengers get off."
+                  onChange={(value: string, stop: StopOption | null) =>
+                    setRouteForm({
+                      ...routeForm,
+                      dropoffPoint: value,
+                      dropoffStopId: stop?.id || ""
+                    })
                   }
-                  placeholder="Example: Musanze Main Station"
+                  onRequestStop={openStopRequestHelper}
                 />
 
                 <Field
@@ -2448,12 +2815,12 @@ function changeDashboardView(view: DashboardView) {
                       className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm"
                     >
                       <p className="font-black text-slate-200">
-                        {route.origin} → {route.destination}
+                        {getRouteOriginLabel(route)} → {getRouteDestinationLabel(route)}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-400">
-                        Boarding: {route.boardingPoint || "N/A"} · Drop-off:{" "}
-                        {route.dropoffPoint || "N/A"}
+                        Boarding: {getRouteBoardingLabel(route)} · Drop-off: {getRouteDropoffLabel(route)}
+                        {/* {route.dropoffPoint || "N/A"} */}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
@@ -2499,7 +2866,7 @@ function changeDashboardView(view: DashboardView) {
                     options={[
                       { label: "Select route", value: "" },
                       ...operatorRoutes.map((route) => ({
-                        label: `${route.origin} → ${route.destination} (${route.boardingPoint})`,
+                        label: `${getRouteOriginLabel(route)} → ${getRouteDestinationLabel(route)} (${getRouteBoardingLabel(route)})`,
                         value: route.id
                       }))
                     ]}
@@ -2639,7 +3006,7 @@ function changeDashboardView(view: DashboardView) {
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-black text-slate-200">
-                              {trip.route?.origin} → {trip.route?.destination}
+                              {getRouteOriginLabel(trip.route)} → {getRouteDestinationLabel(trip.route)}
                             </p>
 
                             <span className="rounded-full bg-blue-950 px-3 py-1 text-xs font-bold text-blue-200">
@@ -2725,7 +3092,7 @@ function changeDashboardView(view: DashboardView) {
                       className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400"
                     >
                       <p className="font-medium text-slate-300">
-                        {trip.route?.origin} → {trip.route?.destination}
+                        {getRouteOriginLabel(trip.route)} → {getRouteDestinationLabel(trip.route)}
                       </p>
 
                       <p className="mt-1 text-xs">
@@ -3140,7 +3507,7 @@ function changeDashboardView(view: DashboardView) {
 
 
         {activeTab === "ACCOUNT" && (
-          <div className="max-w-md">
+          <div className="grid gap-6 lg:grid-cols-2">
             <Panel title="Security & Passwords">
               <Field
                 label="Current Password"

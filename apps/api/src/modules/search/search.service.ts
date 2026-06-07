@@ -15,13 +15,77 @@ function normalizeLocationName(value: string) {
 
 const searchTripInclude = Prisma.validator<Prisma.TripInclude>()({
   operator: true,
-  route: true,
+  route: {
+    include: {
+      originStop: true,
+      destinationStop: true,
+      boardingStop: true,
+      dropoffStop: true
+    }
+  },
   bus: true
 });
 
 type SearchTripWithDetails = Prisma.TripGetPayload<{
   include: typeof searchTripInclude;
 }>;
+
+function routeMatchesByStopIds({
+  route,
+  originStopId,
+  destinationStopId
+}: {
+  route: SearchTripWithDetails["route"];
+  originStopId: string;
+  destinationStopId: string;
+}) {
+  if (!originStopId || !destinationStopId) {
+    return false;
+  }
+
+  const originMatches =
+    route.originStopId === originStopId || route.boardingStopId === originStopId;
+
+  const destinationMatches =
+    route.destinationStopId === destinationStopId ||
+    route.dropoffStopId === destinationStopId;
+
+  return originMatches && destinationMatches;
+}
+
+function routeMatchesByText({
+  route,
+  originNormalized,
+  destinationNormalized
+}: {
+  route: SearchTripWithDetails["route"] & {
+    originNormalized?: string | null;
+    destinationNormalized?: string | null;
+    boardingPointNormalized?: string | null;
+  };
+  originNormalized: string;
+  destinationNormalized: string;
+}) {
+  const routeOrigin =
+    route.originNormalized || normalizeLocationName(route.origin);
+
+  const routeBoarding =
+    route.boardingPointNormalized || normalizeLocationName(route.boardingPoint);
+
+  const routeDestination =
+    route.destinationNormalized || normalizeLocationName(route.destination);
+
+  const routeDropoff = normalizeLocationName(route.dropoffPoint);
+
+  const originMatches =
+    routeOrigin === originNormalized || routeBoarding === originNormalized;
+
+  const destinationMatches =
+    routeDestination === destinationNormalized ||
+    routeDropoff === destinationNormalized;
+
+  return originMatches && destinationMatches;
+}
 
 @Injectable()
 export class SearchService {
@@ -39,8 +103,14 @@ export class SearchService {
 
     const now = new Date();
 
-    const originNormalized = normalizeLocationName(query.origin);
-    const destinationNormalized = normalizeLocationName(query.destination);
+    const origin = query.origin.trim();
+    const destination = query.destination.trim();
+
+    const originStopId = query.originStopId?.trim() || "";
+    const destinationStopId = query.destinationStopId?.trim() || "";
+
+    const originNormalized = normalizeLocationName(origin);
+    const destinationNormalized = normalizeLocationName(destination);
 
     const trips = (await this.prisma.trip.findMany({
       where: {
@@ -68,21 +138,30 @@ export class SearchService {
           isActive?: boolean | null;
           originNormalized?: string | null;
           destinationNormalized?: string | null;
+          boardingPointNormalized?: string | null;
         };
 
         const routeIsActive = route.isActive !== false;
 
-        const routeOrigin =
-          route.originNormalized || normalizeLocationName(route.origin);
+        if (!routeIsActive) {
+          return false;
+        }
 
-        const routeDestination =
-          route.destinationNormalized || normalizeLocationName(route.destination);
+        const stopIdMatch = routeMatchesByStopIds({
+          route,
+          originStopId,
+          destinationStopId
+        });
 
-        return (
-          routeIsActive &&
-          routeOrigin === originNormalized &&
-          routeDestination === destinationNormalized
-        );
+        if (stopIdMatch) {
+          return true;
+        }
+
+        return routeMatchesByText({
+          route,
+          originNormalized,
+          destinationNormalized
+        });
       })
       .map((trip) => {
         const availableSeats =
@@ -99,10 +178,13 @@ export class SearchService {
           },
           route: {
             id: trip.route.id,
-            origin: trip.route.origin,
-            destination: trip.route.destination,
-            boardingPoint: trip.route.boardingPoint,
-            dropoffPoint: trip.route.dropoffPoint,
+            origin: trip.route.originStop?.displayName || trip.route.origin,
+            destination:
+              trip.route.destinationStop?.displayName || trip.route.destination,
+            boardingPoint:
+              trip.route.boardingStop?.displayName || trip.route.boardingPoint,
+            dropoffPoint:
+              trip.route.dropoffStop?.displayName || trip.route.dropoffPoint,
             estimatedMinutes: trip.route.estimatedMinutes
           },
           bus: {

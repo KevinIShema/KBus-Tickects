@@ -1,14 +1,21 @@
-import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
-import { normalizeLocationName } from "../../common/text/normalize-location";
-import { assertOperatorAccess } from "../../common/security/assert-operator-access";
-import type { AuthUserPayload } from "../../common/types/auth-user-payload";
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException
+} from "@nestjs/common";
+
 import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "../audit/audit.service";
+
 import { CreateRouteDto } from "./dto/create-route.dto";
 import { UpdateRouteDto } from "./dto/update-route.dto";
-import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
-import { AuditService } from "../audit/audit.service";
-import { TripStatus } from "@prisma/client";
 
+import { normalizeLocationName } from "../../common/text/normalize-location";
+import { assertOperatorAccess } from "../../common/security/assert-operator-access";
+import { assertOperatorApproved } from "../../common/business-rules/assert-operator-approved";
+
+import type { AuthUserPayload } from "../../common/types/auth-user-payload";
+import { TripStatus } from "@prisma/client";
 
 @Injectable()
 export class RoutesService {
@@ -17,6 +24,9 @@ export class RoutesService {
     private readonly audit: AuditService
   ) {}
 
+  // ------------------------------------------------------
+  // CREATE ROUTE
+  // ------------------------------------------------------
   async create(dto: CreateRouteDto, user: AuthUserPayload) {
     assertOperatorAccess(user, dto.operatorId);
 
@@ -27,11 +37,9 @@ export class RoutesService {
     if (!operator) {
       throw new NotFoundException("Operator not found");
     }
+
     assertOperatorApproved(operator);
 
-    // -----------------------------
-    // REQUIRED VALIDATION (your instructions)
-    // -----------------------------
     const origin = dto.origin.trim();
     const destination = dto.destination.trim();
     const boardingPoint = dto.boardingPoint.trim();
@@ -53,22 +61,30 @@ export class RoutesService {
       throw new BadRequestException("Drop-off point is required.");
     }
 
-    // -----------------------------
-    // CREATE ROUTE WITH NORMALIZED FIELDS
-    // -----------------------------
     const route = await this.prisma.route.create({
       data: {
         operatorId: dto.operatorId,
         createdByUserId: user.sub,
+
         origin,
         originNormalized: normalizeLocationName(origin),
+
         destination,
         destinationNormalized: normalizeLocationName(destination),
+
         boardingPoint,
         boardingPointNormalized: normalizeLocationName(boardingPoint),
+
         dropoffPoint,
+
         estimatedMinutes: dto.estimatedMinutes,
         basePriceRwf: dto.basePriceRwf,
+
+        originStopId: dto.originStopId || null,
+        destinationStopId: dto.destinationStopId || null,
+        boardingStopId: dto.boardingStopId || null,
+        dropoffStopId: dto.dropoffStopId || null,
+
         isActive: true
       }
     });
@@ -91,6 +107,9 @@ export class RoutesService {
     return route;
   }
 
+  // ------------------------------------------------------
+  // LIST ROUTES (WITH STOP RELATIONS)
+  // ------------------------------------------------------
   findAll(user: AuthUserPayload) {
     return this.prisma.route.findMany({
       where:
@@ -104,21 +123,74 @@ export class RoutesService {
                 createdByUserId: user.sub
               }
             : undefined,
-          
+
       include: {
-        operator: true
+        operator: true,
+
+        originStop: {
+          select: {
+            id: true,
+            canonicalName: true,
+            displayName: true,
+            shortCode: true,
+            province: true,
+            district: true,
+            type: true
+          }
+        },
+        destinationStop: {
+          select: {
+            id: true,
+            canonicalName: true,
+            displayName: true,
+            shortCode: true,
+            province: true,
+            district: true,
+            type: true
+          }
+        },
+        boardingStop: {
+          select: {
+            id: true,
+            canonicalName: true,
+            displayName: true,
+            shortCode: true,
+            province: true,
+            district: true,
+            type: true
+          }
+        },
+        dropoffStop: {
+          select: {
+            id: true,
+            canonicalName: true,
+            displayName: true,
+            shortCode: true,
+            province: true,
+            district: true,
+            type: true
+          }
+        }
       },
+
       orderBy: {
         createdAt: "desc"
       }
     });
   }
 
+  // ------------------------------------------------------
+  // FIND ONE ROUTE
+  // ------------------------------------------------------
   async findOne(id: string, user: AuthUserPayload) {
     const route = await this.prisma.route.findUnique({
       where: { id },
       include: {
-        operator: true
+        operator: true,
+        originStop: true,
+        destinationStop: true,
+        boardingStop: true,
+        dropoffStop: true
       }
     });
 
@@ -131,6 +203,9 @@ export class RoutesService {
     return route;
   }
 
+  // ------------------------------------------------------
+  // UPDATE ROUTE
+  // ------------------------------------------------------
   async update(id: string, dto: UpdateRouteDto, user: AuthUserPayload) {
     const existingRoute = await this.prisma.route.findUnique({
       where: { id },
@@ -253,5 +328,30 @@ export class RoutesService {
     });
 
     return updatedRoute;
+  }
+
+  // ------------------------------------------------------
+  // HELPER
+  // ------------------------------------------------------
+  private async ensureStopExists(
+    prisma: any,
+    stopId: string | undefined,
+    label: string
+  ) {
+    if (!stopId) return;
+
+    const stop = await prisma.stop.findFirst({
+      where: {
+        id: stopId,
+        isActive: true
+      },
+      select: {
+        id: true
+      }
+    });
+
+    if (!stop) {
+      throw new Error(`${label} stop was not found or is inactive.`);
+    }
   }
 }

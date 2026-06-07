@@ -99,7 +99,10 @@ type AdminTab =
   | "STAFF"
   | "NOTIFICATIONS"
   | "AUDIT"
-  | "FISCAL";
+  | "FISCAL"
+  | "ACCOUNT";
+
+  type DashboardView = "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM";
 
 type AuditLog = {
   id: string;
@@ -149,6 +152,51 @@ function formatDate(value: string) {
   return new Date(value).toLocaleString();
 }
 
+
+function getTodayDateInputValue() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getDateInputValue(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function getDateRangeForView(view: DashboardView) {
+  const now = new Date();
+
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+
+  if (view === "WEEKLY") {
+    const day = start.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+
+    start.setDate(start.getDate() + diffToMonday);
+
+    end.setTime(start.getTime());
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+  }
+
+  if (view === "MONTHLY") {
+    start.setDate(1);
+
+    end.setMonth(start.getMonth() + 1);
+    end.setDate(0);
+    end.setHours(23, 59, 59, 999);
+  }
+
+  return {
+    from: getDateInputValue(start),
+    to: getDateInputValue(end)
+  };
+}
+
+
+
 function getReadableApiError(data: unknown) {
   if (!data || typeof data !== "object") {
     return "Something went wrong.";
@@ -195,6 +243,11 @@ export default function AdminPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
 
   const [operatorFilter, setOperatorFilter] = useState("");
   const [userFilter, setUserFilter] = useState("");
@@ -204,6 +257,18 @@ export default function AdminPage() {
   const [fiscalDocumentFilter, setFiscalDocumentFilter] = useState("");
 
   const [activeTab, setActiveTab] = useState<AdminTab>("OVERVIEW");
+
+  const [dashboardView, setDashboardView] = useState<DashboardView>("DAILY");
+
+  const defaultDailyRange = getDateRangeForView("DAILY");
+
+  const [dashboardFromDate, setDashboardFromDate] = useState(
+    defaultDailyRange.from
+  );
+
+  const [dashboardToDate, setDashboardToDate] = useState(
+    defaultDailyRange.to
+  );
 
 
 
@@ -243,7 +308,7 @@ export default function AdminPage() {
     if (token) {
       loadOverview(token);
     }
-  }, [token]);
+  }, [token, dashboardFromDate, dashboardToDate]);
 
   useEffect(() => {
     if (!message && !error) {
@@ -259,6 +324,83 @@ export default function AdminPage() {
   }, [message, error]);
 
   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  function changeDashboardView(view: DashboardView) {
+    setDashboardView(view);
+
+    if (view !== "CUSTOM") {
+      const range = getDateRangeForView(view);
+      setDashboardFromDate(range.from);
+      setDashboardToDate(range.to);
+    }
+  }
+
+
+
+
+  async function changePassword() {
+    if (!token) return;
+
+    if (!currentPassword.trim()) {
+      setError("Enter your current password.");
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setChangingPassword(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          currentPassword,
+          newPassword
+        })
+      });
+
+      setMessage("Password changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change password.");
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+
+
+
+
+
+
+
+
 
   async function requestJson<T>(
     path: string,
@@ -588,11 +730,17 @@ const filteredFiscalDocuments = useMemo(() => {
     setMessage("");
 
     try {
+      const params = new URLSearchParams({
+        from: dashboardFromDate,
+        to: dashboardToDate
+      });
+
       const result = await requestJson<AdminSettlementOverview>(
-        "/api/admin/settlements/overview",
+        `/api/admin/settlements/overview?${params.toString()}`,
         undefined,
         accessToken
       );
+
 
       setData(result);
 
@@ -945,6 +1093,15 @@ const filteredFiscalDocuments = useMemo(() => {
             active={activeTab === "FISCAL"}
             onClick={() => setActiveTab("FISCAL")}
           />
+
+          <TabButton
+            label="Account"
+            active={activeTab === "ACCOUNT"}
+            onClick={() => setActiveTab("ACCOUNT")}
+          />
+
+
+
         </div>
 
         {error && (
@@ -961,6 +1118,81 @@ const filteredFiscalDocuments = useMemo(() => {
 
         {data && activeTab === "OVERVIEW" && (
           <>
+
+
+          <div className="mb-6 rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <p className="text-sm font-black uppercase tracking-[0.25em] text-emerald-300">
+                  Dashboard Period
+                </p>
+
+                <p className="mt-1 text-sm text-zinc-400">
+                  Filter platform settlement overview by day, week, month, or custom date range.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {(["DAILY", "WEEKLY", "MONTHLY", "CUSTOM"] as DashboardView[]).map(
+                  (view) => (
+                    <button
+                      key={view}
+                      type="button"
+                      onClick={() => changeDashboardView(view)}
+                      className={`rounded-xl px-4 py-2 text-xs font-black ${
+                        dashboardView === view
+                          ? "bg-emerald-600 text-white"
+                          : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                      }`}
+                    >
+                      {view === "DAILY"
+                        ? "Daily View"
+                        : view === "WEEKLY"
+                          ? "Weekly View"
+                          : view === "MONTHLY"
+                            ? "Monthly View"
+                            : "Custom Date Range"}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+
+            {dashboardView === "CUSTOM" && (
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <label>
+                  <span className="text-xs font-bold text-zinc-400">
+                    From Date
+                  </span>
+
+                  <input
+                    type="date"
+                    value={dashboardFromDate}
+                    onChange={(event) => setDashboardFromDate(event.target.value)}
+                    className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label>
+                  <span className="text-xs font-bold text-zinc-400">
+                    To Date
+                  </span>
+
+                  <input
+                    type="date"
+                    value={dashboardToDate}
+                    onChange={(event) => setDashboardToDate(event.target.value)}
+                    className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+                  />
+                </label>
+              </div>
+            )}
+
+            <p className="mt-4 text-xs font-semibold text-zinc-500">
+              Active range: {dashboardFromDate} → {dashboardToDate}
+            </p>
+          </div>
             <div className="grid gap-5 md:grid-cols-4">
               <MetricCard
                 label="Gross Ticket Sales"
@@ -1406,7 +1638,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] border-collapse text-left">
+              <table className="w-full min-w-250 border-collapse text-left">
                 <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">Date</th>
@@ -1503,7 +1735,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] border-collapse text-left">
+              <table className="w-full min-w-250 border-collapse text-left">
                 <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">Date</th>
@@ -1707,7 +1939,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1100px] border-collapse text-left">
+              <table className="w-full min-w-275 border-collapse text-left">
                 <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">Date</th>
@@ -1869,6 +2101,103 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
           </div>
         )}
+
+
+
+        {activeTab === "ACCOUNT" && (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Panel title="Security & Password">
+              <p className="mb-4 text-sm font-semibold text-zinc-400">
+                Change the password for the currently logged-in platform admin account.
+              </p>
+
+              <Field
+                label="Current Password"
+                type="password"
+                value={currentPassword}
+                onChange={setCurrentPassword}
+              />
+
+              <Field
+                label="New Password"
+                type="password"
+                value={newPassword}
+                onChange={setNewPassword}
+              />
+
+              <Field
+                label="Confirm New Password"
+                type="password"
+                value={confirmNewPassword}
+                onChange={setConfirmNewPassword}
+              />
+
+              {confirmNewPassword.length > 0 && newPassword !== confirmNewPassword && (
+                <p className="mt-2 text-xs font-bold text-red-300">
+                  Passwords do not match
+                </p>
+              )}
+
+              <div className="mt-5">
+                <Button onClick={changePassword} disabled={changingPassword}>
+                  {changingPassword ? "Updating..." : "Update Password"}
+                </Button>
+              </div>
+            </Panel>
+
+            <Panel title="Account Details">
+              <div className="space-y-3 text-sm text-zinc-300">
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                  <p className="text-xs font-bold uppercase text-zinc-500">
+                    Name
+                  </p>
+                  <p className="mt-1 font-black text-zinc-100">
+                    {user.fullName || "N/A"}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                  <p className="text-xs font-bold uppercase text-zinc-500">
+                    Email
+                  </p>
+                  <p className="mt-1 font-black text-zinc-100">
+                    {user.email || "N/A"}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                  <p className="text-xs font-bold uppercase text-zinc-500">
+                    Phone
+                  </p>
+                  <p className="mt-1 font-black text-zinc-100">
+                    {user.phoneNumber || "N/A"}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                  <p className="text-xs font-bold uppercase text-zinc-500">
+                    Role
+                  </p>
+                  <p className="mt-1 font-black text-zinc-100">
+                    {user.role}
+                  </p>
+                </div>
+              </div>
+            </Panel>
+          </div>
+        )}
+
+
+
+
+
+
+
+
+
+
+
+
         
       </section>
     </main>
