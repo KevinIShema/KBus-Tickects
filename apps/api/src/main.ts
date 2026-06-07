@@ -3,11 +3,28 @@ import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/global-exception.filter";
+import stopsRouter from "./stops/stops.routes";
+// import operatorStopRequestsRouter from "./operator-stop-requests/operator-stop-requests.routes";
+
+
+
+
+
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.use(helmet());
+  app.use("/api/stops", stopsRouter);
+  // app.use("/api/operator/stop-requests", operatorStopRequestsRouter);
+  
+
+
+
+
+
+
+
 
   const readOrigins = (value?: string) => {
     return (value || "")

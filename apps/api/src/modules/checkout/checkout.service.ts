@@ -53,6 +53,10 @@ export class CheckoutService {
         throw new BadRequestException("Seat hold has already been used");
       }
 
+      if (seatHold.releasedAt) {
+        throw new BadRequestException("Seat hold has already been released.");
+      }
+
       if (seatHold.expiresAt <= now) {
         throw new BadRequestException(
           "Seat hold has expired. Please search again."
@@ -103,12 +107,12 @@ export class CheckoutService {
         throw new BadRequestException("Passenger account is not active.");
       }
 
-      const availableSeats =
-        trip.capacity - trip.confirmedCount - trip.reservedCount;
+      // const availableSeats =
+      //   trip.capacity - trip.confirmedCount - trip.reservedCount;
 
-      if (availableSeats < seatHold.passengerCount) {
-        throw new BadRequestException("Not enough seats available.");
-      }
+      // if (availableSeats < seatHold.passengerCount) {
+      //   throw new BadRequestException("Not enough seats available.");
+      // }
 
       const operator = await tx.operator.findUnique({
         where: {
@@ -168,6 +172,7 @@ export class CheckoutService {
           userId: passenger.id,
           operatorId: trip.operatorId,
           tripId: trip.id,
+          reservationId: seatHold.id,
           passengerName: passenger.fullName || dto.passengerName,
           phoneNumber: passenger.phoneNumber,
           email: passenger.email,
@@ -353,17 +358,26 @@ export class CheckoutService {
         }
       });
 
+      const newConfirmedCount = trip.confirmedCount + seatHold.passengerCount;
+
+      if (newConfirmedCount > trip.capacity) {
+        throw new BadRequestException(
+          "Trip capacity exceeded. Cannot confirm this booking."
+        );
+      }
+
+      const newReservedCount = Math.max(
+        0,
+        trip.reservedCount - seatHold.passengerCount
+      );
+
       await tx.trip.update({
         where: {
           id: trip.id
         },
         data: {
-          reservedCount: {
-            decrement: seatHold.passengerCount
-          },
-          confirmedCount: {
-            increment: seatHold.passengerCount
-          }
+          reservedCount: newReservedCount,
+          confirmedCount: newConfirmedCount
         }
       });
 

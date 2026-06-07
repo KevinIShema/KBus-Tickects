@@ -25,6 +25,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
 import { PaymentsModule } from "./modules/payments/payments.module";
 import { FiscalModule } from "./modules/fiscal/fiscal.module";
 import { ScheduleModule } from "@nestjs/schedule";
+import { OperatorStopRequestsModule } from "./operator-stop-requests/operator-stop-requests.module";
 
 @Module({
   imports: [
@@ -60,8 +61,8 @@ import { ScheduleModule } from "@nestjs/schedule";
     PaymentsModule,
     PassengersModule,
     ScheduleModule.forRoot(),
-    FiscalModule
-    
+    FiscalModule,
+    OperatorStopRequestsModule
   ],
   controllers: [],
   providers: []

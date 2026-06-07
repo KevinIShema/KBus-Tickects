@@ -219,6 +219,121 @@ export class SeatHoldsService {
   // ) {
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    async releaseHold(holdId: string) {
+      const now = new Date();
+
+      return this.prisma.$transaction(async (tx) => {
+        const hold = await tx.reservation.findUnique({
+          where: {
+            id: holdId
+          },
+          select: {
+            id: true,
+            tripId: true,
+            passengerCount: true,
+            isConfirmed: true,
+            releasedAt: true
+          }
+        });
+
+        if (!hold) {
+          throw new NotFoundException("Seat hold not found");
+        }
+
+        if (hold.isConfirmed) {
+          return {
+            released: false,
+            message: "Seat hold is already confirmed."
+          };
+        }
+
+        if (hold.releasedAt) {
+          return {
+            released: false,
+            message: "Seat hold was already released."
+          };
+        }
+
+        const rows = await tx.$queryRaw<LockedTripRow[]>`
+          SELECT 
+            id,
+            capacity,
+            "reservedCount",
+            "confirmedCount",
+            "departureTime",
+            status,
+            "bookingClosesAt"
+          FROM "Trip"
+          WHERE id = ${hold.tripId}
+          FOR UPDATE
+        `;
+
+        const trip = rows[0];
+
+        if (!trip) {
+          throw new NotFoundException("Trip not found");
+        }
+
+        await tx.reservation.update({
+          where: {
+            id: hold.id
+          },
+          data: {
+            releasedAt: now
+          }
+        });
+
+        await tx.trip.update({
+          where: {
+            id: hold.tripId
+          },
+          data: {
+            reservedCount: Math.max(0, trip.reservedCount - hold.passengerCount)
+          }
+        });
+
+        return {
+          released: true,
+          releasedSeatCount: hold.passengerCount
+        };
+      });
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     private async releaseExpiredSeatHoldsForLockedTrip(
       tx: any,
       tripId: string,

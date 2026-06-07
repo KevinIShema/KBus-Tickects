@@ -24,7 +24,7 @@ import {
 import QRCode from "react-native-qrcode-svg";
 
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000" || "http:// 10.242.73.234:4000";
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http:// 10.242.73.234:4000";
 
 const CUSTOM_LOCATION_VALUE = "__CUSTOM__";
 
@@ -559,173 +559,243 @@ export default function App() {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  async function completeCheckout() {
-    if (checkingOut) return;
-
-    // 1. TRIP MUST BE SELECTED
-    if (!selectedTrip) {
-      Alert.alert("No trip selected", "Select a trip first.");
-      return;
-    }
-
-    // 2. USER MUST BE LOGGED IN BEFORE ANY HOLD IS CREATED
-    if (!passengerToken || !passengerUser) {
-      setSearchMessageType("ERROR");
-      setSearchMessage("Please login or create an account before booking.");
-      setAuthMode("LOGIN");
-      return;
-    }
-
-    // 3. PASSENGER INFO VALIDATION
-    if (!passengerName.trim() || !phoneNumber.trim()) {
-      Alert.alert("Missing passenger info", "Enter passenger name and phone number.");
-      return;
-    }
-
-    // 4. SEAT AVAILABILITY CHECK
-    if (passengerCount > selectedTrip.availableSeats) {
-      Alert.alert(
-        "Not enough seats",
-        `Only ${selectedTrip.availableSeats} seat(s) available.`
-      );
-      return;
-    }
-
-    setCheckingOut(true);
+  async function releaseSeatHold(seatHoldId?: string | null) {
+    if (!seatHoldId) return;
 
     try {
-      // 5. USE EXISTING HOLD IF STILL VALID
-      let seatHoldData = activeSeatHold;
-
-      const activeHoldIsStillUsable =
-        seatHoldData &&
-        seatHoldData.tripId === selectedTrip.id &&
-        seatHoldData.passengerCount === passengerCount &&
-        new Date(seatHoldData.expiresAt).getTime() > Date.now();
-
-      // 6. OTHERWISE CREATE A NEW HOLD
-      if (!activeHoldIsStillUsable) {
-        const seatHoldResponse = await fetch(`${API_BASE_URL}/api/seat-holds`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            tripId: selectedTrip.id,
-            phoneNumber: phoneNumber.trim(),
-            passengerCount
-          })
-        });
-
-        const newSeatHoldData = await seatHoldResponse.json();
-
-        if (!seatHoldResponse.ok) {
-          Alert.alert("Could not hold seats", getReadableApiError(newSeatHoldData));
-          return;
+      await fetch(`${API_BASE_URL}/api/seat-holds/${seatHoldId}/release`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
         }
-
-        seatHoldData = newSeatHoldData;
-        setActiveSeatHold(newSeatHoldData);
-      }
-
-      if (!seatHoldData) {
-        Alert.alert("Could not hold seats", "Please try again.");
-        return;
-      }
-
-      // 7. CHECKOUT
-      const checkoutResponse = await fetch(
-        `${API_BASE_URL}/api/checkout/confirm`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${passengerToken}`
-          },
-          body: JSON.stringify({
-            seatHoldId: seatHoldData.id,
-            passengerName: passengerUser.fullName || passengerName.trim(),
-            phoneNumber: passengerUser.phoneNumber,
-            email: passengerUser.email || email.trim() || undefined
-          })
-        }
-      );
-
-      const checkoutData = await checkoutResponse.json();
-
-      // 8. HANDLE CHECKOUT ERRORS
-      if (!checkoutResponse.ok) {
-        const message = getReadableApiError(checkoutData);
-
-        if (
-          message.toLowerCase().includes("expired") ||
-          message.toLowerCase().includes("not found")
-        ) {
-          Alert.alert(
-            "Seat hold expired",
-            "Your temporary seat hold expired. Please select the trip again."
-          );
-          setStep("SEARCH");
-          await searchTrips();
-          return;
-        }
-
-        Alert.alert("Checkout failed", message);
-        return;
-      }
-
-      // 9. PAYMENT SUCCESSFUL
-      if (checkoutData.payment?.status === "SUCCESSFUL") {
-        setCheckoutResult(checkoutData);
-        await loadMyTickets();
-        Alert.alert("Payment Successful", "Your ticket has been confirmed.");
-        setStep("TICKET");
-        return;
-      }
-
-      // 10. PAYMENT PENDING (MTN MOMO)
-      if (checkoutData.payment?.status === "PENDING") {
-        setCheckoutResult(checkoutData);
-        setStep("CHECKOUT");
-        await waitForPaymentVerification(checkoutData.payment.id);
-        return;
-      }
-
-      // 11. UNKNOWN STATUS
-      Alert.alert("Payment status unknown", "Please try again.");
-
+      });
     } catch {
-      Alert.alert(
-        "Connection error",
-        "Could not complete checkout. Check API server and Wi-Fi connection."
-      );
-    } finally {
-      setCheckingOut(false);
+      // Do not block the user because cleanup cron will still release it later.
     }
   }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+async function completeCheckout() {
+  if (checkingOut) return;
+
+  // 1. TRIP MUST BE SELECTED
+  if (!selectedTrip) {
+    Alert.alert("No trip selected", "Select a trip first.");
+    return;
+  }
+
+  // 2. USER MUST BE LOGGED IN BEFORE ANY HOLD IS CREATED
+  if (!passengerToken || !passengerUser) {
+    setSearchMessageType("ERROR");
+    setSearchMessage("Please login or create an account before booking.");
+    setAuthMode("LOGIN");
+    return;
+  }
+
+  // 3. PASSENGER INFO VALIDATION
+  if (!passengerName.trim() || !phoneNumber.trim()) {
+    Alert.alert("Missing passenger info", "Enter passenger name and phone number.");
+    return;
+  }
+
+  // 4. PASSENGER COUNT BASIC VALIDATION
+  if (!Number.isFinite(passengerCount) || passengerCount < 1) {
+    Alert.alert("Invalid passenger count", "Passenger count must be at least 1.");
+    return;
+  }
+
+  setCheckingOut(true);
+
+  try {
+    // 5. USE EXISTING HOLD IF STILL VALID
+    let seatHoldData = activeSeatHold;
+
+    const activeHoldIsStillUsable =
+      seatHoldData &&
+      seatHoldData.tripId === selectedTrip.id &&
+      seatHoldData.passengerCount === passengerCount &&
+      new Date(seatHoldData.expiresAt).getTime() > Date.now();
+
+    // 6. OTHERWISE CREATE A NEW HOLD
+    if (!activeHoldIsStillUsable) {
+      const seatHoldResponse = await fetch(`${API_BASE_URL}/api/seat-holds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tripId: selectedTrip.id,
+          phoneNumber: phoneNumber.trim(),
+          passengerCount
+        })
+      });
+
+      console.log("BEFORE SEAT HOLD", {
+        apiBaseUrl: API_BASE_URL,
+        selectedTripId: selectedTrip.id,
+        passengerCount,
+        selectedTripAvailableSeats: selectedTrip.availableSeats,
+        activeSeatHold
+      });
+
+      const newSeatHoldData = await seatHoldResponse.json();
+
+      // FIX 4 — CLEAN SEAT HOLD FAILURE BLOCK
+      if (!seatHoldResponse.ok) {
+        const message = getReadableApiError(newSeatHoldData);
+
+        console.log("SEAT HOLD FAILED", {
+          status: seatHoldResponse.status,
+          message,
+          selectedTripId: selectedTrip.id,
+          passengerCount,
+          selectedTripAvailableSeats: selectedTrip.availableSeats,
+          response: newSeatHoldData
+        });
+
+        setActiveSeatHold(null);
+        await searchTrips();
+
+        Alert.alert("Could not hold seats", message);
+        return;
+      }
+
+      seatHoldData = newSeatHoldData;
+      setActiveSeatHold(newSeatHoldData);
+    }
+
+    if (!seatHoldData) {
+      Alert.alert("Could not hold seats", "Please try again.");
+      return;
+    }
+
+    // 7. CHECKOUT
+    const checkoutResponse = await fetch(
+      `${API_BASE_URL}/api/checkout/confirm`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${passengerToken}`
+        },
+        body: JSON.stringify({
+          seatHoldId: seatHoldData.id,
+          passengerName: passengerUser.fullName || passengerName.trim(),
+          phoneNumber: passengerUser.phoneNumber,
+          email: passengerUser.email || email.trim() || undefined
+        })
+      }
+    );
+
+    const checkoutData = await checkoutResponse.json();
+
+    console.log("CHECKOUT RESPONSE", {
+      ok: checkoutResponse.ok,
+      status: checkoutResponse.status,
+      data: checkoutData
+    });
+
+    // FIX 3 — RELEASE HOLD WHEN CHECKOUT FAILS
+    if (!checkoutResponse.ok) {
+      const message = getReadableApiError(checkoutData);
+
+      console.log("CHECKOUT FAILED", {
+        message,
+        seatHoldId: seatHoldData.id,
+        tripId: seatHoldData.tripId,
+        passengerCount: seatHoldData.passengerCount
+      });
+
+      await releaseSeatHold(seatHoldData.id);
+      setActiveSeatHold(null);
+      await searchTrips();
+
+      if (
+        message.toLowerCase().includes("expired") ||
+        message.toLowerCase().includes("not found") ||
+        message.toLowerCase().includes("released") ||
+        message.toLowerCase().includes("already been used")
+      ) {
+        Alert.alert(
+          "Seat hold expired",
+          "Your temporary seat hold expired. Please select the trip again."
+        );
+        setStep("SEARCH");
+        return;
+      }
+
+      Alert.alert("Checkout failed", message);
+      return;
+    }
+
+    // 9. PAYMENT SUCCESSFUL IMMEDIATELY
+    if (checkoutData.payment?.status === "SUCCESSFUL") {
+      setCheckoutResult(checkoutData);
+      setActiveSeatHold(null);
+      await loadMyTickets();
+
+      Alert.alert("Payment Successful", "Your ticket has been confirmed.");
+      setStep("TICKET");
+      return;
+    }
+
+    // 10. PAYMENT PENDING (MTN MOMO)
+    if (checkoutData.payment?.status === "PENDING") {
+      setCheckoutResult(checkoutData);
+      setStep("CHECKOUT");
+      await waitForPaymentVerification(checkoutData.payment.id);
+      return;
+    }
+
+    // 11. UNKNOWN STATUS
+    Alert.alert("Payment status unknown", "Please try again.");
+
+  } catch {
+    Alert.alert(
+      "Connection error",
+      "Could not complete checkout. Check API server and Wi-Fi connection."
+    );
+  } finally {
+    setCheckingOut(false);
+  }
+}
 
 
   

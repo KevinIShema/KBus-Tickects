@@ -22,16 +22,6 @@ enum OperatorStatus {
   REJECTED
 }
 
-enum TripStatus {
-  DRAFT
-  PUBLISHED
-  OPEN
-  FULL
-  CLOSED
-  DEPARTED
-  CANCELLED
-}
-
 enum BookingStatus {
   PENDING_PAYMENT
   CONFIRMED
@@ -64,6 +54,32 @@ enum EbmStatus {
   OFFLINE_QUEUED
 }
 
+enum TripStatus {
+  DRAFT
+  PUBLISHED
+  OPEN
+  FULL
+  CLOSED
+  DEPARTED
+  CANCELLED
+}
+
+enum StopType {
+  TERMINAL
+  CITY
+  TOWN
+  SUBURB
+  BORDER
+  LANDMARK
+}
+
+enum StopRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DUPLICATE
+}
+
 model User {
   id                 String   @id @default(cuid())
   fullName           String?
@@ -93,6 +109,11 @@ model User {
   closedTrips    Trip[]  @relation("TripClosedBy")
   cancelledTrips Trip[]  @relation("TripCancelledBy")
 
+  createdStopRequests  StopRequest[] @relation("StopRequestCreatedBy")
+  reviewedStopRequests StopRequest[] @relation("StopRequestReviewedBy")
+  createdStops         Stop[]        @relation("StopCreatedBy")
+  updatedStops         Stop[]        @relation("StopUpdatedBy")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -116,6 +137,7 @@ model Operator {
   payouts          Payout[]
   fiscalDocuments  FiscalDocument[]
   staffMemberships OperatorStaff[]
+  stopRequests     StopRequest[]
 
   paymentAccounts    OperatorPaymentAccount[]
   payments           Payment[]
@@ -167,12 +189,26 @@ model Route {
   basePriceRwf            Int
   isActive                Boolean @default(true)
 
+  originStopId      String?
+  destinationStopId String?
+  boardingStopId    String?
+  dropoffStopId     String?
+
+  originStop      Stop? @relation("RouteOriginStop", fields: [originStopId], references: [id])
+  destinationStop Stop? @relation("RouteDestinationStop", fields: [destinationStopId], references: [id])
+  boardingStop    Stop? @relation("RouteBoardingStop", fields: [boardingStopId], references: [id])
+  dropoffStop     Stop? @relation("RouteDropoffStop", fields: [dropoffStopId], references: [id])
+
   trips Trip[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([createdByUserId])
+  @@index([originStopId])
+  @@index([destinationStopId])
+  @@index([boardingStopId])
+  @@index([dropoffStopId])
 }
 
 model Trip {
@@ -217,6 +253,103 @@ model Trip {
   @@index([createdByUserId])
   @@index([closedByUserId])
   @@index([cancelledByUserId])
+}
+
+model Stop {
+  id String @id @default(cuid())
+
+  canonicalName String
+  displayName   String
+  shortCode     String? @unique
+
+  province String
+  district String?
+  type     StopType
+
+  latitude  Decimal? @db.Decimal(9, 6)
+  longitude Decimal? @db.Decimal(9, 6)
+
+  aliases         String[]
+  popularityScore Int      @default(0)
+  isActive        Boolean  @default(true)
+
+  originRoutes      Route[] @relation("RouteOriginStop")
+  destinationRoutes Route[] @relation("RouteDestinationStop")
+  boardingRoutes    Route[] @relation("RouteBoardingStop")
+  dropoffRoutes     Route[] @relation("RouteDropoffStop")
+
+  requestedStopsAsDuplicate StopRequest[] @relation("StopRequestMatchedExistingStop")
+  approvedStopRequests      StopRequest[] @relation("StopRequestApprovedStop")
+
+  createdByUserId String?
+  createdByUser   User?   @relation("StopCreatedBy", fields: [createdByUserId], references: [id])
+
+  updatedByUserId String?
+  updatedByUser   User?   @relation("StopUpdatedBy", fields: [updatedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([canonicalName])
+  @@index([displayName])
+  @@index([province])
+  @@index([district])
+  @@index([type])
+  @@index([isActive])
+  @@index([popularityScore])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+}
+
+model StopRequest {
+  id String @id @default(cuid())
+
+  requestedName       String
+  requestedNormalized String?
+
+  requestedProvince String?
+  requestedDistrict String?
+  requestedAliases  String[]
+  requestedNote     String?
+
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  createdByUserId String?
+  createdByUser   User?   @relation("StopRequestCreatedBy", fields: [createdByUserId], references: [id])
+
+  status StopRequestStatus @default(PENDING)
+
+  adminCanonicalName String?
+  adminDisplayName   String?
+  adminShortCode     String?
+  adminProvince      String?
+  adminDistrict      String?
+  adminType          StopType?
+  adminAliases       String[]
+  adminNote          String?
+
+  matchedExistingStopId String?
+  matchedExistingStop   Stop?   @relation("StopRequestMatchedExistingStop", fields: [matchedExistingStopId], references: [id])
+
+  approvedStopId String?
+  approvedStop   Stop?   @relation("StopRequestApprovedStop", fields: [approvedStopId], references: [id])
+
+  reviewedByUserId String?
+  reviewedByUser   User?   @relation("StopRequestReviewedBy", fields: [reviewedByUserId], references: [id])
+
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([createdByUserId])
+  @@index([status])
+  @@index([matchedExistingStopId])
+  @@index([approvedStopId])
+  @@index([reviewedByUserId])
+  @@index([requestedName])
 }
 
 model Reservation {
