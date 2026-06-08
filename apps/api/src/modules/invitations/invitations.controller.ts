@@ -7,6 +7,8 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { AcceptInvitationDto } from "./dto/accept-invitation.dto";
 import { CreateDriverInvitationDto } from "./dto/create-driver-invitation.dto";
 import { InvitationsService } from "./invitations.service";
+// import { CreateOperatorAdminInvitationDto }
+// from "./dto/create-operator-admin-invitation.dto";
 
 @Controller()
 export class InvitationsController {
@@ -19,15 +21,25 @@ export class InvitationsController {
     return this.invitationsService.findMyDriverInvitations(user);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles("OPERATOR_ADMIN")
-  @Post("operator/driver-invitations")
-  createDriverInvitation(
+
+
+  
+
+ @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN")
+  @Post("admin/operators/:operatorId/invitations")
+  createOperatorAdminInvitation(
+    @Param("operatorId") operatorId: string,
     @Body() dto: CreateDriverInvitationDto,
     @CurrentUser() user: AuthUserPayload
   ) {
-    return this.invitationsService.createDriverInvitation(dto, user);
+    return this.invitationsService.createOperatorAdminInvitation(
+      operatorId,
+      dto,
+      user
+    );
   }
+
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("OPERATOR_ADMIN")
@@ -39,8 +51,31 @@ export class InvitationsController {
     return this.invitationsService.revokeDriverInvitation(id, user);
   }
 
+
+
+
   @Post("auth/accept-invitation")
   acceptInvitation(@Body() dto: AcceptInvitationDto) {
     return this.invitationsService.acceptInvitation(dto);
   }
+
+
+
+
+
+
+  // @UseGuards(JwtAuthGuard, RolesGuard)
+  // @Roles("PLATFORM_ADMIN")
+  // @Post("admin/operators/:operatorId/invitations")
+  // createOperatorAdminInvitation(
+  //   @Param("operatorId") operatorId: string,
+  //   @Body() dto: CreateDriverInvitationDto,
+  //   @CurrentUser() user: AuthUserPayload
+  // ) {
+  //   return this.invitationsService.createOperatorAdminInvitation(
+  //     operatorId,
+  //     dto,
+  //     user
+  //   );
+  // }
 }

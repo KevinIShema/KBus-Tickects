@@ -2866,7 +2866,7 @@ function changeDashboardView(view: DashboardView) {
                     options={[
                       { label: "Select route", value: "" },
                       ...operatorRoutes.map((route) => ({
-                        label: `${getRouteOriginLabel(route)} → ${getRouteDestinationLabel(route)} (${getRouteBoardingLabel(route)})`,
+                        label: `${getRouteOriginLabel(route)}(${getRouteBoardingLabel(route)})→ ${getRouteDestinationLabel(route)}(${getRouteDestinationLabel(route)}) `,
                         value: route.id
                       }))
                     ]}
@@ -3150,8 +3150,10 @@ function changeDashboardView(view: DashboardView) {
                 }
                 options={[
                   { label: "Driver", value: "DRIVER" },
-                  { label: "Trip Staff", value: "TRIP_STAFF" }
+                  { label: "Trip Staff", value: "TRIP_STAFF" },
+                  { label: "Operator Admin", value: "OPERATOR_ADMIN" }
                 ]}
+                
               />
 
               <div className="mt-4">

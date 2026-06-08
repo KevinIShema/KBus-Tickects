@@ -1,4 +1,6 @@
-﻿import {
+﻿
+
+import {
   BadRequestException,
   Injectable,
   UnauthorizedException
@@ -9,19 +11,19 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService
+    private readonly jwtService: JwtService,
+    private readonly audit: AuditService
   ) {}
 
   async register(dto: RegisterDto) {
     const existingPhone = await this.prisma.user.findUnique({
-      where: {
-        phoneNumber: dto.phoneNumber
-      }
+      where: { phoneNumber: dto.phoneNumber }
     });
 
     if (existingPhone) {
@@ -30,9 +32,7 @@ export class AuthService {
 
     if (dto.email) {
       const existingEmail = await this.prisma.user.findUnique({
-        where: {
-          email: dto.email
-        }
+        where: { email: dto.email }
       });
 
       if (existingEmail) {
@@ -41,7 +41,9 @@ export class AuthService {
     }
 
     if (
-      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF") &&
+      (dto.role === "OPERATOR_ADMIN" ||
+        dto.role === "DRIVER" ||
+        dto.role === "TRIP_STAFF") &&
       !dto.operatorId
     ) {
       throw new BadRequestException("operatorId is required for operator staff");
@@ -49,9 +51,7 @@ export class AuthService {
 
     if (dto.operatorId) {
       const operator = await this.prisma.operator.findUnique({
-        where: {
-          id: dto.operatorId
-        }
+        where: { id: dto.operatorId }
       });
 
       if (!operator) {
@@ -76,7 +76,9 @@ export class AuthService {
 
     if (
       dto.operatorId &&
-      (dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF")
+      (dto.role === "OPERATOR_ADMIN" ||
+        dto.role === "DRIVER" ||
+        dto.role === "TRIP_STAFF")
     ) {
       await this.prisma.operatorStaff.upsert({
         where: {
@@ -86,9 +88,7 @@ export class AuthService {
             role: dto.role
           }
         },
-        update: {
-          isActive: true
-        },
+        update: { isActive: true },
         create: {
           userId: user.id,
           operatorId: dto.operatorId,
@@ -98,27 +98,35 @@ export class AuthService {
       });
     }
 
+    // AUDIT LOG
+    await this.audit.log({
+      actorUserId: user.id,
+      action: "USER_REGISTERED",
+      entityType: "User",
+      entityId: user.id,
+      metadata: {
+        phoneNumber: dto.phoneNumber,
+        email: dto.email,
+        role: dto.role,
+        operatorId: dto.operatorId
+      }
+    });
+
     return this.buildAuthResponse(user);
   }
 
   async login(dto: LoginDto) {
     const user = dto.email
-      ? await this.prisma.user.findUnique({
-          where: {
-            email: dto.email
-          }
-        })
+      ? await this.prisma.user.findUnique({ where: { email: dto.email } })
       : await this.prisma.user.findUnique({
-          where: {
-            phoneNumber: dto.phoneNumber
-          }
+          where: { phoneNumber: dto.phoneNumber }
         });
 
     if (!user) {
       throw new UnauthorizedException("Invalid login credentials");
     }
 
-   if (!user.isActive) {
+    if (!user.isActive) {
       throw new UnauthorizedException("User account is disabled");
     }
 
@@ -134,14 +142,25 @@ export class AuthService {
       throw new UnauthorizedException("Invalid login credentials");
     }
 
+    // AUDIT LOG
+    await this.audit.log({
+      actorUserId: user.id,
+      action: "USER_LOGGED_IN",
+      entityType: "User",
+      entityId: user.id,
+      metadata: {
+        loginMethod: dto.email ? "email" : "phone",
+        role: user.role,
+        operatorId: user.operatorId
+      }
+    });
+
     return this.buildAuthResponse(user);
   }
 
   async me(userId: string) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        id: userId
-      },
+      where: { id: userId },
       select: {
         id: true,
         fullName: true,
@@ -165,6 +184,18 @@ export class AuthService {
 
     const membershipInfo = await this.getMembershipInfo(user.id, user.role);
 
+    // AUDIT LOG
+    await this.audit.log({
+      actorUserId: user.id,
+      action: "USER_PROFILE_FETCHED",
+      entityType: "User",
+      entityId: user.id,
+      metadata: {
+        role: user.role,
+        operatorId: membershipInfo.activeOperatorId ?? user.operatorId
+      }
+    });
+
     return {
       ...user,
       operatorId: membershipInfo.activeOperatorId ?? user.operatorId,
@@ -175,9 +206,7 @@ export class AuthService {
 
   async changePassword(userId: string, dto: ChangePasswordDto) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        id: userId
-      }
+      where: { id: userId }
     });
 
     if (!user || !user.passwordHash) {
@@ -206,13 +235,20 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
 
     await this.prisma.user.update({
-      where: {
-        id: userId
-      },
+      where: { id: userId },
       data: {
         passwordHash,
         mustChangePassword: false
       }
+    });
+
+    // AUDIT LOG
+    await this.audit.log({
+      actorUserId: userId,
+      action: "USER_PASSWORD_CHANGED",
+      entityType: "User",
+      entityId: userId,
+      metadata: {}
     });
 
     return {
@@ -244,6 +280,18 @@ export class AuthService {
 
     const accessToken = await this.jwtService.signAsync(payload);
 
+    // AUDIT LOG
+    await this.audit.log({
+      actorUserId: user.id,
+      action: "AUTH_TOKEN_ISSUED",
+      entityType: "Auth",
+      entityId: user.id,
+      metadata: {
+        role: user.role,
+        operatorId: activeOperatorId
+      }
+    });
+
     return {
       accessToken,
       user: {
@@ -261,7 +309,11 @@ export class AuthService {
   }
 
   private async getMembershipInfo(userId: string, role: string) {
-    if (role !== "OPERATOR_ADMIN" && role !== "DRIVER" && role !== "TRIP_STAFF") {
+    if (
+      role !== "OPERATOR_ADMIN" &&
+      role !== "DRIVER" &&
+      role !== "TRIP_STAFF"
+    ) {
       return {
         activeOperatorId: null,
         memberships: []
@@ -269,10 +321,7 @@ export class AuthService {
     }
 
     const memberships = await this.prisma.operatorStaff.findMany({
-      where: {
-        userId,
-        role
-      },
+      where: { userId, role },
       include: {
         operator: {
           select: {
@@ -283,23 +332,32 @@ export class AuthService {
           }
         }
       },
-      orderBy: {
-        createdAt: "desc"
-      }
+      orderBy: { createdAt: "desc" }
     });
 
     const activeMembership = memberships.find(
-      (membership) =>
-        membership.isActive && membership.operator.status === "APPROVED"
+      (m) => m.isActive && m.operator.status === "APPROVED"
     );
 
-    const mappedMemberships = memberships.map((membership) => ({
-      id: membership.id,
-      operatorId: membership.operatorId,
-      role: membership.role,
-      isActive: membership.isActive,
-      createdAt: membership.createdAt,
-      operator: membership.operator
+    // AUDIT LOG
+    await this.audit.log({
+      actorUserId: userId,
+      action: "USER_MEMBERSHIP_LOOKUP",
+      entityType: "OperatorStaff",
+      entityId: userId,
+      metadata: {
+        membershipCount: memberships.length,
+        activeOperatorId: activeMembership?.operatorId ?? null
+      }
+    });
+
+    const mappedMemberships = memberships.map((m) => ({
+      id: m.id,
+      operatorId: m.operatorId,
+      role: m.role,
+      isActive: m.isActive,
+      createdAt: m.createdAt,
+      operator: m.operator
     }));
 
     return {

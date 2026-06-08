@@ -12,6 +12,22 @@ import {
 } from "./src/components/StopSearchField";
 
 
+import {
+  cleanEmail,
+  cleanLocalPhoneInput,
+  cleanLoginIdentifier,
+  cleanName,
+  cleanPassengerCount,
+  cleanPassword,
+  cleanTicketNumber,
+  isValidEmail,
+  isValidName,
+  isValidPassword,
+  validatePassengerCount,
+  validatePhoneNumber
+} from "./src/utils/validators";
+
+
 
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
@@ -394,6 +410,24 @@ export default function App() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [myTickets, setMyTickets] = useState<MyTicketBooking[]>([]);
 
+
+  const cleanedFullName = cleanName(registerForm.fullName).trim();
+  const cleanedPhoneNumber = cleanLocalPhoneInput(registerForm.phoneNumber, "RW");
+  const phoneValidation = validatePhoneNumber(cleanedPhoneNumber, "RW");
+  const cleanedEmail = cleanEmail(registerForm.email);
+  const cleanedPassword = cleanPassword(registerForm.password);
+  const cleanedConfirmPassword = cleanPassword(registerForm.confirmPassword);
+
+
+
+
+
+
+
+
+
+
+
   async function fetchTripsFromEndpoint(path: string) {
     const response = await fetch(`${API_BASE_URL}${path}`);
     const data = await response.json();
@@ -439,6 +473,15 @@ export default function App() {
     if (!Number.isFinite(passengerTotal) || passengerTotal <= 0) {
       setSearchMessageType("ERROR");
       setSearchMessage("Enter a valid passenger count.");
+      return;
+    }
+
+
+    const passengerCountError = validatePassengerCount(passengerTotal, 999);
+
+    if (passengerCountError) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(passengerCountError);
       return;
     }
 
@@ -683,15 +726,45 @@ async function completeCheckout() {
     return;
   }
 
+
+  const cleanedPassengerName = cleanName(passengerName).trim();
+  const cleanedPhoneNumber = cleanLocalPhoneInput(phoneNumber, "RW");
+  const checkoutPhoneValidation = validatePhoneNumber(cleanedPhoneNumber, "RW");
+  const cleanedEmail = cleanEmail(email);
+
   // 3. PASSENGER INFO VALIDATION
-  if (!passengerName.trim() || !phoneNumber.trim()) {
-    Alert.alert("Missing passenger info", "Enter passenger name and phone number.");
+  if (!isValidName(cleanedPassengerName)) {
+    Alert.alert("Invalid passenger name", "Enter a valid passenger name.");
+    return;
+  }
+
+  if (!checkoutPhoneValidation.isValid) {
+    Alert.alert(
+      "Invalid phone number",
+      checkoutPhoneValidation.message || "Enter a valid phone number."
+    );
+    return;
+  }
+
+  if (!isValidEmail(cleanedEmail)) {
+    Alert.alert("Invalid email", "Enter a valid email address.");
     return;
   }
 
   // 4. PASSENGER COUNT BASIC VALIDATION
   if (!Number.isFinite(passengerCount) || passengerCount < 1) {
     Alert.alert("Invalid passenger count", "Passenger count must be at least 1.");
+    return;
+  }
+
+
+  const passengerCountError = validatePassengerCount(
+    passengerCount,
+    selectedTrip.availableSeats
+  );
+
+  if (passengerCountError) {
+    Alert.alert("Invalid passenger count", passengerCountError);
     return;
   }
 
@@ -714,7 +787,7 @@ async function completeCheckout() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tripId: selectedTrip.id,
-          phoneNumber: phoneNumber.trim(),
+          phoneNumber: checkoutPhoneValidation.localPhone,
           passengerCount
         })
       });
@@ -769,9 +842,9 @@ async function completeCheckout() {
         },
         body: JSON.stringify({
           seatHoldId: seatHoldData.id,
-          passengerName: passengerUser.fullName || passengerName.trim(),
+          passengerName: passengerUser.fullName || cleanedPassengerName,
           phoneNumber: passengerUser.phoneNumber,
-          email: passengerUser.email || email.trim() || undefined
+          email: passengerUser.email || cleanedEmail || undefined
         })
       }
     );
@@ -857,17 +930,21 @@ async function completeCheckout() {
 
 
 
-
-
   async function lookupTicket() {
     if (lookingUpTicket) {
       return;
     }
 
-    if (!lookupPhoneNumber.trim() || !lookupTicketNumber.trim()) {
+
+    const cleanedLookupPhone = cleanLocalPhoneInput(lookupPhoneNumber, "RW");
+    const lookupPhoneValidation = validatePhoneNumber(cleanedLookupPhone, "RW");
+    const cleanedLookupTicketNumber = cleanTicketNumber(lookupTicketNumber);
+
+    if (!lookupPhoneValidation.isValid || !cleanedLookupTicketNumber) {
       Alert.alert(
         "Missing details",
-        "Enter the phone number and ticket number used for the booking."
+        lookupPhoneValidation.message ||
+          "Enter the phone number and ticket number used for the booking."
       );
       return;
     }
@@ -876,8 +953,8 @@ async function completeCheckout() {
 
     try {
       const params = new URLSearchParams({
-        phoneNumber: lookupPhoneNumber.trim(),
-        ticketNumber: lookupTicketNumber.replace(/\s+/g, "").trim()
+        phoneNumber: lookupPhoneValidation.localPhone,
+        ticketNumber: cleanedLookupTicketNumber
       });
 
       const response = await fetch(`${API_BASE_URL}/api/tickets/lookup?${params}`);
@@ -991,7 +1068,10 @@ async function completeCheckout() {
   }
 
   async function loginPassenger() {
-    if (!loginForm.identifier.trim() || !loginForm.password) {
+    const cleanedIdentifier = cleanLoginIdentifier(loginForm.identifier);
+    const cleanedPassword = cleanPassword(loginForm.password);
+
+    if (!cleanedIdentifier || !cleanedPassword) {
       setSearchMessageType("ERROR");
       setSearchMessage("Enter phone/email and password.");
       return;
@@ -1003,8 +1083,8 @@ async function completeCheckout() {
         {
           method: "POST",
           body: JSON.stringify({
-            identifier: loginForm.identifier.trim(),
-            password: loginForm.password
+            identifier: cleanedIdentifier,
+            password: cleanedPassword
           })
         },
         ""
@@ -1070,24 +1150,42 @@ async function completeCheckout() {
 
   async function registerPassenger() {
     if (
-      !registerForm.fullName.trim() ||
-      !registerForm.phoneNumber.trim() ||
-      !registerForm.email.trim() ||
-      !registerForm.password ||
-      !registerForm.confirmPassword
+      !cleanedFullName ||
+      !cleanedPhoneNumber ||
+      !cleanedEmail ||
+      !cleanedPassword ||
+      !cleanedConfirmPassword
     ) {
       setSearchMessageType("ERROR");
       setSearchMessage("Fill all registration fields.");
       return;
     }
 
-    if (!/^\d{10}$/.test(registerForm.phoneNumber.trim())) {
+    if (!isValidName(cleanedFullName)) {
       setSearchMessageType("ERROR");
-      setSearchMessage("Phone number must be exactly 10 digits.");
+      setSearchMessage("Enter a valid full name.");
       return;
     }
 
-    if (registerForm.password !== registerForm.confirmPassword) {
+    if (!phoneValidation.isValid) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(phoneValidation.message || "Enter a valid phone number.");
+      return;
+    }
+
+    if (!isValidEmail(cleanedEmail)) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Enter a valid email address.");
+      return;
+    }
+
+    if (!isValidPassword(cleanedPassword)) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Password must be at least 8 characters.");
+      return;
+    }
+
+    if (cleanedPassword !== cleanedConfirmPassword) {
       setSearchMessageType("ERROR");
       setSearchMessage("Passwords do not match.");
       return;
@@ -1099,11 +1197,11 @@ async function completeCheckout() {
         {
           method: "POST",
           body: JSON.stringify({
-            fullName: registerForm.fullName.trim(),
-            phoneNumber: registerForm.phoneNumber.trim(),
-            email: registerForm.email.trim(),
-            password: registerForm.password,
-            confirmPassword: registerForm.confirmPassword
+            fullName: cleanedFullName,
+            phoneNumber: phoneValidation.localPhone,
+            email: cleanedEmail,
+            password: cleanedPassword,
+            confirmPassword: cleanedConfirmPassword
           })
         },
         ""
@@ -1149,12 +1247,32 @@ async function completeCheckout() {
 
   return () => clearTimeout(timeout);
 }, [searchMessage]);
+
+
+
   async function updatePassengerProfile() {
     if (!passengerToken) return;
 
-    if (!/^\d{10}$/.test(profileForm.phoneNumber.trim())) {
+    const cleanedFullName = cleanName(profileForm.fullName).trim();
+    const cleanedPhoneNumber = cleanLocalPhoneInput(profileForm.phoneNumber, "RW");
+    const phoneValidation = validatePhoneNumber(cleanedPhoneNumber, "RW");
+    const cleanedEmail = cleanEmail(profileForm.email);
+
+    if (!isValidName(cleanedFullName)) {
       setSearchMessageType("ERROR");
-      setSearchMessage("Phone number must be exactly 10 digits.");
+      setSearchMessage("Enter a valid full name.");
+      return;
+    }
+
+    if (!phoneValidation.isValid) {
+      setSearchMessageType("ERROR");
+      setSearchMessage(phoneValidation.message || "Enter a valid phone number.");
+      return;
+    }
+
+    if (!isValidEmail(cleanedEmail)) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Enter a valid email address.");
       return;
     }
 
@@ -1164,10 +1282,11 @@ async function completeCheckout() {
         {
           method: "PATCH",
           body: JSON.stringify({
-            fullName: profileForm.fullName.trim(),
-            phoneNumber: profileForm.phoneNumber.trim(),
-            email: profileForm.email.trim()
+            fullName: cleanedFullName,
+            phoneNumber: phoneValidation.localPhone,
+            email: cleanedEmail
           })
+
         }
       );
 
@@ -1371,7 +1490,10 @@ async function completeCheckout() {
                 label="Phone Number or Email"
                 value={loginForm.identifier}
                 onChangeText={(value: string) =>
-                  setLoginForm({ ...loginForm, identifier: value })
+                  setLoginForm({
+                    ...loginForm,
+                    identifier: cleanLoginIdentifier(value)
+                  })
                 }
                 placeholder="0788001236 or email@example.com"
               />
@@ -1380,7 +1502,10 @@ async function completeCheckout() {
                 label="Password"
                 value={loginForm.password}
                 onChangeText={(value: string) =>
-                  setLoginForm({ ...loginForm, password: value })
+                  setLoginForm({
+                    ...loginForm,
+                    password: cleanPassword(value)
+                  })
                 }
                 placeholder="Enter password"
                 secureTextEntry
@@ -1401,7 +1526,10 @@ async function completeCheckout() {
                 label="Full Name"
                 value={registerForm.fullName}
                 onChangeText={(value: string) =>
-                  setRegisterForm({ ...registerForm, fullName: value })
+                  setRegisterForm({
+                    ...registerForm,
+                    fullName: cleanName(value)
+                  })
                 }
                 placeholder="Your full name"
               />
@@ -1410,7 +1538,10 @@ async function completeCheckout() {
                 label="Phone Number"
                 value={registerForm.phoneNumber}
                 onChangeText={(value: string) =>
-                  setRegisterForm({ ...registerForm, phoneNumber: value })
+                  setRegisterForm({
+                    ...registerForm,
+                    phoneNumber: cleanLocalPhoneInput(value, "RW")
+                  })
                 }
                 placeholder="0788001236"
                 keyboardType="phone-pad"
@@ -1420,7 +1551,10 @@ async function completeCheckout() {
                 label="Email"
                 value={registerForm.email}
                 onChangeText={(value: string) =>
-                  setRegisterForm({ ...registerForm, email: value })
+                  setRegisterForm({
+                    ...registerForm,
+                    email: cleanEmail(value)
+                  })
                 }
                 placeholder="email@example.com"
                 keyboardType="email-address"
@@ -1442,12 +1576,13 @@ async function completeCheckout() {
                 onChangeText={(value: string) =>
                   setRegisterForm({
                     ...registerForm,
-                    confirmPassword: value
+                    confirmPassword: cleanPassword(value)
                   })
                 }
                 placeholder="Confirm password"
                 secureTextEntry
               />
+
 
               <PrimaryButton
                 label="Create Account"
@@ -1497,7 +1632,10 @@ async function completeCheckout() {
                 label="Full Name"
                 value={profileForm.fullName}
                 onChangeText={(value: string) =>
-                  setProfileForm({ ...profileForm, fullName: value })
+                  setProfileForm({
+                    ...profileForm,
+                    fullName: cleanName(value)
+                  })
                 }
               />
 
@@ -1505,7 +1643,10 @@ async function completeCheckout() {
                 label="Phone Number"
                 value={profileForm.phoneNumber}
                 onChangeText={(value: string) =>
-                  setProfileForm({ ...profileForm, phoneNumber: value })
+                  setProfileForm({
+                    ...profileForm,
+                    phoneNumber: cleanLocalPhoneInput(value, "RW")
+                  })
                 }
                 keyboardType="phone-pad"
               />
@@ -1514,7 +1655,10 @@ async function completeCheckout() {
                 label="Email"
                 value={profileForm.email}
                 onChangeText={(value: string) =>
-                  setProfileForm({ ...profileForm, email: value })
+                  setProfileForm({
+                    ...profileForm,
+                    email: cleanEmail(value)
+                  })
                 }
                 keyboardType="email-address"
               />
@@ -1633,7 +1777,7 @@ async function completeCheckout() {
             <TextField
               label="Passengers"
               value={passengers}
-              onChangeText={setPassengers}
+              onChangeText={(value: string) => setPassengers(cleanPassengerCount(value))}
               keyboardType="number-pad"
             />
 
@@ -1766,14 +1910,16 @@ async function completeCheckout() {
               <TextField
                 label="Passenger Name"
                 value={passengerName}
-                onChangeText={setPassengerName}
+                onChangeText={(value: string) => setPassengerName(cleanName(value))}
                 placeholder="Enter passenger name"
               />
 
               <TextField
                 label="Phone Number"
                 value={phoneNumber}
-                onChangeText={setPhoneNumber}
+                onChangeText={(value: string) =>
+                  setPhoneNumber(cleanLocalPhoneInput(value, "RW"))
+                }
                 placeholder="07XXXXXXXX"
                 keyboardType="phone-pad"
               />
@@ -1781,7 +1927,7 @@ async function completeCheckout() {
               <TextField
                 label="Email Optional"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(value: string) => setEmail(cleanEmail(value))}
                 placeholder="name@example.com"
                 keyboardType="email-address"
               />

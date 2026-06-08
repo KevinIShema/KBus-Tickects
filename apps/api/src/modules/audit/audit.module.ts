@@ -4,7 +4,7 @@ import { AuditController } from "./audit.controller";
 import { AuditService } from "./audit.service";
 
 @Module({
-  imports: [AuthModule],
+  imports: [],
   controllers: [AuditController],
   providers: [AuditService],
   exports: [AuditService]

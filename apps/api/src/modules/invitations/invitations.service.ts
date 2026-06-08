@@ -44,8 +44,15 @@ export class InvitationsService {
     dto: CreateDriverInvitationDto,
     actor: AuthUserPayload
   ) {
+
     const invitedRole = dto.role || "DRIVER";
-    const invitedRoleLabel = invitedRole === "TRIP_STAFF" ? "trip staff" : "driver";
+
+    const invitedRoleLabel =
+      invitedRole === "OPERATOR_ADMIN"
+        ? "operator admin"
+        : invitedRole === "TRIP_STAFF"
+          ? "trip staff"
+          : "driver";
 
     if (actor.role !== "OPERATOR_ADMIN") {
       throw new ForbiddenException("Only operator admins can invite staff members");
@@ -134,9 +141,12 @@ export class InvitationsService {
     await this.audit.log({
       actorUserId: actor.sub,
       action:
-        invitedRole === "TRIP_STAFF"
-          ? "TRIP_STAFF_INVITATION_CREATED"
-          : "DRIVER_INVITATION_CREATED",
+        invitedRole === "OPERATOR_ADMIN"
+          ? "OPERATOR_ADMIN_INVITATION_CREATED"
+          : invitedRole === "TRIP_STAFF"
+            ? "TRIP_STAFF_INVITATION_CREATED"
+            : "DRIVER_INVITATION_CREATED",
+            
       entityType: "StaffInvitation",
       entityId: invitation.id,
       metadata: {
@@ -163,6 +173,68 @@ export class InvitationsService {
         : "Invitation created. Email sending will be connected later."
     };
   }
+
+  
+  async createOperatorAdminInvitation(
+    operatorId: string,
+    dto: CreateDriverInvitationDto,
+    actor: AuthUserPayload
+  ) {
+    const operator = await this.prisma.operator.findUnique({
+      where: {
+        id: operatorId
+      }
+    });
+
+    if (!operator) {
+      throw new NotFoundException("Operator not found");
+    }
+
+    const token = randomBytes(32).toString("hex");
+    const tokenHash = this.hashToken(token);
+
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    const invitation = await this.prisma.staffInvitation.create({
+      data: {
+        fullName: dto.fullName,
+        email: dto.email,
+        phoneNumber: dto.phoneNumber,
+        role: "OPERATOR_ADMIN",
+        operatorId: operatorId,
+        tokenHash,
+        expiresAt,
+        status: "PENDING"
+      }
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorUserId: actor.sub,
+        action: "OPERATOR_ADMIN_INVITED",
+        entityType: "StaffInvitation",
+        entityId: invitation.id,
+        metadata: {
+          operatorId: operatorId,
+          email: dto.email
+        }
+      }
+    });
+
+    return {
+      success: true,
+      invitationId: invitation.id,
+      inviteLink: `${process.env.OPERATOR_PORTAL_URL}/accept-invite?token=${token}`
+    };
+  }
+
+
+
+
+
+
+  
 
   async findMyDriverInvitations(actor: AuthUserPayload) {
     if (actor.role !== "OPERATOR_ADMIN" || !actor.operatorId) {
@@ -222,9 +294,12 @@ export class InvitationsService {
     await this.audit.log({
       actorUserId: actor.sub,
       action:
-        invitation.role === "TRIP_STAFF"
-          ? "TRIP_STAFF_INVITATION_REVOKED"
-          : "DRIVER_INVITATION_REVOKED",
+        invitation.role === "OPERATOR_ADMIN"
+          ? "OPERATOR_ADMIN_INVITATION_REVOKED"
+          : invitation.role === "TRIP_STAFF"
+            ? "TRIP_STAFF_INVITATION_REVOKED"
+            : "DRIVER_INVITATION_REVOKED",
+            
       entityType: "StaffInvitation",
       entityId: invitation.id,
       metadata: {
@@ -236,6 +311,58 @@ export class InvitationsService {
 
     return updated;
   }
+
+
+
+  // async createOperatorAdminInvitation(
+  //   operatorId: string,
+  //   dto: CreateDriverInvitationDto,
+  //   actor: AuthUserPayload
+  // ) {
+  //   const operator = await this.prisma.operator.findUnique({
+  //     where: {
+  //       id: operatorId
+  //     }
+  //   });
+
+  //   if (!operator) {
+  //     throw new NotFoundException("Operator not found");
+  //   }
+
+  //   if (operator.status !== "APPROVED") {
+  //     throw new BadRequestException(
+  //       `Operator is not approved. Current status: ${operator.status}`
+  //     );
+  //   }
+
+  //   return this.createDriverInvitation(
+  //     {
+  //       ...dto,
+  //       role: "OPERATOR_ADMIN"
+  //     },
+  //     {
+  //       ...actor,
+  //       role: "OPERATOR_ADMIN",
+  //       operatorId
+  //     }
+  //   );
+  // }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   async acceptInvitation(dto: AcceptInvitationDto) {
     const tokenHash = this.hashToken(dto.token);
@@ -270,6 +397,7 @@ export class InvitationsService {
     if (!invitation.operatorId) {
       throw new BadRequestException("Invitation is not linked to an operator");
     }
+
     const invitationOperatorId = invitation.operatorId;
 
     const existingUser = await this.prisma.user.findUnique({
@@ -282,11 +410,26 @@ export class InvitationsService {
       let user;
 
       if (existingUser) {
+        if (existingUser.role === "PLATFORM_ADMIN") {
+          throw new BadRequestException(
+            "A platform admin account cannot accept operator staff invitations."
+          );
+        }
+
+        if (
+          existingUser.operatorId &&
+          existingUser.operatorId !== invitationOperatorId
+        ) {
+          throw new BadRequestException(
+            "This user is already linked to another operator."
+          );
+        }
+
         const existingMembership = await tx.operatorStaff.findUnique({
           where: {
             userId_operatorId_role: {
               userId: existingUser.id,
-              operatorId: invitation.operatorId!,
+              operatorId: invitationOperatorId,
               role: invitation.role
             }
           }
@@ -298,12 +441,24 @@ export class InvitationsService {
           );
         }
 
-        user = existingUser;
+        user = await tx.user.update({
+          where: {
+            id: existingUser.id
+          },
+          data: {
+            fullName: existingUser.fullName || invitation.fullName,
+            phoneNumber: existingUser.phoneNumber || invitation.phoneNumber || existingUser.phoneNumber,
+            role: invitation.role,
+            operatorId: invitationOperatorId,
+            isActive: true,
+            mustChangePassword: false
+          }
+        });
 
         await tx.operatorStaff.create({
           data: {
             userId: user.id,
-            operatorId: invitationOperatorId!,
+            operatorId: invitationOperatorId,
             role: invitation.role,
             isActive: true
           }
@@ -347,7 +502,7 @@ export class InvitationsService {
         await tx.operatorStaff.create({
           data: {
             userId: user.id,
-            operatorId:invitationOperatorId,
+            operatorId: invitationOperatorId,
             role: invitation.role,
             isActive: true
           }
@@ -367,16 +522,20 @@ export class InvitationsService {
       await tx.auditLog.create({
         data: {
           actorUserId: user.id,
-          action: existingUser
-            ? "STAFF_INVITATION_ACCEPTED_EXISTING_USER"
-            : "STAFF_INVITATION_ACCEPTED_NEW_USER",
+          action:
+            invitation.role === "OPERATOR_ADMIN"
+              ? "OPERATOR_ADMIN_INVITATION_ACCEPTED"
+              : invitation.role === "TRIP_STAFF"
+                ? "TRIP_STAFF_INVITATION_ACCEPTED"
+                : "DRIVER_INVITATION_ACCEPTED",
           entityType: "StaffInvitation",
           entityId: invitation.id,
           metadata: {
             email: invitation.email,
             role: invitation.role,
             operatorId: invitationOperatorId,
-            userId: user.id
+            userId: user.id,
+            existingUser: Boolean(existingUser)
           }
         }
       });
@@ -392,7 +551,7 @@ export class InvitationsService {
           email: user.email,
           phoneNumber: user.phoneNumber,
           role: user.role,
-          operatorId: invitation.operatorId,
+          operatorId: invitationOperatorId,
           isActive: user.isActive,
           mustChangePassword: user.mustChangePassword
         }

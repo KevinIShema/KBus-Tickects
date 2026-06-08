@@ -98,7 +98,8 @@ export function StopSearchField({
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data?.message || "Could not search stops.");
+          throw new Error(data?.message);
+          // throw new Error(data?.message || "Could not search stops.");
         }
 
         if (!cancelled && requestIdRef.current === requestId) {

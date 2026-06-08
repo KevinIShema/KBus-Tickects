@@ -14,6 +14,7 @@ import {
   BookingStatus
 } from "@prisma/client";
 import { AuthUserPayload } from "src/common/types/auth-user-payload";
+import { AuditService } from "../audit/audit.service";
 
 type LockedTripRow = {
   id: string;
@@ -32,7 +33,8 @@ export class CheckoutService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly paymentsService: PaymentsService,
-    private readonly fiscalService: FiscalService
+    private readonly fiscalService: FiscalService,
+    private readonly audit: AuditService   
   ) {}
 
   async confirm(dto: ConfirmCheckoutDto, user: AuthUserPayload) {
@@ -226,6 +228,22 @@ export class CheckoutService {
           failedAt: mappedPaymentStatus === PaymentStatus.FAILED ? now : undefined
         }
       });
+
+      await this.audit.log({
+        actorUserId: user.sub,
+        action: "PAYMENT_INITIATED",
+        entityType: "Payment",
+        entityId: payment.id,
+        metadata: {
+          bookingId: booking.id,
+          operatorId: trip.operatorId,
+          amountRwf: booking.totalAmountRwf,
+          provider: payment.provider,
+          providerRef: payment.providerRef,
+          phoneNumber: booking.phoneNumber
+        }
+      });
+
 
 
 
