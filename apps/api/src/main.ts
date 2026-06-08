@@ -92,7 +92,6 @@ import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/global-exception.filter";
-import stopsRouter from "./stops/stops.routes";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -161,9 +160,6 @@ async function bootstrap() {
     allowedHeaders: ["Content-Type", "Authorization"]
   });
 
-  // 5. Mount raw Express routers AFTER CORS setup is completely attached
-  // Retained prefix path "/api/stops" explicitly to prevent raw Express mapping bypasses
-  app.use("/api/stops", stopsRouter);
 
   // 6. Attach global filters, pipes, and transforms
   app.useGlobalFilters(new GlobalExceptionFilter());

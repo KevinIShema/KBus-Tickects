@@ -118,7 +118,7 @@ export function StopSearchField({
 
         if (!cancelled) {
           setStops([]);
-          setError(`Could not search stops: ${message}`);
+          setError(`Could not search stops ${message}`);
         }
       } finally {
         if (!cancelled && requestIdRef.current === requestId) {

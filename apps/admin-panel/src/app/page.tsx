@@ -1087,32 +1087,32 @@ const filteredFiscalDocuments = useMemo(() => {
         </div>
 
         {(message || error) && (
-  <div className="fixed right-6 top-6 z-50 w-[calc(100%-3rem)] max-w-xl">
-    <div
-      className={`rounded-2xl border p-4 text-sm font-bold shadow-2xl ${
-        error
-          ? "border-red-700 bg-red-950 text-red-100"
-          : "border-emerald-700 bg-emerald-950 text-emerald-100"
-      }`}
-    >
-      <div className="flex items-start justify-between gap-4">
-        <p>{error || message}</p>
+          <div className="fixed right-6 top-6 z-50 w-[calc(100%-3rem)] max-w-xl">
+            <div
+              className={`rounded-2xl border p-4 text-sm font-bold shadow-2xl ${
+                error
+                  ? "border-red-700 bg-red-950 text-red-100"
+                  : "border-emerald-700 bg-emerald-950 text-emerald-100"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <p>{error || message}</p>
 
-        <button
-          type="button"
-          onClick={() => {
-            setMessage("");
-            setError("");
-          }}
-          className="rounded-lg px-2 text-lg leading-none text-white/70 hover:bg-white/10 hover:text-white"
-          aria-label="Close notification"
-        >
-          ×
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessage("");
+                    setError("");
+                  }}
+                  className="rounded-lg px-2 text-lg leading-none text-white/70 hover:bg-white/10 hover:text-white"
+                  aria-label="Close notification"
+                >
+                  
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mb-8 flex flex-wrap gap-3">
           <TabButton
