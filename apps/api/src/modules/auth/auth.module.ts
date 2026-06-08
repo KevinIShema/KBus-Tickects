@@ -18,7 +18,7 @@ import { AuditModule } from "../audit/audit.module";
     JwtModule.register({
       secret: process.env.JWT_ACCESS_SECRET || "change_this_access_secret",
       signOptions: {
-        expiresIn: "1h"
+        expiresIn: "730d"
       }
     })
   ],

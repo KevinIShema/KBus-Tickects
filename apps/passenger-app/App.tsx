@@ -47,10 +47,8 @@ import {
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.242.73.234:4000";
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.242.73.234:4000";
 
-// const API_BASE_URL="http://10.242.73.234:4000";
 const PASSENGER_TOKEN_KEY = "kbus_passenger_token";
 const PASSENGER_USER_KEY = "kbus_passenger_user";
 
@@ -1064,7 +1062,7 @@ async function completeCheckout() {
       return message;
     }
 
-    return "Something went wrong.";
+    return "Something went wrong. Check your Network and try Again";
   }
 
   async function loginPassenger() {
@@ -1076,6 +1074,9 @@ async function completeCheckout() {
       setSearchMessage("Enter phone/email and password.");
       return;
     }
+
+    // 1. START THE SPINNER HERE
+    setSearching(true); 
 
     try {
       const result = await passengerRequest<PassengerAuthResponse>(
@@ -1108,6 +1109,10 @@ async function completeCheckout() {
     } catch (error) {
       setSearchMessageType("ERROR");
       setSearchMessage(error instanceof Error ? error.message : "Login failed.");
+    } finally {
+      // 2. STOP THE SPINNER HERE 
+      // This runs no matter what (success or error) so the button resets perfectly.
+      setSearching(false); 
     }
   }
 
@@ -1138,11 +1143,11 @@ async function completeCheckout() {
 
       await loadMyTickets(savedToken);
     } catch {
-      await SecureStore.deleteItemAsync(PASSENGER_TOKEN_KEY);
-      await SecureStore.deleteItemAsync(PASSENGER_USER_KEY);
-      setPassengerToken("");
-      setPassengerUser(null);
-      setMyTickets([]);
+        await SecureStore.deleteItemAsync(PASSENGER_TOKEN_KEY);
+        await SecureStore.deleteItemAsync(PASSENGER_USER_KEY);
+        setPassengerToken("");
+        setPassengerUser(null);
+        setMyTickets([]);
     } finally {
       setRestoringPassengerSession(false);
     }
@@ -1511,7 +1516,13 @@ async function completeCheckout() {
                 secureTextEntry
               />
 
-              <PrimaryButton label="Login" onPress={loginPassenger} />
+              <PrimaryButton 
+                label="Login" 
+                onPress={loginPassenger}
+                loading={searching}
+                disabled={searching}
+                
+              />
 
               <Text
                 style={styles.switchText}
@@ -1721,12 +1732,12 @@ async function completeCheckout() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Search Trips</Text>
 
-            <StopSearchField
+            {/* <StopSearchField
               label="From"
               value={origin}
               selectedStopId={originStopId}
               apiBaseUrl={API_BASE_URL}
-              placeholder="Example: Kigali, Nyabugogo"
+              placeholder="Example: Kigali"
               helperText="Search by town, terminal"
               onChange={(value: string, stop: StopOption | null) => {
                 setOrigin(value);
@@ -1744,6 +1755,49 @@ async function completeCheckout() {
               onChange={(value: string, stop: StopOption | null) => {
                 setDestination(value);
                 setDestinationStopId(stop?.id || "");
+              }}
+            /> */}
+
+
+
+
+            <StopSearchField
+              label="From"
+              value={origin}
+              selectedStopId={originStopId}
+              apiBaseUrl={API_BASE_URL}
+              placeholder="Example: Kigali"
+              helperText="Search by town, terminal"
+              onChange={(value: string, stop: StopOption | null) => {
+                setOrigin(value);
+                setOriginStopId(stop?.id || "");
+              }}
+              // HIGHLIGHT: Smooth UX Improvements
+              onFocus={() => {
+                // Clear the stop ID immediately so the dropdown shows fresh search results
+                setOriginStopId(""); 
+                // Optional: if you want to clear the text immediately when they click, uncomment below:
+                // setOrigin(""); 
+              }}
+            />
+
+            <StopSearchField
+              label="To"
+              value={destination}
+              selectedStopId={destinationStopId}
+              apiBaseUrl={API_BASE_URL}
+              placeholder="Example: Musanze, Rubavu"
+              helperText="Choose where you want to go."
+              onChange={(value: string, stop: StopOption | null) => {
+                setDestination(value);
+                setDestinationStopId(stop?.id || "");
+              }}
+              // HIGHLIGHT: Smooth UX Improvements
+              onFocus={() => {
+                // Clear the stop ID immediately so the dropdown shows fresh search results
+                setDestinationStopId(""); 
+                // Optional: if you want to clear the text immediately when they click, uncomment below:
+                // setDestination(""); 
               }}
             />
 

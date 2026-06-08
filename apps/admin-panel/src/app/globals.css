@@ -24,3 +24,37 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+
+/* Keep the input dark */
+input[type="date"] {
+  /* background-color: #0f172a; your dark background */
+  background: var(--background);
+  color: #ffffff;            /* white text */
+  /* border: 1px solid #334155; subtle border */
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+/* Make the calendar icon visible on dark background */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1); /* turns icon white */
+  opacity: 0.8;
+}
+
+/* Make the popup calendar bright */
+::-webkit-datetime-edit,
+::-webkit-datetime-edit-fields-wrapper,
+::-webkit-datetime-edit-text,
+::-webkit-datetime-edit-month-field,
+::-webkit-datetime-edit-day-field,
+::-webkit-datetime-edit-year-field {
+  color: #ffffff; /* text inside input stays white */
+}
+
+/* Popup calendar background */
+::-webkit-calendar-picker-indicator:hover {
+  cursor: pointer;
+}
+

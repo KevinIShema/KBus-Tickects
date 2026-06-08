@@ -22,6 +22,7 @@ type StopSearchFieldProps = {
   placeholder?: string;
   disabled?: boolean;
   helperText?: string;
+  onFocus?: () => void; // Keeps TypeScript solved
   onChange: (value: string, stop: StopOption | null) => void;
   onRequestStop?: (typedValue: string) => void;
 };
@@ -40,6 +41,7 @@ export function StopSearchField({
   label,
   value,
   selectedStopId,
+  onFocus,
   apiBaseUrl,
   placeholder = "Search stop, town, terminal, alias...",
   disabled = false,
@@ -113,7 +115,6 @@ export function StopSearchField({
 
         if (!response.ok) {
           throw new Error(data?.message);
-          // throw new Error(data?.message || "Could not search stops.");
         }
 
         if (!cancelled) {
@@ -213,10 +214,10 @@ export function StopSearchField({
             value={query}
             disabled={disabled}
             onChange={(event) => handleTextChange(event.target.value)}
+            // FIX: This triggers the automatic search reset and clears old selections smoothly
             onFocus={() => {
-              if (cleanQuery.length >= 1) {
-                setIsOpen(true);
-              }
+              setIsOpen(true); 
+              if (onFocus) onFocus(); 
             }}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
