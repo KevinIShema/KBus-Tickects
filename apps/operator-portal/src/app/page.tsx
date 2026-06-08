@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+
+
 import {
   ActionButton,
   Button,
@@ -2900,6 +2902,7 @@ function changeDashboardView(view: DashboardView) {
                     label="Departure Time"
                     type="time"
                     value={tripForm.departureTime}
+                  
                     onChange={(value: string) =>
                       setTripForm({ ...tripForm, departureTime: value })
                     }
