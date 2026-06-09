@@ -152,12 +152,16 @@ function formatDate(value: string) {
 }
 
 
-function getTodayDateInputValue() {
-  return new Date().toISOString().slice(0, 10);
+function getDateInputValue(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
-function getDateInputValue(date: Date) {
-  return date.toISOString().slice(0, 10);
+function getTodayDateInputValue() {
+  return getDateInputValue(new Date());
 }
 
 function getDateRangeForView(view: DashboardView) {
@@ -187,6 +191,10 @@ function getDateRangeForView(view: DashboardView) {
     end.setDate(0);
     end.setHours(23, 59, 59, 999);
   }
+
+  console.log("VIEW", view);
+  console.log("FROM", getDateInputValue(start));
+  console.log("TO", getDateInputValue(end));
 
   return {
     from: getDateInputValue(start),
@@ -255,6 +263,28 @@ export default function AdminPage() {
   const [notificationFilter, setNotificationFilter] = useState("");
   const [fiscalDocumentFilter, setFiscalDocumentFilter] = useState("");
 
+
+
+  const [operatorAdminInvite, setOperatorAdminInvite] = useState({
+    operatorId: "",
+    fullName: "",
+    email: "",
+    phoneNumber: ""
+  });
+
+  const [operatorInviteLink, setOperatorInviteLink] = useState("");
+  const [latestInviteLink, setLatestInviteLink] = useState("");
+
+
+
+
+
+
+
+
+
+
+
   const [activeTab, setActiveTab] = useState<AdminTab>("OVERVIEW");
 
   const [dashboardView, setDashboardView] = useState<DashboardView>("DAILY");
@@ -322,6 +352,18 @@ export default function AdminPage() {
     return () => window.clearTimeout(timeout);
   }, [message, error]);
 
+  
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -382,7 +424,43 @@ export default function AdminPage() {
 
 
 
+  async function createOperatorAdminInvitation() {
+    if (!token) return;
 
+    if (!operatorAdminInvite.operatorId) {
+      setError("Select an operator first.");
+      return;
+    }
+
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await requestJson<{
+        inviteLink: string;
+      }>(
+        `/api/admin/operators/${operatorAdminInvite.operatorId}/invitations`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: operatorAdminInvite.fullName,
+            email: operatorAdminInvite.email,
+            phoneNumber: operatorAdminInvite.phoneNumber
+          })
+        }
+      );
+
+      setOperatorInviteLink(result.inviteLink);
+
+      setMessage("Operator admin invitation created.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not create operator admin invitation."
+      );
+    }
+  }
 
 
 
@@ -1233,7 +1311,7 @@ const filteredFiscalDocuments = useMemo(() => {
               </p>
 
               <div className="mt-5 overflow-x-auto">
-                <table className="w-full min-w-[950px] border-collapse text-left">
+                <table className="w-full min-w-237 border-collapse text-left">
                   <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
                     <tr>
                       <th className="px-4 py-3">Operator</th>
@@ -1308,17 +1386,18 @@ const filteredFiscalDocuments = useMemo(() => {
 
         {activeTab === "OPERATORS" && (
           <div className="grid gap-6 lg:grid-cols-2">
+
+            {/* CREATE OPERATOR */}
             <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
               <h2 className="text-2xl font-black">Create Operator</h2>
               <p className="mt-1 text-sm text-zinc-400">
-                Platform admin only. Use test operator details during
-                development.
+                Platform admin only. Use test operator details during development.
               </p>
 
               <Field
                 label="Legal Name"
                 value={operatorForm.legalName}
-                onChange={(value: string) =>
+                onChange={(value) =>
                   setOperatorForm({ ...operatorForm, legalName: value })
                 }
               />
@@ -1326,7 +1405,7 @@ const filteredFiscalDocuments = useMemo(() => {
               <Field
                 label="Trading Name"
                 value={operatorForm.tradingName}
-                onChange={(value: string) =>
+                onChange={(value) =>
                   setOperatorForm({ ...operatorForm, tradingName: value })
                 }
               />
@@ -1334,7 +1413,7 @@ const filteredFiscalDocuments = useMemo(() => {
               <Field
                 label="TIN"
                 value={operatorForm.tin}
-                onChange={(value: string) =>
+                onChange={(value) =>
                   setOperatorForm({ ...operatorForm, tin: value })
                 }
               />
@@ -1342,7 +1421,7 @@ const filteredFiscalDocuments = useMemo(() => {
               <Field
                 label="RURA License No."
                 value={operatorForm.ruraLicenseNo}
-                onChange={(value: string) =>
+                onChange={(value) =>
                   setOperatorForm({ ...operatorForm, ruraLicenseNo: value })
                 }
               />
@@ -1350,7 +1429,7 @@ const filteredFiscalDocuments = useMemo(() => {
               <Field
                 label="Phone Number"
                 value={operatorForm.phoneNumber}
-                onChange={(value: string) =>
+                onChange={(value) =>
                   setOperatorForm({ ...operatorForm, phoneNumber: value })
                 }
               />
@@ -1358,7 +1437,7 @@ const filteredFiscalDocuments = useMemo(() => {
               <Field
                 label="Email"
                 value={operatorForm.email}
-                onChange={(value: string) =>
+                onChange={(value) =>
                   setOperatorForm({ ...operatorForm, email: value })
                 }
               />
@@ -1367,10 +1446,107 @@ const filteredFiscalDocuments = useMemo(() => {
                 <Button fullWidth onClick={createOperator} disabled={creatingOperator}>
                   {creatingOperator ? "Creating..." : "Create Operator"}
                 </Button>
-              
+              </div>
+            </div>
+
+            {/* INVITE OPERATOR ADMIN */}
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+              <h2 className="text-2xl font-black">Invite Operator Admin</h2>
+              <p className="mt-1 text-sm text-zinc-400">
+                Send an invitation to assign an operator admin.
+              </p>
+
+              <SelectField
+                label="Operator"
+                value={operatorAdminInvite.operatorId}
+                onChange={(value) =>
+                  setOperatorAdminInvite({
+                    ...operatorAdminInvite,
+                    operatorId: value
+                  })
+                }
+                options={operators.map((operator) => ({
+                  label: operator.tradingName,
+                  value: operator.id
+                }))}
+              />
+
+              <Field
+                label="Full Name"
+                value={operatorAdminInvite.fullName}
+                onChange={(value) =>
+                  setOperatorAdminInvite({
+                    ...operatorAdminInvite,
+                    fullName: value
+                  })
+                }
+              />
+
+              <Field
+                label="Phone Number"
+                value={operatorAdminInvite.phoneNumber}
+                onChange={(value) =>
+                  setOperatorAdminInvite({
+                    ...operatorAdminInvite,
+                    phoneNumber: value
+                  })
+                }
+              />
+
+              <Field
+                label="Email"
+                value={operatorAdminInvite.email}
+                onChange={(value) =>
+                  setOperatorAdminInvite({
+                    ...operatorAdminInvite,
+                    email: value
+                  })
+                }
+              />
+
+              <div className="mt-4">
+                <Button onClick={createOperatorAdminInvitation}>
+                  Create Invitation
+                </Button>
               </div>
 
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+              {operatorInviteLink && (
+                <div className="mt-4 break-all rounded-xl border border-slate-800 bg-slate-950 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-xs font-bold text-amber-400">
+                      Generated Invite Link
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(operatorInviteLink);
+                        setMessage("Invite link copied.");
+                      }}
+                      className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-600"
+                    >
+                      Copy Link
+                    </button>
+                  </div>
+
+                  <code className="block select-all text-xs text-slate-300">
+                    {operatorInviteLink}
+                  </code>
+                </div>
+              )}
+
+              {message && (
+                <p className="mt-3 text-xs text-emerald-400">{message}</p>
+              )}
+
+              {error && (
+                <p className="mt-3 text-xs text-red-400">{error}</p>
+              )}
+            </div>
+
+
+            {/* OPERATORS LIST */}
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl lg:col-span-2">
               <h2 className="text-2xl font-black">Operators</h2>
               <p className="mt-1 text-sm text-zinc-400">
                 Registered operators visible only to platform admin.
@@ -1385,10 +1561,8 @@ const filteredFiscalDocuments = useMemo(() => {
                 />
               </div>
 
-            </div>
-
-            <div className="mt-5 space-y-3">
-              {filteredOperators.map((operator) => (
+              <div className="mt-5 space-y-3">
+                {filteredOperators.map((operator) => (
                   <div
                     key={operator.id}
                     className="rounded-2xl bg-zinc-950 p-4"
@@ -1451,6 +1625,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
           </div>
         )}
+
 
         {activeTab === "STAFF" && (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -2173,6 +2348,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </Panel>
           </div>
         )}
+        
       </section>
     </main>
   );
