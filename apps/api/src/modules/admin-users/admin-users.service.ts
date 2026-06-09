@@ -43,12 +43,20 @@ export class AdminUsersService {
   }
 
   async create(dto: AdminCreateUserDto, actor: AuthUserPayload) {
-    if (
-      dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF" &&
-      !dto.operatorId
-    ) {
+
+    //   REPLACE WITH THIS
+    const operatorRoles = ["OPERATOR_ADMIN", "DRIVER", "TRIP_STAFF"];
+
+    if (operatorRoles.includes(dto.role) && !dto.operatorId) {
       throw new BadRequestException("operatorId is required for operator users and drivers");
     }
+
+    // if (
+    //   dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF" &&
+    //   !dto.operatorId
+    // ) {
+    //   throw new BadRequestException("operatorId is required for operator users and drivers");
+    // }
 
     if (dto.operatorId) {
       const operator = await this.prisma.operator.findUnique({
