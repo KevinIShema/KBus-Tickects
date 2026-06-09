@@ -59,23 +59,16 @@ export class InvitationsController {
     return this.invitationsService.acceptInvitation(dto);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("OPERATOR_ADMIN")
+  @Post("operator/driver-invitations")
+  createDriverInvitation(
+    @Body() dto: CreateDriverInvitationDto,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    return this.invitationsService.createDriverInvitation(dto, user);
+  }
 
 
-
-
-
-  // @UseGuards(JwtAuthGuard, RolesGuard)
-  // @Roles("PLATFORM_ADMIN")
-  // @Post("admin/operators/:operatorId/invitations")
-  // createOperatorAdminInvitation(
-  //   @Param("operatorId") operatorId: string,
-  //   @Body() dto: CreateDriverInvitationDto,
-  //   @CurrentUser() user: AuthUserPayload
-  // ) {
-  //   return this.invitationsService.createOperatorAdminInvitation(
-  //     operatorId,
-  //     dto,
-  //     user
-  //   );
-  // }
+  
 }
