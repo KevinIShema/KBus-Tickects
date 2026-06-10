@@ -59,6 +59,13 @@ type AdminSettlementOverview = {
     passengerReceiptCount: number;
     platformInvoiceCount: number;
     fiscalDocumentCount: number;
+    tripCount: number;
+    confirmedTicketCount: number;
+
+    driverCount: number;
+    tripStaffCount: number;
+    adminCount: number;
+
   }>;
   recentDocuments: Array<{
     id: string;
@@ -263,6 +270,8 @@ export default function AdminPage() {
   const [notificationFilter, setNotificationFilter] = useState("");
   const [fiscalDocumentFilter, setFiscalDocumentFilter] = useState("");
 
+  const [selectedOperatorId, setSelectedOperatorId] = useState<string | null>(null);
+
 
 
   const [operatorAdminInvite, setOperatorAdminInvite] = useState({
@@ -298,6 +307,12 @@ export default function AdminPage() {
   const [dashboardToDate, setDashboardToDate] = useState(
     defaultDailyRange.to
   );
+
+
+  const selectedOperator =
+    data?.byOperator.find(
+      (item) => item.operator.id === selectedOperatorId
+    ) || null;
 
 
 
@@ -1304,6 +1319,130 @@ const filteredFiscalDocuments = useMemo(() => {
               />
             </div>
 
+
+            {selectedOperator && (
+              <div className="mb-6 rounded-3xl border border-emerald-800 bg-zinc-900 p-6 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-3xl font-black">
+                      {selectedOperator.operator.tradingName}
+                    </h2>
+
+                    <p className="text-zinc-400">
+                      {selectedOperator.operator.legalName}
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setSelectedOperatorId(null)}
+                    className="rounded-xl bg-zinc-800 px-4 py-2 text-sm font-bold"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="mt-6 grid gap-4 md:grid-cols-4">
+
+                  <MetricCard
+                    label="Gross Sales"
+                    value={formatRwf(
+                      selectedOperator.grossTicketSalesRwf
+                    )}
+                    description="Passenger payments"
+                  />
+
+                  <MetricCard
+                    label="Commission"
+                    value={formatRwf(
+                      selectedOperator.platformCommissionRwf
+                    )}
+                    description="K-BUS earnings"
+                  />
+
+                  <MetricCard
+                    label="Operator Revenue"
+                    value={formatRwf(
+                      selectedOperator.operatorPayoutRwf
+                    )}
+                    description="Net operator income"
+                  />
+
+                  <MetricCard
+                    label="Receipts"
+                    value={String(
+                      selectedOperator.passengerReceiptCount
+                    )}
+                    description="Passenger receipts issued"
+                  />
+
+
+                  <MetricCard
+                    label="Trips"
+                    value={String(selectedOperator.tripCount)}
+                    description="Trips in selected period"
+                  />
+
+                  <MetricCard
+                    label="Confirmed Tickets"
+                    value={String(selectedOperator.confirmedTicketCount)}
+                    description="Passengers transported"
+                  />
+
+                  <MetricCard
+                    label="Drivers"
+                    value={String(selectedOperator.driverCount)}
+                    description="Active drivers"
+                  />
+
+                  <MetricCard
+                    label="Trip Staff"
+                    value={String(selectedOperator.tripStaffCount)}
+                    description="Active trip staff"
+                  />
+
+                  <MetricCard
+                    label="Operator Admins"
+                    value={String(selectedOperator.adminCount)}
+                    description="Active admins"
+                  />
+                </div>
+
+                <div className="mt-6 grid gap-4 md:grid-cols-3">
+
+                  <div className="rounded-2xl bg-zinc-950 p-4">
+                    <p className="text-xs text-zinc-500">
+                      TIN
+                    </p>
+
+                    <p className="mt-1 font-black">
+                      {selectedOperator.operator.tin}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-zinc-950 p-4">
+                    <p className="text-xs text-zinc-500">
+                      Status
+                    </p>
+
+                    <p className="mt-1 font-black">
+                      {selectedOperator.operator.status}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-zinc-950 p-4">
+                    <p className="text-xs text-zinc-500">
+                      Platform Invoices
+                    </p>
+
+                    <p className="mt-1 font-black">
+                      {selectedOperator.platformInvoiceCount}
+                    </p>
+                  </div>
+
+                </div>
+              </div>
+            )}
+
             <div className="mt-8 rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
               <h2 className="text-2xl font-black">Operator Summary</h2>
               <p className="mt-1 text-sm text-zinc-400">
@@ -1329,7 +1468,12 @@ const filteredFiscalDocuments = useMemo(() => {
                     {data.byOperator.map((item) => (
                       <tr
                         key={item.operator.id}
-                        className="border-t border-zinc-800 text-sm text-zinc-200"
+                        onClick={() => setSelectedOperatorId(item.operator.id)}
+                        className={`border-t border-zinc-800 text-sm text-zinc-200 cursor-pointer hover:bg-zinc-800/40 ${
+                          selectedOperatorId === item.operator.id
+                            ? "bg-zinc-800/50"
+                            : ""
+                        }`}
                       >
                         <td className="px-4 py-4">
                           <div className="font-bold">
