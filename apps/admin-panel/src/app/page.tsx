@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -199,9 +199,9 @@ function getDateRangeForView(view: DashboardView) {
     end.setHours(23, 59, 59, 999);
   }
 
-  console.log("VIEW", view);
-  console.log("FROM", getDateInputValue(start));
-  console.log("TO", getDateInputValue(end));
+  // console.log("VIEW", view);
+  // console.log("FROM", getDateInputValue(start));
+  // console.log("TO", getDateInputValue(end));
 
   return {
     from: getDateInputValue(start),
@@ -286,6 +286,40 @@ export default function AdminPage() {
 
 
 
+  const [invitations, setInvitations] = useState<any[]>([]);
+const [invitationFilter, setInvitationFilter] = useState("");
+
+const filteredInvitations = invitations.filter((invite) =>
+  JSON.stringify(invite).toLowerCase().includes(invitationFilter.toLowerCase())
+);
+
+async function loadInvitations() {
+  const res = await fetch("/api/admin/invitations");
+  const data = await res.json();
+  setInvitations(data);
+}
+
+async function revokeInvitation(inviteId: string) {
+  try {
+    const res = await fetch(`/api/admin/invitations/${inviteId}/revoke`, {
+      method: "POST"
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to revoke invitation");
+    }
+
+    await loadInvitations();
+    setMessage("Invitation revoked successfully.");
+  } catch (err) {
+    console.error(err);
+    setError("Could not revoke invitation.");
+  }
+}
+
+useEffect(() => {
+  loadInvitations();
+}, []);
 
 
 
@@ -335,39 +369,43 @@ export default function AdminPage() {
     operatorId: ""
   });
 
-  useEffect(() => {
-    const savedToken = localStorage.getItem("kbus_admin_token");
-    const savedUser = localStorage.getItem("kbus_admin_user");
 
-    if (savedToken) {
-      setToken(savedToken);
-    }
 
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-  }, []);
 
-  useEffect(() => {
-    if (token) {
-      loadOverview(token);
-    }
-  }, [token, dashboardFromDate, dashboardToDate]);
 
-  useEffect(() => {
-    if (!message && !error) {
-      return;
-    }
+  // 1. Restore token + user
+useEffect(() => {
+  const savedToken = localStorage.getItem("kbus_admin_token");
+  const savedUser = localStorage.getItem("kbus_admin_user");
 
-    const timeout = window.setTimeout(() => {
-      setMessage("");
-      setError("");
-    }, 5000);
+  if (savedToken) setToken(savedToken);
+  if (savedUser) setUser(JSON.parse(savedUser));
+}, []);
 
-    return () => window.clearTimeout(timeout);
-  }, [message, error]);
+// 2. Load dashboard overview when token or dates change
+useEffect(() => {
+  if (token) {
+    loadOverview(token);
+  }
+}, [token, dashboardFromDate, dashboardToDate]);
 
-  
+// 3. Load invitations ONCE
+useEffect(() => {
+  loadInvitations();
+}, []);
+
+// 4. Auto-clear messages
+useEffect(() => {
+  if (!message && !error) return;
+
+  const timeout = window.setTimeout(() => {
+    setMessage("");
+    setError("");
+  }, 5000);
+
+  return () => window.clearTimeout(timeout);
+}, [message, error]);
+
 
 
 
@@ -476,8 +514,6 @@ export default function AdminPage() {
       );
     }
   }
-
-
 
 
 
@@ -956,6 +992,7 @@ const filteredFiscalDocuments = useMemo(() => {
           status
         })
       });
+
 
       await loadOverview();
       setActiveTab("OPERATORS");
@@ -1743,6 +1780,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
           </div>
         )}
+
 
 
         {activeTab === "STAFF" && (
