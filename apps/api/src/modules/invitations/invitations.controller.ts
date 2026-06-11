@@ -21,10 +21,6 @@ export class InvitationsController {
     return this.invitationsService.findMyDriverInvitations(user);
   }
 
-
-
-  
-
  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("PLATFORM_ADMIN")
   @Post("admin/operators/:operatorId/invitations")
@@ -70,5 +66,15 @@ export class InvitationsController {
   }
 
 
-  
+  // GET /api/admin/invitations
+@Get("admin/invitations")
+async getAllInvitations() {
+  return this.invitationsService.findAllInvitations();
+}
+
+// POST /api/admin/invitations/:id/revoke
+@Post("admin/invitations/:id/revoke")
+async revokeInvitation(@Param("id") id: string) {
+  return this.invitationsService.adminRevokeInvitation(id);
+}
 }

@@ -3,6 +3,6 @@ import { FiscalService } from "./fiscal.service";
 
 @Module({
   providers: [FiscalService],
-  exports: [FiscalService]
+  exports: [FiscalService],
 })
 export class FiscalModule {}

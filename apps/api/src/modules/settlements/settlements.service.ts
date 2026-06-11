@@ -16,6 +16,60 @@ export class SettlementsService {
       throw new NotFoundException("Operator not found");
     }
 
+
+    const [
+      tripCount,
+      confirmedTicketCount,
+      driverCount,
+      tripStaffCount,
+      operatorAdminCount
+    ] = await Promise.all([
+      this.prisma.trip.count({
+        where: {
+          operatorId
+        }
+      }),
+
+      this.prisma.booking.aggregate({
+        where: {
+          operatorId,
+          status: "CONFIRMED"
+        },
+        _sum: {
+          passengerCount: true
+        }
+      }),
+
+      this.prisma.user.count({
+        where: {
+          operatorId,
+          role: "DRIVER",
+          isActive: true
+        }
+      }),
+
+      this.prisma.user.count({
+        where: {
+          operatorId,
+          role: "TRIP_STAFF",
+          isActive: true
+        }
+      }),
+
+      this.prisma.user.count({
+        where: {
+          operatorId,
+          role: "OPERATOR_ADMIN",
+          isActive: true
+        }
+      })
+    ]);
+
+
+
+
+
+
     const fiscalDocuments = await this.prisma.fiscalDocument.findMany({
       where: {
         operatorId
@@ -68,14 +122,40 @@ export class SettlementsService {
         tin: operator.tin,
         status: operator.status
       },
+      // summary: {
+      //   grossTicketSalesRwf,
+      //   platformCommissionRwf,
+      //   operatorPayoutRwf,
+      //   passengerReceiptCount: passengerReceipts.length,
+      //   platformInvoiceCount: platformInvoices.length,
+      //   fiscalDocumentCount: fiscalDocuments.length
+      // },
+
+
       summary: {
         grossTicketSalesRwf,
         platformCommissionRwf,
         operatorPayoutRwf,
+
+        confirmedTicketCount:
+          confirmedTicketCount._sum.passengerCount || 0,
+
+        tripCount,
+
         passengerReceiptCount: passengerReceipts.length,
         platformInvoiceCount: platformInvoices.length,
         fiscalDocumentCount: fiscalDocuments.length
+
+        
       },
+
+      staff: {
+        driverCount,
+        tripStaffCount,
+        operatorAdminCount
+      },
+
+
       recentDocuments: fiscalDocuments.map((document) => ({
         id: document.id,
         operatorId: document.operatorId,

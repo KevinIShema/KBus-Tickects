@@ -500,7 +500,7 @@ export default function App() {
 
       const url = `${API_BASE_URL}/api/search/trips?${params.toString()}`;
 
-      console.log("TRIP SEARCH URL:", url);
+      console.log("TRIP SEARCH URL:", url); 
 
       const response = await fetch(url);
       const responseText = await response.text();
@@ -2663,3 +2663,4 @@ receiptInfoHint: {
 },
 
 });
+

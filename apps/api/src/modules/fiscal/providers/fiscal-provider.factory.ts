@@ -1,4 +1,4 @@
-﻿import { FiscalProvider, FiscalProviderName } from "./fiscal-provider.interface";
+import { FiscalProvider, FiscalProviderName } from "./fiscal-provider.interface";
 import { MockEbmProvider } from "./mock-ebm.provider";
 import { RraEbmProvider } from "./rra-ebm.provider";
 

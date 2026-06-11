@@ -336,56 +336,6 @@ function isDateInsideRange(value: string, from: string, to: string) {
   return date >= fromDate && date <= toDate;
 }
 
-// function getUserDisplayName(
-//   user?: {
-//     fullName?: string | null;
-//     email?: string | null;
-//     phoneNumber?: string | null;
-//   } | null
-// ) {
-//   if (!user) return "N/A";
-//   return user.fullName || user.email || user.phoneNumber || "N/A";
-// }
-
-
-// function getDateRangeForView(view: DashboardView) {
-//   const now = new Date();
-//   const start = new Date(now);
-//   start.setHours(0, 0, 0, 0);
-
-//   const end = new Date(now);
-//   end.setHours(23, 59, 59, 999);
-
-//   if (view === "WEEKLY") {
-//     const day = start.getDay();
-//     const diffToMonday = day === 0 ? -6 : 1 - day;
-//     start.setDate(start.getDate() + diffToMonday);
-//     end.setTime(start.getTime());
-//     end.setDate(start.getDate() + 6);
-//     end.setHours(23, 59, 59, 999);
-//   }
-
-//   if (view === "MONTHLY") {
-//     start.setDate(1);
-//     end.setMonth(start.getMonth() + 1);
-//     end.setDate(0);
-//     end.setHours(23, 59, 59, 999);
-//   }
-
-//   return {
-//     from: getDateInputValue(start),
-//     to: getDateInputValue(end)
-//   };
-// }
-
-// function isDateInsideRange(value: string, from: string, to: string) {
-//   const date = new Date(value).getTime();
-//   const fromDate = new Date(`${from}T00:00:00`).getTime();
-//   const toDate = new Date(`${to}T23:59:59`).getTime();
-
-//   return date >= fromDate && date <= toDate;
-// }
-
 function getUserDisplayName(
   user?: {
     fullName?: string | null;

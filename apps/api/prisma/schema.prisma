@@ -144,8 +144,9 @@ model Operator {
   refunds            Refund[]
   commissionInvoices CommissionInvoice[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  StaffInvitation StaffInvitation[]
 }
 
 model Bus {
@@ -788,6 +789,7 @@ model StaffInvitation {
   fullName        String?
   role            UserRole
   operatorId      String?
+  operator        Operator? @relation(fields: [operatorId], references: [id])
   tokenHash       String    @unique
   status          String    @default("PENDING")
   expiresAt       DateTime

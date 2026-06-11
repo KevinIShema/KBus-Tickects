@@ -1,4 +1,4 @@
-﻿import {
+import {
   FiscalProvider,
   IssueFiscalDocumentInput,
   IssueFiscalDocumentResult

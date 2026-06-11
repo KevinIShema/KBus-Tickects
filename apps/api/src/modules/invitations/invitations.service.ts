@@ -225,7 +225,10 @@ export class InvitationsService {
     return {
       success: true,
       invitationId: invitation.id,
-      inviteLink: `${process.env.OPERATOR_PORTAL_URL}/accept-invite?token=${token}`
+      inviteLink: `${process.env.API_BASE_URL}/api/auth/accept-invitation?token=${token}`
+      // inviteLink: `${process.env.API_BASE_URL}/api/auth/accept-invitation?token=${token}`
+
+
     };
   }
 
@@ -307,10 +310,32 @@ export class InvitationsService {
         role: invitation.role,
         operatorId: invitation.operatorId
       }
+
     });
 
     return updated;
   }
+
+
+  // ADMIN: Get all invitations
+  async findAllInvitations() {
+    return this.prisma.staffInvitation.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        operator: true
+      }
+    });
+  }
+
+  // ADMIN: Revoke any invitation
+  async adminRevokeInvitation(id: string) {
+    return this.prisma.staffInvitation.update({
+      where: { id },
+      data: { status: "REVOKED" }
+    });
+  }
+
+  
 
 
 

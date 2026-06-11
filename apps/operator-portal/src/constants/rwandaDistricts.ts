@@ -1,4 +1,4 @@
-﻿export const RWANDA_DISTRICTS = [
+export const RWANDA_DISTRICTS = [
   "Bugesera",
   "Burera",
   "Gakenke",

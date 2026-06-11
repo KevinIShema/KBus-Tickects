@@ -199,9 +199,9 @@ function getDateRangeForView(view: DashboardView) {
     end.setHours(23, 59, 59, 999);
   }
 
-  console.log("VIEW", view);
-  console.log("FROM", getDateInputValue(start));
-  console.log("TO", getDateInputValue(end));
+  // console.log("VIEW", view);
+  // console.log("FROM", getDateInputValue(start));
+  // console.log("TO", getDateInputValue(end));
 
   return {
     from: getDateInputValue(start),
@@ -286,6 +286,40 @@ export default function AdminPage() {
 
 
 
+  const [invitations, setInvitations] = useState<any[]>([]);
+const [invitationFilter, setInvitationFilter] = useState("");
+
+const filteredInvitations = invitations.filter((invite) =>
+  JSON.stringify(invite).toLowerCase().includes(invitationFilter.toLowerCase())
+);
+
+async function loadInvitations() {
+  const res = await fetch("/api/admin/invitations");
+  const data = await res.json();
+  setInvitations(data);
+}
+
+async function revokeInvitation(inviteId: string) {
+  try {
+    const res = await fetch(`/api/admin/invitations/${inviteId}/revoke`, {
+      method: "POST"
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to revoke invitation");
+    }
+
+    await loadInvitations();
+    setMessage("Invitation revoked successfully.");
+  } catch (err) {
+    console.error(err);
+    setError("Could not revoke invitation.");
+  }
+}
+
+useEffect(() => {
+  loadInvitations();
+}, []);
 
 
 
@@ -335,39 +369,43 @@ export default function AdminPage() {
     operatorId: ""
   });
 
-  useEffect(() => {
-    const savedToken = localStorage.getItem("kbus_admin_token");
-    const savedUser = localStorage.getItem("kbus_admin_user");
 
-    if (savedToken) {
-      setToken(savedToken);
-    }
 
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-  }, []);
 
-  useEffect(() => {
-    if (token) {
-      loadOverview(token);
-    }
-  }, [token, dashboardFromDate, dashboardToDate]);
 
-  useEffect(() => {
-    if (!message && !error) {
-      return;
-    }
+  // 1. Restore token + user
+useEffect(() => {
+  const savedToken = localStorage.getItem("kbus_admin_token");
+  const savedUser = localStorage.getItem("kbus_admin_user");
 
-    const timeout = window.setTimeout(() => {
-      setMessage("");
-      setError("");
-    }, 5000);
+  if (savedToken) setToken(savedToken);
+  if (savedUser) setUser(JSON.parse(savedUser));
+}, []);
 
-    return () => window.clearTimeout(timeout);
-  }, [message, error]);
+// 2. Load dashboard overview when token or dates change
+useEffect(() => {
+  if (token) {
+    loadOverview(token);
+  }
+}, [token, dashboardFromDate, dashboardToDate]);
 
-  
+// 3. Load invitations ONCE
+useEffect(() => {
+  loadInvitations();
+}, []);
+
+// 4. Auto-clear messages
+useEffect(() => {
+  if (!message && !error) return;
+
+  const timeout = window.setTimeout(() => {
+    setMessage("");
+    setError("");
+  }, 5000);
+
+  return () => window.clearTimeout(timeout);
+}, [message, error]);
+
 
 
 
@@ -476,8 +514,6 @@ export default function AdminPage() {
       );
     }
   }
-
-
 
 
 
@@ -956,6 +992,7 @@ const filteredFiscalDocuments = useMemo(() => {
           status
         })
       });
+
 
       await loadOverview();
       setActiveTab("OPERATORS");
@@ -1538,53 +1575,23 @@ const filteredFiscalDocuments = useMemo(() => {
                 Platform admin only. Use test operator details during development.
               </p>
 
-              <Field
-                label="Legal Name"
-                value={operatorForm.legalName}
-                onChange={(value) =>
-                  setOperatorForm({ ...operatorForm, legalName: value })
-                }
-              />
+              <Field label="Legal Name" value={operatorForm.legalName}
+                onChange={(value) => setOperatorForm({ ...operatorForm, legalName: value })} />
 
-              <Field
-                label="Trading Name"
-                value={operatorForm.tradingName}
-                onChange={(value) =>
-                  setOperatorForm({ ...operatorForm, tradingName: value })
-                }
-              />
+              <Field label="Trading Name" value={operatorForm.tradingName}
+                onChange={(value) => setOperatorForm({ ...operatorForm, tradingName: value })} />
 
-              <Field
-                label="TIN"
-                value={operatorForm.tin}
-                onChange={(value) =>
-                  setOperatorForm({ ...operatorForm, tin: value })
-                }
-              />
+              <Field label="TIN" value={operatorForm.tin}
+                onChange={(value) => setOperatorForm({ ...operatorForm, tin: value })} />
 
-              <Field
-                label="RURA License No."
-                value={operatorForm.ruraLicenseNo}
-                onChange={(value) =>
-                  setOperatorForm({ ...operatorForm, ruraLicenseNo: value })
-                }
-              />
+              <Field label="RURA License No." value={operatorForm.ruraLicenseNo}
+                onChange={(value) => setOperatorForm({ ...operatorForm, ruraLicenseNo: value })} />
 
-              <Field
-                label="Phone Number"
-                value={operatorForm.phoneNumber}
-                onChange={(value) =>
-                  setOperatorForm({ ...operatorForm, phoneNumber: value })
-                }
-              />
+              <Field label="Phone Number" value={operatorForm.phoneNumber}
+                onChange={(value) => setOperatorForm({ ...operatorForm, phoneNumber: value })} />
 
-              <Field
-                label="Email"
-                value={operatorForm.email}
-                onChange={(value) =>
-                  setOperatorForm({ ...operatorForm, email: value })
-                }
-              />
+              <Field label="Email" value={operatorForm.email}
+                onChange={(value) => setOperatorForm({ ...operatorForm, email: value })} />
 
               <div className="mt-5">
                 <Button fullWidth onClick={createOperator} disabled={creatingOperator}>
@@ -1604,62 +1611,31 @@ const filteredFiscalDocuments = useMemo(() => {
                 label="Operator"
                 value={operatorAdminInvite.operatorId}
                 onChange={(value) =>
-                  setOperatorAdminInvite({
-                    ...operatorAdminInvite,
-                    operatorId: value
-                  })
+                  setOperatorAdminInvite({ ...operatorAdminInvite, operatorId: value })
                 }
-                options={operators.map((operator) => ({
-                  label: operator.tradingName,
-                  value: operator.id
+                options={operators.map((op) => ({
+                  label: op.tradingName,
+                  value: op.id
                 }))}
               />
 
-              <Field
-                label="Full Name"
-                value={operatorAdminInvite.fullName}
-                onChange={(value) =>
-                  setOperatorAdminInvite({
-                    ...operatorAdminInvite,
-                    fullName: value
-                  })
-                }
-              />
+              <Field label="Full Name" value={operatorAdminInvite.fullName}
+                onChange={(value) => setOperatorAdminInvite({ ...operatorAdminInvite, fullName: value })} />
 
-              <Field
-                label="Phone Number"
-                value={operatorAdminInvite.phoneNumber}
-                onChange={(value) =>
-                  setOperatorAdminInvite({
-                    ...operatorAdminInvite,
-                    phoneNumber: value
-                  })
-                }
-              />
+              <Field label="Phone Number" value={operatorAdminInvite.phoneNumber}
+                onChange={(value) => setOperatorAdminInvite({ ...operatorAdminInvite, phoneNumber: value })} />
 
-              <Field
-                label="Email"
-                value={operatorAdminInvite.email}
-                onChange={(value) =>
-                  setOperatorAdminInvite({
-                    ...operatorAdminInvite,
-                    email: value
-                  })
-                }
-              />
+              <Field label="Email" value={operatorAdminInvite.email}
+                onChange={(value) => setOperatorAdminInvite({ ...operatorAdminInvite, email: value })} />
 
               <div className="mt-4">
-                <Button onClick={createOperatorAdminInvitation}>
-                  Create Invitation
-                </Button>
+                <Button onClick={createOperatorAdminInvitation}>Create Invitation</Button>
               </div>
 
               {operatorInviteLink && (
                 <div className="mt-4 break-all rounded-xl border border-slate-800 bg-slate-950 p-3">
                   <div className="mb-2 flex items-center justify-between gap-3">
-                    <p className="text-xs font-bold text-amber-400">
-                      Generated Invite Link
-                    </p>
+                    <p className="text-xs font-bold text-amber-400">Generated Invite Link</p>
 
                     <button
                       type="button"
@@ -1679,15 +1655,60 @@ const filteredFiscalDocuments = useMemo(() => {
                 </div>
               )}
 
-              {message && (
-                <p className="mt-3 text-xs text-emerald-400">{message}</p>
-              )}
-
-              {error && (
-                <p className="mt-3 text-xs text-red-400">{error}</p>
-              )}
+              {message && <p className="mt-3 text-xs text-emerald-400">{message}</p>}
+              {error && <p className="mt-3 text-xs text-red-400">{error}</p>}
             </div>
 
+            {/* PENDING STAFF INVITATIONS (NEW SECTION) */}
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl lg:col-span-2">
+              <h2 className="text-2xl font-black">Pending Staff Invitations</h2>
+              <p className="mt-1 text-sm text-zinc-400">
+                Manage invitations for operator admins, drivers, and trip staff.
+              </p>
+
+              <div className="mt-4">
+                <Field
+                  label="Filter Invitations"
+                  value={invitationFilter}
+                  onChange={setInvitationFilter}
+                  placeholder="Search email, role, status..."
+                />
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {filteredInvitations.map((invite) => (
+                  <div key={invite.id} className="rounded-2xl bg-zinc-950 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-black">{invite.email}</p>
+                        <p className="mt-1 text-sm text-zinc-400">Role: {invite.role}</p>
+                        <p className="mt-1 text-xs text-zinc-500">Status: {invite.status}</p>
+                        <p className="mt-1 text-xs text-zinc-500">
+                          Expires: {new Date(invite.expiresAt).toLocaleString()}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-2">
+                        {invite.status === "PENDING" && (
+                          <Button
+                            variant="danger"
+                            onClick={() => revokeInvitation(invite.id)}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {filteredInvitations.length === 0 && (
+                  <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
+                    No invitations found.
+                  </p>
+                )}
+              </div>
+            </div>
 
             {/* OPERATORS LIST */}
             <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl lg:col-span-2">
@@ -1707,19 +1728,12 @@ const filteredFiscalDocuments = useMemo(() => {
 
               <div className="mt-5 space-y-3">
                 {filteredOperators.map((operator) => (
-                  <div
-                    key={operator.id}
-                    className="rounded-2xl bg-zinc-950 p-4"
-                  >
+                  <div key={operator.id} className="rounded-2xl bg-zinc-950 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-black">{operator.tradingName}</p>
-                        <p className="mt-1 text-sm text-zinc-400">
-                          {operator.legalName}
-                        </p>
-                        <p className="mt-1 text-xs text-zinc-500">
-                          TIN: {operator.tin}
-                        </p>
+                        <p className="mt-1 text-sm text-zinc-400">{operator.legalName}</p>
+                        <p className="mt-1 text-xs text-zinc-500">TIN: {operator.tin}</p>
                         <p className="mt-1 text-xs text-zinc-500">
                           License: {operator.ruraLicenseNo || "N/A"}
                         </p>
@@ -1734,22 +1748,19 @@ const filteredFiscalDocuments = useMemo(() => {
                         </span>
 
                         <div className="flex flex-wrap justify-end gap-2">
-                          <Button
-                            variant="primary"
+                          <Button variant="primary"
                             onClick={() => updateOperatorStatus(operator.id, "APPROVED")}
                           >
                             Approve
                           </Button>
 
-                          <Button
-                            variant="warning"
+                          <Button variant="warning"
                             onClick={() => updateOperatorStatus(operator.id, "SUSPENDED")}
                           >
                             Suspend
                           </Button>
 
-                          <Button
-                            variant="danger"
+                          <Button variant="danger"
                             onClick={() => updateOperatorStatus(operator.id, "REJECTED")}
                           >
                             Reject
@@ -1769,6 +1780,7 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
           </div>
         )}
+
 
 
         {activeTab === "STAFF" && (
