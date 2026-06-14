@@ -124,8 +124,7 @@ type VerifyResponse =
       status?: string;
     };
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
+const API_BASE_URL =process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 function extractTicketCode(scannedData: string) {
   const trimmed = scannedData.trim();
@@ -230,7 +229,17 @@ export default function App() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [hasScanned, setHasScanned] = useState(false);
-  
+
+
+  const [authMode, setAuthMode] = useState<
+    "LOGIN" | "FORGOT_PASSWORD"
+  >("LOGIN");
+
+
+  const [forgotPasswordEmail, setForgotPasswordEmail] = useState("");
+  const [forgotPasswordLoading, setForgotPasswordLoading] = useState(false);
+  const [forgotPasswordMessage, setForgotPasswordMessage] = useState("");
+
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -305,6 +314,54 @@ const [boarding, setBoarding] = useState(false);
       setLoggingIn(false);
     }
   }
+
+
+
+  async function sendForgotPasswordEmail() {
+    if (!forgotPasswordEmail.trim()) {
+      Alert.alert("Email required", "Enter your account email.");
+      return;
+    }
+
+    setForgotPasswordLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/auth/forgot-password-email`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            email: forgotPasswordEmail.trim()
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        Alert.alert("Error", data.message || "Could not send reset email");
+        return;
+      }
+
+      setForgotPasswordMessage("Password reset link sent to your email.");
+
+      Alert.alert(
+        "Email Sent",
+        "Check your inbox for the password reset link."
+      );
+    } catch {
+      Alert.alert("Connection Error", "Could not connect to API.");
+    } finally {
+      setForgotPasswordLoading(false);
+    }
+  }
+
+
+
+
 
   async function logout() {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
@@ -459,6 +516,8 @@ const [boarding, setBoarding] = useState(false);
       return;
     }
 
+    
+
     setBoarding(true);
 
     try {
@@ -475,13 +534,61 @@ const [boarding, setBoarding] = useState(false);
 
       const data = await response.json();
 
+      // if (!response.ok) {
+
+
+      //   if (response.status === 401 || response.status === 403) {
+      //     await logout();
+      //     Alert.alert("Session expired", "Please login again.");
+      //     return;
+      //   }
+
+      //   const message = getReadableApiError(data);
+
+      //   setVerifyResult((previous) =>
+      //     previous
+      //       ? {
+      //           ...previous,
+      //           valid: false,
+      //           message,
+      //           reason: message
+      //         }
+      //       : {
+      //           valid: false,
+      //           message,
+      //           reason: message
+      //         }
+      //   );
+
+      //   Alert.alert("Could not board passenger", message);
+      //   return;
+      // }
+
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
+
+        // 🚫 Driver is not allowed to board this ticket (operator mismatch)
+        if (response.status === 403 && data?.message?.includes("operator")) {
+          Alert.alert(
+            "Not allowed",
+            "You are not allowed to board this ticket. It belongs to a different operator."
+          );
+          return;
+        }
+
+        // 🔐 Token expired (REAL session expiration)
+        if (response.status === 401) {
           await logout();
           Alert.alert("Session expired", "Please login again.");
           return;
         }
 
+        // ❌ Other forbidden cases (but NOT operator mismatch)
+        if (response.status === 403) {
+          Alert.alert("Not allowed", "You are not authorized to perform this action.");
+          return;
+        }
+
+        // ❗ Other API errors (invalid ticket, already used, etc.)
         const message = getReadableApiError(data);
 
         setVerifyResult((previous) =>
@@ -502,6 +609,7 @@ const [boarding, setBoarding] = useState(false);
         Alert.alert("Could not board passenger", message);
         return;
       }
+
 
       Alert.alert("Passenger boarded", "Ticket marked as used successfully.");
 
@@ -548,45 +656,116 @@ const [boarding, setBoarding] = useState(false);
           <Text style={styles.subtitle}>Login to verify passenger boarding</Text>
 
           <View style={styles.card}>
-            <Text style={styles.label}>Email Address</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              style={styles.input}
-              placeholderTextColor="#64748B"
-              selectionColor="#2563EB"
-              cursorColor="#020617"
-            />
 
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              style={styles.input}
-              placeholderTextColor="#64748B"
-              selectionColor="#2563EB"
-              cursorColor="#020617"
-            />
+            {authMode === "LOGIN" ? (
+              <>
+                <Text style={styles.label}>Email Address</Text>
 
-            <TouchableOpacity
-              style={[styles.button, loggingIn && styles.buttonDisabled]}
-              onPress={login}
-              disabled={loggingIn}
-            >
-              {loggingIn ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <Text style={styles.buttonText}>Login</Text>
-              )}
-            </TouchableOpacity>
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  style={styles.input}
+                  placeholderTextColor="#64748B"
+                  selectionColor="#2563EB"
+                  cursorColor="#020617"
+                />
 
-            <Text style={styles.helperText}>
-              Test driver: driver@example.test / password123
-            </Text>
+                <Text style={styles.label}>Password</Text>
+
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  style={styles.input}
+                  placeholderTextColor="#64748B"
+                  selectionColor="#2563EB"
+                  cursorColor="#020617"
+                />
+
+                <TouchableOpacity
+                  style={[styles.button, loggingIn && styles.buttonDisabled]}
+                  onPress={login}
+                  disabled={loggingIn}
+                >
+                  {loggingIn ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.buttonText}>Login</Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => setAuthMode("FORGOT_PASSWORD")}>
+                  <Text
+                    style={{
+                      color: "#2563EB",
+                      marginTop: 16,
+                      textAlign: "center"
+                    }}
+                  >
+                    Forgot Password?
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>Account Email</Text>
+
+                <TextInput
+                  value={forgotPasswordEmail}
+                  onChangeText={setForgotPasswordEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  style={styles.input}
+                  placeholderTextColor="#64748B"
+                  selectionColor="#2563EB"
+                  cursorColor="#020617"
+                />
+
+                <TouchableOpacity
+                  style={[
+                    styles.button,
+                    forgotPasswordLoading && styles.buttonDisabled
+                  ]}
+                  onPress={sendForgotPasswordEmail}
+                  disabled={forgotPasswordLoading}
+                >
+                  {forgotPasswordLoading ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.buttonText}>Send Reset Email</Text>
+                  )}
+                </TouchableOpacity>
+
+                {!!forgotPasswordMessage && (
+                  <Text
+                    style={{
+                      color: "#22C55E",
+                      textAlign: "center",
+                      marginTop: 12
+                    }}
+                  >
+                    {forgotPasswordMessage}
+                  </Text>
+                )}
+
+                <TouchableOpacity onPress={() => setAuthMode("LOGIN")}>
+                  <Text
+                    style={{
+                      color: "#2563EB",
+                      marginTop: 16,
+                      textAlign: "center"
+                    }}
+                  >
+                    Back To Login
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+
           </View>
+
 
           <Text style={styles.footer}>API: {API_BASE_URL}</Text>
         </View>

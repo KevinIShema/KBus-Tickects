@@ -28,6 +28,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { OperatorStopRequestsModule } from "./operator-stop-requests/operator-stop-requests.module";
 import { AdminStopRequestsModule } from "./admin-stop-requests/admin-stop-requests.module";
 import { StopsModule } from "./stops/stops.module";
+import { VerificationModule } from "./modules/verification/verification.module";
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { StopsModule } from "./stops/stops.module";
     FiscalModule,
     AdminStopRequestsModule,
     StopsModule,
+    VerificationModule,
     OperatorStopRequestsModule
   ],
   controllers: [],

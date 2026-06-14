@@ -1,8 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
-
-
+import { useRouter } from 'next/navigation'; 
 
 import {
   ActionButton,
@@ -23,8 +22,7 @@ import {
 } from "../components/ui/StopSearchField";
 
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+const API_BASE_URL =process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 const BOOKING_CLOSE_OPTIONS = [
   { label: "15 minutes before departure", value: "15" },
@@ -336,56 +334,6 @@ function isDateInsideRange(value: string, from: string, to: string) {
   return date >= fromDate && date <= toDate;
 }
 
-// function getUserDisplayName(
-//   user?: {
-//     fullName?: string | null;
-//     email?: string | null;
-//     phoneNumber?: string | null;
-//   } | null
-// ) {
-//   if (!user) return "N/A";
-//   return user.fullName || user.email || user.phoneNumber || "N/A";
-// }
-
-
-// function getDateRangeForView(view: DashboardView) {
-//   const now = new Date();
-//   const start = new Date(now);
-//   start.setHours(0, 0, 0, 0);
-
-//   const end = new Date(now);
-//   end.setHours(23, 59, 59, 999);
-
-//   if (view === "WEEKLY") {
-//     const day = start.getDay();
-//     const diffToMonday = day === 0 ? -6 : 1 - day;
-//     start.setDate(start.getDate() + diffToMonday);
-//     end.setTime(start.getTime());
-//     end.setDate(start.getDate() + 6);
-//     end.setHours(23, 59, 59, 999);
-//   }
-
-//   if (view === "MONTHLY") {
-//     start.setDate(1);
-//     end.setMonth(start.getMonth() + 1);
-//     end.setDate(0);
-//     end.setHours(23, 59, 59, 999);
-//   }
-
-//   return {
-//     from: getDateInputValue(start),
-//     to: getDateInputValue(end)
-//   };
-// }
-
-// function isDateInsideRange(value: string, from: string, to: string) {
-//   const date = new Date(value).getTime();
-//   const fromDate = new Date(`${from}T00:00:00`).getTime();
-//   const toDate = new Date(`${to}T23:59:59`).getTime();
-
-//   return date >= fromDate && date <= toDate;
-// }
-
 function getUserDisplayName(
   user?: {
     fullName?: string | null;
@@ -530,6 +478,8 @@ function InfoPill({ label, value , }: { label: string; value: string }) {
 export default function OperatorPortalPage() {
   const [email, setEmail] = useState("operator@example.test");
   const [password, setPassword] = useState("password123");
+  const router = useRouter();
+
 
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -585,19 +535,6 @@ export default function OperatorPortalPage() {
 });
 
 const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   const [paymentAccounts, setPaymentAccounts] = useState<OperatorPaymentAccount[]>([]);
   const [paymentAccountForm, setPaymentAccountForm] = useState({
@@ -2056,6 +1993,18 @@ function changeDashboardView(view: DashboardView) {
             >
               {loggingIn ? "Logging in..." : "Login"}
             </button>
+
+
+            
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={() => router.push("/forgot-password")}
+                className="text-sm font-semibold text-emerald-400 hover:text-emerald-300"
+              >
+                Forgot Password?
+              </button>
+            </div>
 
             <p className="mt-4 text-center text-xs text-slate-500">
               Test operator: operator@example.test / password123

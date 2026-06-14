@@ -1,4 +1,4 @@
-﻿export type FiscalProviderName = "MOCK_EBM" | "RRA_EBM";
+export type FiscalProviderName = "MOCK_EBM" | "RRA_EBM";
 
 export type IssueFiscalDocumentInput = {
   bookingId: string;

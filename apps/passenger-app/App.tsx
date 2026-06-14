@@ -49,6 +49,8 @@ import QRCode from "react-native-qrcode-svg";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.242.73.234:4000";
 
+
+
 const PASSENGER_TOKEN_KEY = "kbus_passenger_token";
 const PASSENGER_USER_KEY = "kbus_passenger_user";
 
@@ -362,11 +364,21 @@ export default function App() {
   const [restoringPassengerSession, setRestoringPassengerSession] = useState(true);
   const [passengerToken, setPassengerToken] = useState("");
   const [passengerUser, setPassengerUser] = useState<PassengerUser | null>(null);
-  const [authMode, setAuthMode] = useState<"LOGIN" | "REGISTER">("LOGIN");
+  const [authMode, setAuthMode] = useState<
+    "LOGIN" | "REGISTER" | "FORGOT_PASSWORD"
+  >("LOGIN");
 
   const [loginForm, setLoginForm] = useState({
     identifier: "",
     password: ""
+  });
+
+
+  const [forgotPasswordForm, setForgotPasswordForm] = useState({
+    phoneNumber: "",
+    code: "",
+    newPassword: "",
+    confirmPassword: ""
   });
 
   const [activeSeatHold, setActiveSeatHold] = useState<{
@@ -377,17 +389,6 @@ export default function App() {
     expiresAt: string;
     expiresInSeconds?: number;
   } | null>(null);
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -499,8 +500,6 @@ export default function App() {
       });
 
       const url = `${API_BASE_URL}/api/search/trips?${params.toString()}`;
-
-      console.log("TRIP SEARCH URL:", url);
 
       const response = await fetch(url);
       const responseText = await response.text();
@@ -645,13 +644,6 @@ export default function App() {
       setSearchMessageType("ERROR");
       setSearchMessage("Payment is taking too long. Please try again.");
     }
-
-
-
-
-
-
-
     async function releaseSeatHold(seatHoldId?: string | null) {
       if (!seatHoldId) return;
 
@@ -666,40 +658,6 @@ export default function App() {
         // Do not block the user because cleanup cron will still release it later.
       }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  
-
-
-
-
 
 
 
@@ -919,12 +877,6 @@ async function completeCheckout() {
     setCheckingOut(false);
   }
 }
-
-
-  
-
-
-
 
 
 
@@ -1153,6 +1105,131 @@ async function completeCheckout() {
     }
   }
 
+
+  async function forgotPasswordRequest() {
+    try {
+      setSearching(true);
+
+
+
+      const response = await fetch(
+        `${API_BASE_URL}/api/auth/forgot-password`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            phoneNumber: forgotPasswordForm.phoneNumber
+          })
+        }
+      );
+
+      const data = await response.json();
+
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to send OTP");
+      }
+
+      setSearchMessageType("SUCCESS");
+      setSearchMessage("OTP sent successfully");
+    } catch (error) {
+      console.error("EXACT FETCH ERROR:", error);
+      setSearchMessageType("ERROR");
+      setSearchMessage(
+        error instanceof Error ? error.message : "Failed to send OTP"
+      );
+    } finally {
+      setSearching(false);
+    }
+  }
+
+
+
+                //   async function verifyOtpOnly() {
+                //   try {
+                //     setSearching(true);
+                //     const response = await fetch(`${API_BASE_URL}/api/verification/verify-reset-otp`, {
+                //       method: "POST",
+                //       headers: { "Content-Type": "application/json" },
+                //       body: JSON.stringify({
+                //         phoneNumber: forgotPasswordForm.phoneNumber,
+                //         code: forgotPasswordForm.code
+                //       })
+                //     });
+
+                //     if (!response.ok) {
+                //       const data = await response.json();
+                //       throw new Error(data.message || "Invalid OTP");
+                //     }
+
+                //     // OTP is valid! Send them to the next page and carry over the phone/code state
+                //     router.push("/auth/new-password-page"); 
+                    
+                //   } catch (error) {
+                //     setSearchMessage(error instanceof Error ? error.message : "Verification failed");
+                //   } finally {
+                //     setSearching(false);
+                //   }
+                // }
+
+
+
+                // This runs on Page 2 to finalize everything!
+                  // const response = await fetch(`${API_BASE_URL}/api/auth/reset-password`, {
+                  //   method: "POST",
+                  //   headers: { "Content-Type": "application/json" },
+                  //   body: JSON.stringify({
+                  //     phoneNumber: forgotPasswordForm.phoneNumber, // passed from page 1
+                  //     code: forgotPasswordForm.code,               // passed from page 1
+                  //     newPassword: forgotPasswordForm.newPassword
+                  //   })
+                  // });
+
+  async function completeForgotPassword() {
+  try {
+    setSearching(true);
+
+    // 1. Verify the endpoint path matches your backend @Post("reset-password")
+    const response = await fetch(
+      `${API_BASE_URL}/api/auth/reset-password`, 
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        // 2. Format the body keys to match your backend ResetPasswordDto exactly
+        body: JSON.stringify({
+          phoneNumber: forgotPasswordForm.phoneNumber,
+          code: forgotPasswordForm.code,
+          newPassword: forgotPasswordForm.newPassword
+          // Note: Do not send confirmPassword if your backend DTO doesn't explicitly declare it!
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Password reset failed");
+    }
+
+    setSearchMessageType("SUCCESS");
+    setSearchMessage("Password changed successfully!");
+    setAuthMode("LOGIN"); // Send them back to login screen
+  } catch (error) {
+    console.error("RESET PASSWORD ERROR:", error);
+    setSearchMessageType("ERROR");
+    setSearchMessage(
+      error instanceof Error ? error.message : "Password reset failed"
+    );
+  } finally {
+    setSearching(false);
+  }
+}
+
+
   async function registerPassenger() {
     if (
       !cleanedFullName ||
@@ -1253,7 +1330,80 @@ async function completeCheckout() {
   return () => clearTimeout(timeout);
 }, [searchMessage]);
 
+ 
+  async function verifyOtpAndResetPassword() {
+    // 1. FRONT-END VALIDATION (The Gatekeeper)
+    // Check if any of the required fields are missing or just empty spaces
+    if (
+      !forgotPasswordForm.phoneNumber?.trim() ||
+      !forgotPasswordForm.code?.trim() ||
+      !forgotPasswordForm.newPassword?.trim()
+    ) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Please fill out all fields before submitting.");
+      return; // 🛑 STOP the execution here. Do not hit the API.
+    }
 
+    try {
+      setSearching(true);
+
+      // 2. First, hit the verification endpoint to change 'used' to true
+      const verifyResponse = await fetch(
+        `${API_BASE_URL}/api/verification/verify-reset-otp`, 
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phoneNumber: forgotPasswordForm.phoneNumber,
+            code: forgotPasswordForm.code
+          })
+        }
+      );
+
+      const verifyData = await verifyResponse.json();
+
+      if (!verifyResponse.ok) {
+        throw new Error(verifyData.message || "Invalid OTP code entered.");
+      }
+
+      // 3. Since Step 1 passed, now immediately call the final password reset
+      const resetResponse = await fetch(
+        `${API_BASE_URL}/api/auth/reset-password`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phoneNumber: forgotPasswordForm.phoneNumber,
+            code: forgotPasswordForm.code,
+            newPassword: forgotPasswordForm.newPassword
+          })
+        }
+      );
+
+      const resetData = await resetResponse.json();
+
+      if (!resetResponse.ok) {
+        throw new Error(resetData.message || "Failed to finalize new password.");
+      }
+
+      setSearchMessageType("SUCCESS");
+      setSearchMessage("Password changed successfully!");
+      setAuthMode("LOGIN");
+    } catch (error) {
+      console.error("FLOW ERROR:", error);
+      setSearchMessageType("ERROR");
+      setSearchMessage(error instanceof Error ? error.message : "Reset process failed");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+
+
+
+
+
+ 
 
   async function updatePassengerProfile() {
     if (!passengerToken) return;
@@ -1402,35 +1552,6 @@ async function completeCheckout() {
     setStep("TICKET");
   }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   async function logoutPassenger() {
 
     await SecureStore.deleteItemAsync(PASSENGER_TOKEN_KEY);
@@ -1492,7 +1613,8 @@ async function completeCheckout() {
           {authMode === "LOGIN" ? (
             <>
               <TextField
-                label="Phone Number or Email"
+                label="Phone Number"
+                keyboardType="phone-pad"
                 value={loginForm.identifier}
                 onChangeText={(value: string) =>
                   setLoginForm({
@@ -1500,7 +1622,7 @@ async function completeCheckout() {
                     identifier: cleanLoginIdentifier(value)
                   })
                 }
-                placeholder="0788001236 or email@example.com"
+                placeholder="0788001236"
               />
 
               <TextField
@@ -1520,9 +1642,15 @@ async function completeCheckout() {
                 label="Login" 
                 onPress={loginPassenger}
                 loading={searching}
-                disabled={searching}
-                
+                disabled={searching} 
               />
+
+              <Text
+                style={styles.switchText}
+                onPress={() => setAuthMode("FORGOT_PASSWORD")}
+              >
+                Forgot Password?
+              </Text>
 
               <Text
                 style={styles.switchText}
@@ -1531,7 +1659,7 @@ async function completeCheckout() {
                 New passenger? Create account
               </Text>
             </>
-          ) : (
+          ) : authMode === "REGISTER" ? (
             <>
               <TextField
                 label="Full Name"
@@ -1607,7 +1735,80 @@ async function completeCheckout() {
                 Already have an account? Login
               </Text>
             </>
-          )}
+            ) : authMode === "FORGOT_PASSWORD" ? (
+              <>
+                <TextField
+                  label="Phone Number"
+                  value={forgotPasswordForm.phoneNumber}
+                  onChangeText={(value: string) =>
+                    setForgotPasswordForm({
+                      ...forgotPasswordForm,
+                      phoneNumber: cleanLocalPhoneInput(value, "RW")
+                    })
+                  }
+                  placeholder="0788001236"
+                  keyboardType="phone-pad"
+                />
+
+                <PrimaryButton
+                  label="Send OTP"
+                  onPress={forgotPasswordRequest}
+                  loading={searching}
+                  disabled={searching}
+                />
+
+                <TextField
+                  label="OTP Code"
+                  value={forgotPasswordForm.code}
+                  onChangeText={(value: string) =>
+                    setForgotPasswordForm({
+                      ...forgotPasswordForm,
+                      code: value
+                    })
+                  }
+                  placeholder="123456"
+                  keyboardType="phone-pad"
+                />
+
+                <TextField
+                  label="New Password"
+                  value={forgotPasswordForm.newPassword}
+                  onChangeText={(value: string) =>
+                    setForgotPasswordForm({
+                      ...forgotPasswordForm,
+                      newPassword: value
+                    })
+                  }
+                  secureTextEntry
+                />
+
+                <TextField
+                  label="Confirm Password"
+                  value={forgotPasswordForm.confirmPassword}
+                  onChangeText={(value: string) =>
+                    setForgotPasswordForm({
+                      ...forgotPasswordForm,
+                      confirmPassword: value
+                    })
+                  }
+                  secureTextEntry
+                />
+
+                <PrimaryButton
+                  label="Change Password"
+                  onPress={verifyOtpAndResetPassword}
+                  loading={searching}
+                  disabled={searching}
+                />
+
+                <Text
+                  style={styles.switchText}
+                  onPress={() => setAuthMode("LOGIN")}
+                >
+                  Back to Login
+                </Text>
+              </>
+           ) : null}
         </View>
       ) : (
         <View style={styles.card}>
@@ -1731,35 +1932,6 @@ async function completeCheckout() {
         <>
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Search Trips</Text>
-
-            {/* <StopSearchField
-              label="From"
-              value={origin}
-              selectedStopId={originStopId}
-              apiBaseUrl={API_BASE_URL}
-              placeholder="Example: Kigali"
-              helperText="Search by town, terminal"
-              onChange={(value: string, stop: StopOption | null) => {
-                setOrigin(value);
-                setOriginStopId(stop?.id || "");
-              }}
-            />
-
-            <StopSearchField
-              label="To"
-              value={destination}
-              selectedStopId={destinationStopId}
-              apiBaseUrl={API_BASE_URL}
-              placeholder="Example: Musanze, Rubavu"
-              helperText="Choose where you want to go."
-              onChange={(value: string, stop: StopOption | null) => {
-                setDestination(value);
-                setDestinationStopId(stop?.id || "");
-              }}
-            /> */}
-
-
-
 
             <StopSearchField
               label="From"

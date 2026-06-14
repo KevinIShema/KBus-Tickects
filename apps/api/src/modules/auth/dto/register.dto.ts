@@ -11,7 +11,7 @@ export enum RegisterRole {
 export class RegisterDto {
   @IsString()
   @MinLength(2)
-  fullName: string;
+  fullName!: string;
 
   @IsString()
   phoneNumber: string;
@@ -31,3 +31,29 @@ export class RegisterDto {
   @IsString()
   operatorId?: string;
 }
+
+
+
+// import {
+//   IsEmail,
+//   IsOptional,
+//   IsString,
+//   MinLength
+// } from "class-validator";
+
+// export class RegisterDto {
+//   @IsString()
+//   @MinLength(2)
+//   fullName: string;
+
+//   @IsString()
+//   phoneNumber: string;
+
+//   @IsOptional()
+//   @IsEmail()
+//   email?: string;
+
+//   @IsString()
+//   @MinLength(6)
+//   password: string;
+// }

@@ -12,13 +12,25 @@ import { ChangePasswordDto } from "./dto/change-password.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 import { AuditService } from "../audit/audit.service";
+import { VerificationPurpose } from "@prisma/client";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
+import { ForgotPasswordDto } from "./dto/forgot-password.dto";
+import { randomBytes } from "crypto";
+import { EmailPasswordResetService} from "./email-password-reset.service";
+import {ResetPasswordEmailDto} from "./dto/reset-password-email.dto";
+import { ForgotPasswordEmailDto } from "./dto/forgot-password-email.dto";
+import {EmailService} from "../email/email.service"
+
+
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    private readonly emailReset: EmailPasswordResetService,
+    private readonly emailService: EmailService
   ) {}
 
   async register(dto: RegisterDto) {
@@ -59,6 +71,24 @@ export class AuthService {
       }
     }
 
+    const verifiedOtp =
+      await this.prisma.verificationCode.findFirst({
+        where: {
+          phoneNumber: dto.phoneNumber,
+          purpose: VerificationPurpose.REGISTER,
+          used: true
+        },
+        orderBy: {
+          createdAt: "desc"
+        }
+      });
+
+    if (!verifiedOtp) {
+      throw new BadRequestException(
+        "Phone number has not been verified"
+      );
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
     const user = await this.prisma.user.create({
@@ -71,6 +101,13 @@ export class AuthService {
         operatorId: dto.operatorId,
         isActive: true,
         mustChangePassword: false
+      }
+    });
+
+    await this.prisma.verificationCode.deleteMany({
+      where: {
+        phoneNumber: dto.phoneNumber,
+        purpose: VerificationPurpose.REGISTER
       }
     });
 
@@ -257,6 +294,128 @@ export class AuthService {
     };
   }
 
+
+
+
+  // Reset Password Method
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const verification =
+      await this.prisma.verificationCode.findFirst({
+        where: {
+          phoneNumber: dto.phoneNumber,
+          code: dto.code,
+          purpose: VerificationPurpose.RESET_PASSWORD,
+          used: true
+        },
+        orderBy: {
+          createdAt: "desc"
+        }
+      });
+
+    if (!verification) {
+      throw new BadRequestException(
+        "Invalid or unverified OTP"
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: {
+        phoneNumber: dto.phoneNumber
+      }
+    });
+
+    if (!user) {
+      throw new BadRequestException(
+        "Account not found"
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(
+      dto.newPassword,
+      12
+    );
+
+    await this.prisma.user.update({
+      where: {
+        id: user.id
+      },
+      data: {
+        passwordHash,
+        mustChangePassword: false
+      }
+    });
+
+    await this.prisma.verificationCode.deleteMany({
+      where: {
+        phoneNumber: dto.phoneNumber,
+        purpose: VerificationPurpose.RESET_PASSWORD
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.id,
+      action: "PASSWORD_RESET",
+      entityType: "User",
+      entityId: user.id,
+      metadata: {
+        phoneNumber: user.phoneNumber
+      }
+    });
+
+    return {
+      success: true,
+      message: "Password reset successfully"
+    };
+  }
+
+  
+
+  
+
+   // FORGOT PASWORD 
+
+  async forgotPassword(
+    dto: ForgotPasswordDto
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: {
+        phoneNumber: dto.phoneNumber
+      }
+    });
+
+    if (!user) {
+      throw new BadRequestException(
+        "Account not found"
+      );
+    }
+
+    const code = Math.floor(
+      100000 + Math.random() * 900000
+    ).toString();
+
+    await this.prisma.verificationCode.create({
+      data: {
+        phoneNumber: dto.phoneNumber,
+        code,
+        purpose: "RESET_PASSWORD",
+        expiresAt: new Date(
+          Date.now() + 10 * 60 * 1000
+        )
+      }
+    });
+
+    console.log(
+      `RESET PASSWORD OTP ${dto.phoneNumber}: ${code}`
+    );
+
+    return {
+      success: true,
+      message: "OTP sent successfully"
+    };
+  }
+
+
   private async buildAuthResponse(user: {
     id: string;
     fullName: string | null;
@@ -307,6 +466,127 @@ export class AuthService {
       }
     };
   }
+
+
+
+
+  async forgotPasswordEmail(
+    dto: ForgotPasswordEmailDto
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: {
+        email: dto.email
+      }
+    });
+
+    if (!user) {
+      return {
+        success: true
+      };
+    }
+
+    const token = randomBytes(32).toString("hex");
+
+    await this.prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        token,
+        expiresAt: new Date(
+          Date.now() + 3 * 60 * 1000
+        )
+      }
+    });
+
+    const appUrl =
+      user.role === "PLATFORM_ADMIN"
+        ? process.env.ADMIN_PANEL_URL
+        : process.env.OPERATOR_PORTAL_URL;
+
+    const resetLink = `${appUrl}/reset-password?token=${token}`;
+
+
+
+    await this.emailReset.sendResetLink(
+      user.email!,
+      user.fullName || "User",
+      resetLink
+    );
+
+    return {
+      success: true,
+      message: "Reset email sent"
+    };
+  }
+
+
+
+  async resetPasswordEmail(
+    dto: ResetPasswordEmailDto
+  ) {
+    const resetToken =
+      await this.prisma.passwordResetToken.findUnique({
+        where: {
+          token: dto.token
+        },
+        include: {
+          user: true
+        }
+      });
+
+    if (
+      !resetToken ||
+      resetToken.used ||
+      resetToken.expiresAt < new Date()
+    ) {
+      throw new BadRequestException(
+        "Invalid reset link"
+      );
+    }
+
+    const passwordHash =
+      await bcrypt.hash(dto.newPassword, 12);
+
+    await this.prisma.user.update({
+      where: {
+        id: resetToken.user.id
+      },
+      data: {
+        passwordHash,
+        mustChangePassword: false
+      }
+    });
+
+    await this.prisma.passwordResetToken.update({
+      where: {
+        id: resetToken.id
+      },
+      data: {
+        used: true
+      }
+    });
+
+    return {
+      success: true,
+      message: "Password updated"
+    };
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   private async getMembershipInfo(userId: string, role: string) {
     if (
