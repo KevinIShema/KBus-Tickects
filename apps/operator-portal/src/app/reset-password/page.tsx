@@ -1,4 +1,6 @@
 "use client";
+export const dynamic = "force-dynamic";
+
 
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -7,7 +9,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 export default function OperatorResetPasswordPage() {
   const params = useSearchParams();
-  const token = params.get("token");
+  const token = params.get("token") || "";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
