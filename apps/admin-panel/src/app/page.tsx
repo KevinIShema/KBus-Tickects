@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -10,6 +10,7 @@ import {
   SelectField,
   TabButton
 } from "../components/ui";
+import { useRouter } from 'next/navigation'; 
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
@@ -236,9 +237,23 @@ function getReadableApiError(data: unknown) {
   return "Something went wrong.";
 }
 
+export interface StaffInvitation {
+  id: string;
+  email: string;
+  phoneNumber?: string;
+  fullName?: string;
+  role: string;
+  status: string;
+  operatorId?: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+
 export default function AdminPage() {
   const [email, setEmail] = useState("admin@example.test");
   const [password, setPassword] = useState("password123");
+  const router = useRouter();
 
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -287,39 +302,65 @@ export default function AdminPage() {
 
 
   const [invitations, setInvitations] = useState<any[]>([]);
-const [invitationFilter, setInvitationFilter] = useState("");
+  const [invitationFilter, setInvitationFilter] = useState("");
 
-const filteredInvitations = invitations.filter((invite) =>
-  JSON.stringify(invite).toLowerCase().includes(invitationFilter.toLowerCase())
-);
+  const filteredInvitations = invitations.filter((invite) =>
+    JSON.stringify(invite).toLowerCase().includes(invitationFilter.toLowerCase())
+  );
 
-async function loadInvitations() {
-  const res = await fetch("/api/admin/invitations");
-  const data = await res.json();
-  setInvitations(data);
-}
+  // Load all staff invitations (Platform Admin)
+  async function loadInvitations(accessToken = token) {
+    if (!accessToken) return;
 
-async function revokeInvitation(inviteId: string) {
-  try {
-    const res = await fetch(`/api/admin/invitations/${inviteId}/revoke`, {
-      method: "POST"
-    });
+    setError("");
+    setMessage("");
 
-    if (!res.ok) {
-      throw new Error("Failed to revoke invitation");
+    try {
+      const result = await requestJson<StaffInvitation[]>(
+        "/api/admin/invitations",
+        undefined,
+        accessToken
+      );
+
+      setInvitations(result);
+    } catch (err) {
+      console.error(err);
+      setError(
+        err instanceof Error ? err.message : "Could not load invitations."
+      );
     }
-
-    await loadInvitations();
-    setMessage("Invitation revoked successfully.");
-  } catch (err) {
-    console.error(err);
-    setError("Could not revoke invitation.");
   }
-}
 
-useEffect(() => {
-  loadInvitations();
-}, []);
+
+  // Revoke a staff invitation (Platform Admin)
+  async function revokeInvitation(inviteId: string, accessToken = token) {
+    if (!accessToken) return;
+
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(
+        `/api/admin/invitations/${inviteId}/revoke`,
+        { method: "POST" },
+        accessToken
+      );
+
+      setMessage("Invitation revoked successfully.");
+      await loadInvitations(accessToken);
+    } catch (err) {
+      console.error(err);
+      setError(
+        err instanceof Error ? err.message : "Could not revoke invitation."
+      );
+    }
+  }
+
+  // Load on mount
+  useEffect(() => {
+    loadInvitations();
+  }, []);
+
 
 
 
@@ -373,38 +414,38 @@ useEffect(() => {
 
 
 
-  // 1. Restore token + user
-useEffect(() => {
-  const savedToken = localStorage.getItem("kbus_admin_token");
-  const savedUser = localStorage.getItem("kbus_admin_user");
+    // 1. Restore token + user
+  useEffect(() => {
+    const savedToken = localStorage.getItem("kbus_admin_token");
+    const savedUser = localStorage.getItem("kbus_admin_user");
 
-  if (savedToken) setToken(savedToken);
-  if (savedUser) setUser(JSON.parse(savedUser));
-}, []);
+    if (savedToken) setToken(savedToken);
+    if (savedUser) setUser(JSON.parse(savedUser));
+  }, []);
 
-// 2. Load dashboard overview when token or dates change
-useEffect(() => {
-  if (token) {
-    loadOverview(token);
-  }
-}, [token, dashboardFromDate, dashboardToDate]);
+  // 2. Load dashboard overview when token or dates change
+  useEffect(() => {
+    if (token) {
+      loadOverview(token);
+    }
+  }, [token, dashboardFromDate, dashboardToDate]);
 
-// 3. Load invitations ONCE
-useEffect(() => {
-  loadInvitations();
-}, []);
+  // 3. Load invitations ONCE
+  useEffect(() => {
+    loadInvitations();
+  }, []);
 
-// 4. Auto-clear messages
-useEffect(() => {
-  if (!message && !error) return;
+  // 4. Auto-clear messages
+  useEffect(() => {
+    if (!message && !error) return;
 
-  const timeout = window.setTimeout(() => {
-    setMessage("");
-    setError("");
-  }, 5000);
+    const timeout = window.setTimeout(() => {
+      setMessage("");
+      setError("");
+    }, 5000);
 
-  return () => window.clearTimeout(timeout);
-}, [message, error]);
+    return () => window.clearTimeout(timeout);
+  }, [message, error]);
 
 
 
@@ -1108,6 +1149,18 @@ const filteredFiscalDocuments = useMemo(() => {
               <Button fullWidth onClick={login} disabled={loggingIn}>
                 {loggingIn ? "Logging in..." : "Login"}
               </Button>
+               
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={() => router.push("/forgot-password")}
+                className="text-sm font-semibold text-emerald-400 hover:text-emerald-300"
+              >
+                Forgot Password?
+              </button>
+            </div>
+
+
             </div>
 
             <p className="mt-4 text-center text-xs text-zinc-500">
