@@ -6,12 +6,15 @@ import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { JwtStrategy } from "./jwt.strategy";
 import { AuditModule } from "../audit/audit.module";
+import {EmailPasswordResetService} from "./email-password-reset.service";
+import {EmailModule} from "../email/email.module"
 
 
 @Module({
   imports: [
     PrismaModule,
     AuditModule,
+    EmailModule,
     PassportModule.register({
       defaultStrategy: "jwt"
     }),
@@ -23,7 +26,10 @@ import { AuditModule } from "../audit/audit.module";
     })
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy,EmailPasswordResetService],
   exports: [AuthService, JwtModule, PassportModule]
+  
 })
+
+
 export class AuthModule {}
