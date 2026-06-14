@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { useRouter } from 'next/navigation'; 
+
 
 
 import {
@@ -23,8 +25,7 @@ import {
 } from "../components/ui/StopSearchField";
 
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+const API_BASE_URL =process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 const BOOKING_CLOSE_OPTIONS = [
   { label: "15 minutes before departure", value: "15" },
@@ -480,6 +481,8 @@ function InfoPill({ label, value , }: { label: string; value: string }) {
 export default function OperatorPortalPage() {
   const [email, setEmail] = useState("operator@example.test");
   const [password, setPassword] = useState("password123");
+  const router = useRouter();
+
 
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -535,19 +538,6 @@ export default function OperatorPortalPage() {
 });
 
 const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   const [paymentAccounts, setPaymentAccounts] = useState<OperatorPaymentAccount[]>([]);
   const [paymentAccountForm, setPaymentAccountForm] = useState({
@@ -2006,6 +1996,18 @@ function changeDashboardView(view: DashboardView) {
             >
               {loggingIn ? "Logging in..." : "Login"}
             </button>
+
+
+            
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={() => router.push("/forgot-password")}
+                className="text-sm font-semibold text-emerald-400 hover:text-emerald-300"
+              >
+                Forgot Password?
+              </button>
+            </div>
 
             <p className="mt-4 text-center text-xs text-slate-500">
               Test operator: operator@example.test / password123
