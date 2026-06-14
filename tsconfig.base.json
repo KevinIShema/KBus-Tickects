@@ -18,5 +18,6 @@
       "@kbus/api-client": ["packages/api-client/src"],
       "@kbus/api-client/*": ["packages/api-client/src/*"]
     }
+    
   }
 }

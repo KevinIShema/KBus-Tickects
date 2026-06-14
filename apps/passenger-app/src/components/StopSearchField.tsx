@@ -31,6 +31,7 @@ type StopSearchFieldProps = {
   helperText?: string;
   disabled?: boolean;
   onChange: (value: string, stop: StopOption | null) => void;
+  onFocus?: () => void;
 };
 
 function getStopSubtitle(stop: StopOption) {

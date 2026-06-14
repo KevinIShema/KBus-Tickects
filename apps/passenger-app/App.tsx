@@ -47,8 +47,8 @@ import {
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 
-// const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.242.73.234:4000";
-const API_BASE_URL = "http://10.242.73.234:4000";
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.242.73.234:4000";
+
 
 
 const PASSENGER_TOKEN_KEY = "kbus_passenger_token";
@@ -1332,10 +1332,22 @@ async function completeCheckout() {
 
  
   async function verifyOtpAndResetPassword() {
+    // 1. FRONT-END VALIDATION (The Gatekeeper)
+    // Check if any of the required fields are missing or just empty spaces
+    if (
+      !forgotPasswordForm.phoneNumber?.trim() ||
+      !forgotPasswordForm.code?.trim() ||
+      !forgotPasswordForm.newPassword?.trim()
+    ) {
+      setSearchMessageType("ERROR");
+      setSearchMessage("Please fill out all fields before submitting.");
+      return; // 🛑 STOP the execution here. Do not hit the API.
+    }
+
     try {
       setSearching(true);
 
-      // 1. First, hit the verification endpoint to change 'used' to true
+      // 2. First, hit the verification endpoint to change 'used' to true
       const verifyResponse = await fetch(
         `${API_BASE_URL}/api/verification/verify-reset-otp`, 
         {
@@ -1349,13 +1361,12 @@ async function completeCheckout() {
       );
 
       const verifyData = await verifyResponse.json();
-      
 
       if (!verifyResponse.ok) {
         throw new Error(verifyData.message || "Invalid OTP code entered.");
       }
 
-      // 2. Since Step 1 passed, now immediately call the final password reset
+      // 3. Since Step 1 passed, now immediately call the final password reset
       const resetResponse = await fetch(
         `${API_BASE_URL}/api/auth/reset-password`,
         {
@@ -1370,7 +1381,6 @@ async function completeCheckout() {
       );
 
       const resetData = await resetResponse.json();
-      
 
       if (!resetResponse.ok) {
         throw new Error(resetData.message || "Failed to finalize new password.");
