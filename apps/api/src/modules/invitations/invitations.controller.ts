@@ -47,9 +47,6 @@ export class InvitationsController {
     return this.invitationsService.revokeDriverInvitation(id, user);
   }
 
-
-
-
   @Post("auth/accept-invitation")
   acceptInvitation(@Body() dto: AcceptInvitationDto) {
     return this.invitationsService.acceptInvitation(dto);
