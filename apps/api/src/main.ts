@@ -114,6 +114,7 @@ async function bootstrap() {
     app.use(helmet());
 
     // set API prefix
+
     app.setGlobalPrefix("api");
 
     // read comma separated env string safely
