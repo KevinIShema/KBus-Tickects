@@ -15,12 +15,65 @@ export default function ResetPasswordClient() {
   const [loading, setLoading] = useState(false);
 
   async function resetPassword() {
-    // your existing code
+    if (password !== confirmPassword) {
+      setMessage("Passwords do not match");
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/auth/reset-password-email`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token,
+            newPassword: password,
+          }),
+        }
+      );
+
+      const data = await response.json();
+      setMessage(data.message);
+    } catch {
+      setMessage("Failed to reset password");
+    }
+
+    setLoading(false);
   }
 
   return (
     <div className="mx-auto mt-20 max-w-md">
-      {/* existing JSX */}
+      <h1 className="mb-6 text-2xl font-bold">Reset Password</h1>
+
+      <input
+        type="password"
+        className="mb-4 w-full rounded border p-3"
+        placeholder="New Password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+
+      <input
+        type="password"
+        className="w-full rounded border p-3"
+        placeholder="Confirm Password"
+        value={confirmPassword}
+        onChange={(e) => setConfirmPassword(e.target.value)}
+      />
+
+      <button
+        className="mt-4 w-full rounded bg-green-600 p-3 text-white"
+        onClick={resetPassword}
+        disabled={loading}
+      >
+        {loading ? "Updating..." : "Update Password"}
+      </button>
+
+      {message && <p className="mt-4 text-sm">{message}</p>}
     </div>
   );
 }
