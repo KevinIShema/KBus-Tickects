@@ -3051,7 +3051,7 @@ function changeDashboardView(view: DashboardView) {
               
               <ListPanel title="Staff Members">
                 {filteredDrivers.length === 0 ? (
-                  <EmptyText>No active drivers assigned.</EmptyText>
+                  <EmptyText>No active Staff assigned.</EmptyText>
                 ) : (
                   filteredDrivers.map((driver) => (
                     <div
