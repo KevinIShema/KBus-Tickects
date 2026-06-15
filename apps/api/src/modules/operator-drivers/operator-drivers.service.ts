@@ -31,7 +31,13 @@ export class OperatorDriversService {
     const memberships = await this.prisma.operatorStaff.findMany({
       where: {
         operatorId: user.operatorId!,
-        role: "DRIVER"
+        role: {
+          in: [
+            "DRIVER",
+            "TRIP_STAFF",
+            "OPERATOR_ADMIN"
+          ]
+        }
       },
       include: {
         user: {
@@ -88,7 +94,13 @@ export class OperatorDriversService {
       where: {
         userId: driverId,
         operatorId: actor.operatorId!,
-        role: "DRIVER"
+        role: {
+          in: [
+            "DRIVER",
+            "TRIP_STAFF",
+            "OPERATOR_ADMIN"
+          ]
+        }
       },
       include: {
         user: {
@@ -102,7 +114,7 @@ export class OperatorDriversService {
     });
 
     if (!membership) {
-      throw new NotFoundException("Driver membership not found for this operator");
+      throw new NotFoundException("Staff membership not found for this operator");
     }
 
     const updated = await this.prisma.operatorStaff.update({

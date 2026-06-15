@@ -670,17 +670,6 @@ const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
 
 
 
-
-
-
-
-
-
-
-
-
-
-
   const selectedTripBus = useMemo(() => {
     return operatorBuses.find((bus) => bus.id === tripForm.busId) || null;
   }, [operatorBuses, tripForm.busId]);
@@ -2299,17 +2288,6 @@ function changeDashboardView(view: DashboardView) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
         {loading && (
           <div className="mb-4 rounded-2xl border border-blue-800 bg-blue-950 p-4 text-sm font-bold text-blue-200">
             Loading...
@@ -3066,12 +3044,12 @@ function changeDashboardView(view: DashboardView) {
                 label="Filter Drivers"
                 value={driverFilter}
                 onChange={setDriverFilter}
-                placeholder="Search name, email, phone, status..."
+                placeholder="Search name, email, phone, role, status..."
               />
 
 
               
-              <ListPanel title="Active Drivers Crew">
+              <ListPanel title="Staff Members">
                 {filteredDrivers.length === 0 ? (
                   <EmptyText>No active drivers assigned.</EmptyText>
                 ) : (
@@ -3085,6 +3063,10 @@ function changeDashboardView(view: DashboardView) {
                           {driver.fullName || "Incomplete Profile"}
                         </p>
 
+                        <p className="text-xs text-amber-400 font-bold">
+                          {driver.role}
+                        </p>
+
                         <p className="text-xs text-slate-400">
                           {driver.phoneNumber} · {driver.email}
                         </p>
@@ -3094,7 +3076,7 @@ function changeDashboardView(view: DashboardView) {
                             driver
                           )}`}
                         >
-                          {getDriverStatusLabel(driver)}
+                          {driver.membershipIsActive ? "ACTIVE" : "DISABLED"}
                         </span>
                       </div>
 
