@@ -1921,13 +1921,13 @@ function changeDashboardView(view: DashboardView) {
 
       setMessage(
         isActive
-          ? "Driver enabled for this operator."
-          : "Driver disabled for this operator."
+          ? "Staff enabled for this operator."
+          : "Staff disabled for this operator."
       );
       await loadDrivers();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not update driver status."
+        err instanceof Error ? err.message : "Could not update Staff status."
       );
     }
   }
