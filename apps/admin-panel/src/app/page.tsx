@@ -321,7 +321,7 @@ export default function AdminPage() {
         undefined,
         accessToken
       );
-
+      
       setInvitations(result);
     } catch (err) {
       console.error(err);
@@ -358,8 +358,10 @@ export default function AdminPage() {
 
   // Load on mount
   useEffect(() => {
-    loadInvitations();
-  }, []);
+    if (token) {
+      loadInvitations(token);
+    }
+  }, [token]);
 
 
 
