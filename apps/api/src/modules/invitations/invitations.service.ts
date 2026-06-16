@@ -175,15 +175,14 @@ export class InvitationsService {
   }
 
   
+
   async createOperatorAdminInvitation(
     operatorId: string,
     dto: CreateDriverInvitationDto,
     actor: AuthUserPayload
   ) {
     const operator = await this.prisma.operator.findUnique({
-      where: {
-        id: operatorId
-      }
+      where: { id: operatorId }
     });
 
     if (!operator) {
@@ -225,10 +224,8 @@ export class InvitationsService {
     return {
       success: true,
       invitationId: invitation.id,
-      inviteLink: `${process.env.API_BASE_URL}/api/auth/accept-invitation?token=${token}`
-      // inviteLink: `${process.env.API_BASE_URL}/api/auth/accept-invitation?token=${token}`
-
-
+      // FIX: Use your helper function that reads OPERATOR_PORTAL_URLs
+      inviteLink: this.createInviteLink(token)
     };
   }
 
