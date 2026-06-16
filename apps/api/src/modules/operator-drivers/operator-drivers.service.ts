@@ -25,8 +25,63 @@ export class OperatorDriversService {
     }
   }
 
+  // async findMine(user: AuthUserPayload) {
+  //   this.assertOperatorUser(user);
+  
+
+  //   const memberships = await this.prisma.operatorStaff.findMany({
+  //     where: {
+  //       operatorId: user.operatorId!,
+  //       role: {
+  //         in: [
+  //           "DRIVER",
+  //           "TRIP_STAFF",
+  //           "OPERATOR_ADMIN"
+  //         ]
+  //       }
+  //     },
+  //     include: {
+  //       user: {
+  //         select: {
+  //           id: true,
+  //           fullName: true,
+  //           phoneNumber: true,
+  //           email: true,
+  //           role: true,
+  //           operatorId: true,
+  //           isActive: true,
+  //           mustChangePassword: true,
+  //           createdAt: true
+  //         }
+  //       }
+  //     },
+  //     orderBy: {
+  //       createdAt: "desc"
+  //     }
+  //   });
+
+  //   return memberships.map((membership) => ({
+  //     id: membership.user.id,
+  //     membershipId: membership.id,
+  //     fullName: membership.user.fullName,
+  //     phoneNumber: membership.user.phoneNumber,
+  //     email: membership.user.email,
+  //     role: membership.role,
+  //     operatorId: membership.operatorId,
+  //     isActive: membership.isActive && membership.user.isActive,
+  //     userIsActive: membership.user.isActive,
+  //     membershipIsActive: membership.isActive,
+  //     mustChangePassword: membership.user.mustChangePassword,
+  //     createdAt: membership.createdAt
+  //   }));
+  // }
+
+
   async findMine(user: AuthUserPayload) {
     this.assertOperatorUser(user);
+
+    console.log("========== OPERATOR STAFF DEBUG ==========");
+    console.log("Operator ID:", user.operatorId);
 
     const memberships = await this.prisma.operatorStaff.findMany({
       where: {
@@ -58,6 +113,16 @@ export class OperatorDriversService {
         createdAt: "desc"
       }
     });
+
+    console.log(
+      "Memberships found:",
+      memberships.map((m) => ({
+        membershipId: m.id,
+        role: m.role,
+        operatorId: m.operatorId,
+        email: m.user.email
+      }))
+    );
 
     return memberships.map((membership) => ({
       id: membership.user.id,
