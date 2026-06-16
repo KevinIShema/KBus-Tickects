@@ -863,12 +863,38 @@ const filteredUpcomingOperatorTrips = useMemo(() => {
   });
 }, [upcomingOperatorTrips, tripFilter, tripStatusFilter]);
 
+// const filteredDrivers = useMemo(() => {
+//   const search = driverFilter.trim().toLowerCase();
+
+//   if (!search) return drivers;
+
+//   return drivers.filter((driver) => {
+//     return [
+//       driver.fullName || "",
+//       driver.email || "",
+//       driver.phoneNumber || "",
+//       getDriverStatusLabel(driver)
+//     ]
+//       .join(" ")
+//       .toLowerCase()
+//       .includes(search);
+//   });
+// }, [drivers, driverFilter]);
+
+
+
+
 const filteredDrivers = useMemo(() => {
+  console.log("FILTER INPUT", drivers);
+
   const search = driverFilter.trim().toLowerCase();
 
-  if (!search) return drivers;
+  if (!search) {
+    console.log("RETURNING ALL", drivers.length);
+    return drivers;
+  }
 
-  return drivers.filter((driver) => {
+  const result = drivers.filter((driver) => {
     return [
       driver.fullName || "",
       driver.email || "",
@@ -879,6 +905,10 @@ const filteredDrivers = useMemo(() => {
       .toLowerCase()
       .includes(search);
   });
+
+  console.log("FILTERED RESULT", result.length);
+
+  return result;
 }, [drivers, driverFilter]);
   
 function changeDashboardView(view: DashboardView) {
