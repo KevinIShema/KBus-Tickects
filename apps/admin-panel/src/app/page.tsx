@@ -107,6 +107,7 @@ type AdminTab =
   | "NOTIFICATIONS"
   | "AUDIT"
   | "FISCAL"
+  | "STOP_REQUESTS"
   | "ACCOUNT";
 
 type DashboardView = "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM";
@@ -284,8 +285,26 @@ export default function AdminPage() {
   const [auditActionFilter, setAuditActionFilter] = useState("");
   const [notificationFilter, setNotificationFilter] = useState("");
   const [fiscalDocumentFilter, setFiscalDocumentFilter] = useState("");
+  
 
   const [selectedOperatorId, setSelectedOperatorId] = useState<string | null>(null);
+  const [stopRequests, setStopRequests] = useState<any[]>([]);
+  const [stopRequestStatusFilter, setStopRequestStatusFilter] =
+  useState("PENDING");
+
+  const [editingOperatorId, setEditingOperatorId] =
+    useState<string | null>(null);
+
+  const [operatorEditForm, setOperatorEditForm] = useState({
+    legalName: "",
+    tradingName: "",
+    tin: "",
+    ruraLicenseNo: "",
+    phoneNumber: "",
+    email: ""
+  });
+
+
 
 
 
@@ -295,6 +314,23 @@ export default function AdminPage() {
     email: "",
     phoneNumber: ""
   });
+
+
+  const [editingStopRequestId, setEditingStopRequestId] = useState<string | null>(null);
+
+  const [stopApprovalForm, setStopApprovalForm] = useState({
+    canonicalName: "",
+    displayName: "",
+    shortCode: "",
+    province: "",
+    district: "",
+    type: "TOWN",
+    aliases: "",
+    adminNote: ""
+  });
+
+
+
 
   const [operatorInviteLink, setOperatorInviteLink] = useState("");
   const [latestInviteLink, setLatestInviteLink] = useState("");
@@ -390,7 +426,11 @@ export default function AdminPage() {
     data?.byOperator.find(
       (item) => item.operator.id === selectedOperatorId
     ) || null;
+  
 
+  const filteredStopRequests = stopRequests.filter(
+    (request) => request.status === stopRequestStatusFilter
+  );
 
 
 
@@ -416,6 +456,9 @@ export default function AdminPage() {
 
 
 
+
+
+
     // 1. Restore token + user
   useEffect(() => {
     const savedToken = localStorage.getItem("kbus_admin_token");
@@ -431,6 +474,14 @@ export default function AdminPage() {
       loadOverview(token);
     }
   }, [token, dashboardFromDate, dashboardToDate]);
+
+
+
+  useEffect(() => {
+    if (!token) return;
+
+    loadStopRequests();
+  }, [token]);
 
   // 3. Load invitations ONCE
   useEffect(() => {
@@ -629,6 +680,35 @@ export default function AdminPage() {
       setLoggingIn(false);
     }
   }
+
+
+
+  async function saveOperatorChanges(operatorId: string) {
+    if (!token) return;
+
+    try {
+      await requestJson(
+        `/api/operators/${operatorId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(operatorEditForm)
+        },
+        token
+      );
+
+      setMessage("Operator updated.");
+
+      setEditingOperatorId(null);
+
+      await loadOverview();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update operator."
+      );
+    }
+  }
   
 
 
@@ -711,6 +791,9 @@ export default function AdminPage() {
     if (log.action === "TRIP_BUS_CHANGED") return "Trip bus changed";
     return log.action;
   }
+
+
+
 
 
 
@@ -922,6 +1005,95 @@ const filteredFiscalDocuments = useMemo(() => {
       setLoading(false);
     }
   }
+
+  async function loadStopRequests(accessToken = token) {
+    if (!accessToken) return;
+
+    try {
+      const result = await requestJson<any[]>(
+        "/api/admin/stop-requests",
+        undefined,
+        accessToken
+      );
+
+      setStopRequests(result);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load stop requests."
+      );
+    }
+  }
+
+
+
+  async function approveStopRequest(
+    id: string,
+    payload: {
+      canonicalName: string;
+      displayName: string;
+      shortCode?: string;
+      province: string;
+      district?: string;
+      type: string;
+      aliases?: string[];
+      adminNote?: string;
+    }
+  ) {
+    try {
+      await requestJson(
+        `/api/admin/stop-requests/${id}/approve`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(payload)
+        },
+        token
+      );
+
+      setEditingStopRequestId(null);
+
+      setMessage("Stop request approved.");
+
+      await loadStopRequests();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to approve stop request."
+      );
+    }
+  }
+
+
+  async function rejectStopRequest(id: string) {
+    try {
+      await requestJson(
+        `/api/admin/stop-requests/${id}/reject`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({})
+        },
+        token
+      );
+
+      setMessage("Stop request rejected.");
+
+      await loadStopRequests();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to reject stop request."
+      );
+    }
+  }
+
+
+
+
+
+
 
   async function loadOperators(accessToken = token) {
     if (!accessToken) return;
@@ -1253,6 +1425,12 @@ const filteredFiscalDocuments = useMemo(() => {
             label="Notifications"
             active={activeTab === "NOTIFICATIONS"}
             onClick={() => setActiveTab("NOTIFICATIONS")}
+          />
+
+          <TabButton
+            label="Stop Requests"
+            active={activeTab === "STOP_REQUESTS"}
+            onClick={() => setActiveTab("STOP_REQUESTS")}
           />
 
           <TabButton
@@ -1715,56 +1893,6 @@ const filteredFiscalDocuments = useMemo(() => {
               {error && <p className="mt-3 text-xs text-red-400">{error}</p>}
             </div>
 
-            {/* PENDING STAFF INVITATIONS (NEW SECTION) */}
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl lg:col-span-2">
-              <h2 className="text-2xl font-black">Pending Staff Invitations</h2>
-              <p className="mt-1 text-sm text-zinc-400">
-                Manage invitations for operator admins, drivers, and trip staff.
-              </p>
-
-              <div className="mt-4">
-                <Field
-                  label="Filter Invitations"
-                  value={invitationFilter}
-                  onChange={setInvitationFilter}
-                  placeholder="Search email, role, status..."
-                />
-              </div>
-
-              <div className="mt-5 space-y-3">
-                {filteredInvitations.map((invite) => (
-                  <div key={invite.id} className="rounded-2xl bg-zinc-950 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-black">{invite.email}</p>
-                        <p className="mt-1 text-sm text-zinc-400">Role: {invite.role}</p>
-                        <p className="mt-1 text-xs text-zinc-500">Status: {invite.status}</p>
-                        <p className="mt-1 text-xs text-zinc-500">
-                          Expires: {new Date(invite.expiresAt).toLocaleString()}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-col items-end gap-2">
-                        {invite.status === "PENDING" && (
-                          <Button
-                            variant="danger"
-                            onClick={() => revokeInvitation(invite.id)}
-                          >
-                            Revoke
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
-                {filteredInvitations.length === 0 && (
-                  <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
-                    No invitations found.
-                  </p>
-                )}
-              </div>
-            </div>
 
             {/* OPERATORS LIST */}
             <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl lg:col-span-2">
@@ -1821,10 +1949,120 @@ const filteredFiscalDocuments = useMemo(() => {
                           >
                             Reject
                           </Button>
+
+                          <Button
+                            variant="primary"
+                            onClick={() => {
+                              setEditingOperatorId(operator.id);
+
+                              setOperatorEditForm({
+                                legalName: operator.legalName || "",
+                                tradingName: operator.tradingName || "",
+                                tin: operator.tin || "",
+                                ruraLicenseNo: operator.ruraLicenseNo || "",
+                                phoneNumber: operator.phoneNumber || "",
+                                email: operator.email || ""
+                              });
+                            }}
+                          >
+                            View & Edit Profile
+                          </Button>
                         </div>
                       </div>
+
                     </div>
+
+                    {editingOperatorId === operator.id && (
+                      <div className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+
+                        <Field
+                          label="Legal Name"
+                          value={operatorEditForm.legalName}
+                          onChange={(value) =>
+                            setOperatorEditForm({
+                              ...operatorEditForm,
+                              legalName: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Trading Name"
+                          value={operatorEditForm.tradingName}
+                          onChange={(value) =>
+                            setOperatorEditForm({
+                              ...operatorEditForm,
+                              tradingName: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="TIN"
+                          value={operatorEditForm.tin}
+                          onChange={(value) =>
+                            setOperatorEditForm({
+                              ...operatorEditForm,
+                              tin: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="RURA License"
+                          value={operatorEditForm.ruraLicenseNo}
+                          onChange={(value) =>
+                            setOperatorEditForm({
+                              ...operatorEditForm,
+                              ruraLicenseNo: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Phone Number"
+                          value={operatorEditForm.phoneNumber}
+                          onChange={(value) =>
+                            setOperatorEditForm({
+                              ...operatorEditForm,
+                              phoneNumber: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Email"
+                          value={operatorEditForm.email}
+                          onChange={(value) =>
+                            setOperatorEditForm({
+                              ...operatorEditForm,
+                              email: value
+                            })
+                          }
+                        />
+
+                        <div className="mt-4 flex gap-2">
+                          <Button
+                            onClick={() => saveOperatorChanges(operator.id)}
+                          >
+                            Save Changes
+                          </Button>
+
+                          <Button
+                            variant="secondary"
+                            onClick={() => setEditingOperatorId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+
+                      </div>
+                    )}
+
+
                   </div>
+
+
                 ))}
 
                 {filteredOperators.length === 0 && (
@@ -1834,6 +2072,59 @@ const filteredFiscalDocuments = useMemo(() => {
                 )}
               </div>
             </div>
+
+            {/* PENDING STAFF INVITATIONS (NEW SECTION) */}
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl lg:col-span-2">
+              <h2 className="text-2xl font-black">Pending Staff Invitations</h2>
+              <p className="mt-1 text-sm text-zinc-400">
+                Manage invitations for operator admins, drivers, and trip staff.
+              </p>
+
+              <div className="mt-4">
+                <Field
+                  label="Filter Invitations"
+                  value={invitationFilter}
+                  onChange={setInvitationFilter}
+                  placeholder="Search email, role, status..."
+                />
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {filteredInvitations.map((invite) => (
+                  <div key={invite.id} className="rounded-2xl bg-zinc-950 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-black">{invite.email}</p>
+                        <p className="mt-1 text-sm text-zinc-400">Role: {invite.role}</p>
+                        <p className="mt-1 text-xs text-zinc-500">Status: {invite.status}</p>
+                        <p className="mt-1 text-xs text-zinc-500">
+                          Expires: {new Date(invite.expiresAt).toLocaleString()}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-2">
+                        {invite.status === "PENDING" && (
+                          <Button
+                            variant="danger"
+                            onClick={() => revokeInvitation(invite.id)}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {filteredInvitations.length === 0 && (
+                  <p className="rounded-2xl bg-zinc-950 p-4 text-zinc-500">
+                    No invitations found.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            
           </div>
         )}
 
@@ -2081,6 +2372,260 @@ const filteredFiscalDocuments = useMemo(() => {
             </div>
           </div>
         )}
+
+
+        {activeTab === "STOP_REQUESTS" && (
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+
+            <h2 className="text-2xl font-black">
+              Stop Requests
+            </h2>
+
+            <p className="mt-1 text-sm text-zinc-400">
+              Review stop requests submitted by operators.
+            </p>
+            <div className="mt-4">
+              <SelectField
+                label="Status"
+                value={stopRequestStatusFilter}
+                onChange={setStopRequestStatusFilter}
+                options={[
+                  { label: "Pending", value: "PENDING" },
+                  { label: "Approved", value: "APPROVED" },
+                  { label: "Rejected", value: "REJECTED" },
+                  { label: "Duplicate", value: "DUPLICATE" }
+                ]}
+              />
+            </div>
+
+
+
+            <div className="mt-5 space-y-3">
+              {filteredStopRequests.length === 0 ? (
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-8 text-center">
+                  <p className="text-lg font-semibold text-zinc-300">
+                    No  Such stop requests found
+                  </p>
+                </div>
+              ) : (
+                filteredStopRequests.map((request) => (
+                  <div
+                    key={request.id}
+                    className="rounded-2xl bg-zinc-950 p-4"
+                  >
+                    <p className="font-black text-white">
+                      {request.requestedName}
+                    </p>
+
+                    <div className="mt-2">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                          request.status === "APPROVED"
+                            ? "bg-emerald-900 text-emerald-100"
+                            : request.status === "REJECTED"
+                            ? "bg-red-900 text-red-100"
+                            : request.status === "DUPLICATE"
+                            ? "bg-amber-900 text-amber-100"
+                            : "bg-blue-900 text-blue-100"
+                        }`}
+                      >
+                        {request.status}
+                      </span>
+                    </div>
+
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {request.requestedDistrict} · {request.requestedProvince}
+                    </p>
+
+                    <p className="mt-1 text-xs text-blue-400">
+                      Operator: {request.operator?.tradingName}
+                    </p>
+
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Requested by: {request.createdByUser?.fullName}
+                    </p>
+
+                    {request.requestedNote && (
+                      <p className="mt-3 text-sm text-zinc-300">
+                        {request.requestedNote}
+                      </p>
+                    )}
+
+                    {request.status === "PENDING" && (
+                      <div className="mt-4 flex gap-2">
+                      <Button
+                        onClick={() => {
+                          setEditingStopRequestId(request.id);
+
+                          setStopApprovalForm({
+                            canonicalName: request.requestedName || "",
+                            displayName: request.requestedName || "",
+                            shortCode: "",
+                            province: request.requestedProvince || "",
+                            district: request.requestedDistrict || "",
+                            type: "TOWN",
+                            aliases: request.requestedName || "",
+                            adminNote: ""
+                          });
+                        }}
+                      >
+                        Edit & Approve
+                      </Button>
+
+                      <Button
+                        onClick={() => rejectStopRequest(request.id)}
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+
+                    {editingStopRequestId === request.id && (
+                      <div className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+
+                        <Field
+                          label="Canonical Name"
+                          value={stopApprovalForm.canonicalName}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              canonicalName: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Display Name"
+                          value={stopApprovalForm.displayName}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              displayName: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Short Code"
+                          value={stopApprovalForm.shortCode}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              shortCode: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Province"
+                          value={stopApprovalForm.province}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              province: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="District"
+                          value={stopApprovalForm.district}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              district: value
+                            })
+                          }
+                        />
+
+                        <SelectField
+                          label="Stop Type"
+                          value={stopApprovalForm.type}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              type: value
+                            })
+                          }
+                          options={[
+                            { label: "CITY", value: "CITY" },
+                            { label: "TERMINAL", value: "TERMINAL" },
+                            { label: "TOWN", value: "TOWN" },
+                            { label: "SUBURB", value: "SUBURB" },
+                            { label: "BORDER", value: "BORDER" }
+                          ]}
+                        />
+
+                        <Field
+                          label="Aliases (comma separated)"
+                          value={stopApprovalForm.aliases}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              aliases: value
+                            })
+                          }
+                        />
+
+                        <Field
+                          label="Admin Note"
+                          value={stopApprovalForm.adminNote}
+                          onChange={(value) =>
+                            setStopApprovalForm({
+                              ...stopApprovalForm,
+                              adminNote: value
+                            })
+                          }
+                        />
+
+                        <div className="mt-4 flex gap-2">
+                          <Button
+                            onClick={() =>
+                              approveStopRequest(
+                                request.id,
+                                {
+                                  canonicalName: stopApprovalForm.canonicalName,
+                                  displayName: stopApprovalForm.displayName,
+                                  shortCode: stopApprovalForm.shortCode || undefined,
+                                  province: stopApprovalForm.province,
+                                  district: stopApprovalForm.district || undefined,
+                                  type: stopApprovalForm.type,
+                                  aliases: stopApprovalForm.aliases
+                                    .split(",")
+                                    .map((item) => item.trim())
+                                    .filter(Boolean),
+                                  adminNote: stopApprovalForm.adminNote || undefined
+                                }
+                              )
+                            }
+                          >
+                            Save & Approve
+                          </Button>
+
+                          <Button
+                            variant="secondary"
+                            onClick={() => setEditingStopRequestId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+
+                      </div>
+                    )}
+
+
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+
+
+
+
+
 
         {activeTab === "AUDIT" && (
           <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900 shadow-xl">
