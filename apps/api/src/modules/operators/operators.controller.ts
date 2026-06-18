@@ -7,6 +7,7 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { CreateOperatorDto } from "./dto/create-operator.dto";
 import { UpdateOperatorStatusDto } from "./dto/update-operator-status.dto";
 import { OperatorsService } from "./operators.service";
+import { UpdateOperatorDto } from "./dto/update-operator.dto";
 
 @Controller("operators")
 export class OperatorsController {
@@ -46,6 +47,17 @@ export class OperatorsController {
   @Roles("OPERATOR_ADMIN", "TRIP_STAFF")
   findMyFiscalDocuments(@CurrentUser() user: AuthUserPayload) {
     return this.operatorsService.findMyFiscalDocuments(user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN")
+  @Patch(":id")
+  update(
+    @Param("id") id: string,
+    @Body() dto: UpdateOperatorDto,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    return this.operatorsService.update(id, dto, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

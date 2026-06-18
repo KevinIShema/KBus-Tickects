@@ -4,6 +4,8 @@ import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateOperatorDto } from "./dto/create-operator.dto";
 import { UpdateOperatorStatusDto } from "./dto/update-operator-status.dto";
+import { UpdateOperatorDto } from "./dto/update-operator.dto";
+
 
 @Injectable()
 export class OperatorsService {
@@ -155,4 +157,46 @@ export class OperatorsService {
 
     return updated;
   }
+
+
+  async update(
+    id: string,
+    dto: UpdateOperatorDto,
+    user: AuthUserPayload
+  ) {
+    const operator = await this.prisma.operator.findUnique({
+      where: { id }
+    });
+
+    if (!operator) {
+      throw new NotFoundException("Operator not found");
+    }
+
+    const updated = await this.prisma.operator.update({
+      where: { id },
+      data: {
+        legalName: dto.legalName,
+        tradingName: dto.tradingName,
+        tin: dto.tin,
+        ruraLicenseNo: dto.ruraLicenseNo,
+        phoneNumber: dto.phoneNumber,
+        email: dto.email
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: user.sub,
+      action: "OPERATOR_UPDATED",
+      entityType: "Operator",
+      entityId: id,
+      metadata: {
+        tradingName: updated.tradingName
+      }
+    });
+
+    return updated;
+  }
+
+
+
 }
