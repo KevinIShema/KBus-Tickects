@@ -688,7 +688,7 @@ export default function AdminPage() {
 
     try {
       await requestJson(
-        `/api/operators/${operatorId}`,
+        `${API_BASE_URL}/api/operators/${operatorId}`,
         {
           method: "PATCH",
           body: JSON.stringify(operatorEditForm)
