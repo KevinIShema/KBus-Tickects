@@ -93,6 +93,13 @@ enum OperatorPaymentAccountType {
   MANUAL_REFERENCE
 }
 
+enum CommissionInvoicePeriodType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
 enum CommissionInvoiceStatus {
   DRAFT
   ISSUED
@@ -616,6 +623,7 @@ model CommissionInvoice {
 
   invoiceNumber String @unique
 
+  periodType  CommissionInvoicePeriodType @default(CUSTOM)
   periodStart DateTime
   periodEnd   DateTime
   dueDate     DateTime?
@@ -648,6 +656,8 @@ model CommissionInvoice {
   @@index([operatorId])
   @@index([status])
   @@index([periodStart, periodEnd])
+  @@index([operatorId, status])
+  @@index([dueDate, status])
 }
 
 model CommissionInvoiceLine {
