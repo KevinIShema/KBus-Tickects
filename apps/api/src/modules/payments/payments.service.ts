@@ -177,46 +177,46 @@ export class PaymentsService {
     user: AuthUserPayload
   ) {
     if (user.role !== "OPERATOR_ADMIN") {
-      throw new ForbiddenException("Only operator admins can create payment accounts");
+      throw new ForbiddenException(
+        "Only operator admins can set payment receiving accounts"
+      );
     }
 
     if (!user.operatorId) {
       throw new ForbiddenException("User is not linked to an operator");
     }
 
-    const createdAccount = await this.prisma.$transaction(async (tx) => {
-      if (dto.isDefault) {
-        await tx.operatorPaymentAccount.updateMany({
-          where: {
-            operatorId: user.operatorId ?? undefined,
-            isDefault: true
-          },
-          data: {
-            isDefault: false
-          }
-        });
-      }
+    const operatorId = user.operatorId;
 
-      if (!user.operatorId) {
-        throw new ForbiddenException("Operator account required");
-      }
+    const createdAccount = await this.prisma.$transaction(async (tx) => {
+      await tx.operatorPaymentAccount.updateMany({
+        where: {
+          operatorId
+        },
+        data: {
+          isDefault: false
+        }
+      });
 
       return tx.operatorPaymentAccount.create({
         data: {
-          operatorId: user.operatorId,
+          operatorId,
           provider: dto.provider,
           accountType: dto.accountType,
           settlementMode: "DIRECT_TO_OPERATOR",
-          accountName: dto.accountName || null,
-          phoneNumber: dto.phoneNumber || null,
-          merchantCode: dto.merchantCode || null,
-          bankName: dto.bankName || null,
-          bankAccountNo: dto.bankAccountNo || null,
-          subMerchantId: dto.subMerchantId || null,
-          manualReference: dto.manualReference || null,
-          isDefault: dto.isDefault ?? false,
-          isVerified: false,
+
+          accountName: dto.accountName || undefined,
+          phoneNumber: dto.phoneNumber || undefined,
+          merchantCode: dto.merchantCode || undefined,
+          bankName: dto.bankName || undefined,
+          bankAccountNo: dto.bankAccountNo || undefined,
+          subMerchantId: dto.subMerchantId || undefined,
+          manualReference: dto.manualReference || undefined,
+
+          isDefault: true,
+          isVerified: true,
           isActive: true,
+
           createdByUserId: user.sub
         }
       });
@@ -224,46 +224,55 @@ export class PaymentsService {
 
     await this.audit.log({
       actorUserId: user.sub,
-      action: "PAYMENT_ACCOUNT_CREATED",
+      action: "PAYMENT_RECEIVING_ACCOUNT_SET",
       entityType: "OperatorPaymentAccount",
       entityId: createdAccount.id,
       metadata: {
-        operatorId: user.operatorId,
+        operatorId,
         provider: createdAccount.provider,
         accountType: createdAccount.accountType,
-        isDefault: createdAccount.isDefault
+        settlementMode: createdAccount.settlementMode
       }
     });
 
     return createdAccount;
   }
 
-  async setDefaultOperatorPaymentAccount(id: string, user: AuthUserPayload) {
+
+  async setDefaultOperatorPaymentAccount(
+    id: string,
+    user: AuthUserPayload
+  ) {
     if (user.role !== "OPERATOR_ADMIN") {
-      throw new ForbiddenException("Only operator admins can update payment accounts");
+      throw new ForbiddenException(
+        "Only operator admins can choose the receiving account"
+      );
     }
 
     if (!user.operatorId) {
       throw new ForbiddenException("User is not linked to an operator");
     }
 
+    const operatorId = user.operatorId;
+
     const account = await this.prisma.operatorPaymentAccount.findFirst({
       where: {
         id,
-        operatorId: user.operatorId,
+        operatorId,
         isActive: true
       }
     });
 
     if (!account) {
-      throw new NotFoundException("Payment account not found");
+      throw new NotFoundException(
+        "Active payment receiving account not found"
+      );
     }
 
     const updatedAccount = await this.prisma.$transaction(async (tx) => {
       await tx.operatorPaymentAccount.updateMany({
         where: {
-          operatorId: user.operatorId ?? undefined,
-          isDefault: true
+          operatorId
         },
         data: {
           isDefault: false
@@ -272,23 +281,25 @@ export class PaymentsService {
 
       return tx.operatorPaymentAccount.update({
         where: {
-          id
+          id: account.id
         },
         data: {
-          isDefault: true
+          isDefault: true,
+          isVerified: true
         }
       });
     });
 
     await this.audit.log({
       actorUserId: user.sub,
-      action: "PAYMENT_ACCOUNT_SET_DEFAULT",
+      action: "PAYMENT_RECEIVING_ACCOUNT_SELECTED",
       entityType: "OperatorPaymentAccount",
       entityId: updatedAccount.id,
       metadata: {
-        operatorId: user.operatorId,
-        previousDefaultAccountId: account.id,
-        newDefaultAccountId: updatedAccount.id
+        operatorId,
+        provider: updatedAccount.provider,
+        accountType: updatedAccount.accountType,
+        settlementMode: updatedAccount.settlementMode
       }
     });
 
@@ -297,7 +308,9 @@ export class PaymentsService {
 
   async deactivateOperatorPaymentAccount(id: string, user: AuthUserPayload) {
     if (user.role !== "OPERATOR_ADMIN") {
-      throw new ForbiddenException("Only operator admins can remove payment accounts");
+      throw new ForbiddenException(
+        "Only operator admins can remove payment receiving accounts"
+      );
     }
 
     if (!user.operatorId) {

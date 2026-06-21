@@ -8,7 +8,10 @@ import {
   Req,
   UseGuards
 } from "@nestjs/common";
+
+import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
+import { RolesGuard } from "../../common/guards/roles.guard";
 import { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { ChangeTripBusDto } from "./dto/change-trip-bus.dto";
 import { CancelTripDto } from "./dto/cancel-trip.dto";
@@ -20,12 +23,13 @@ type RequestWithUser = {
   user: AuthUserPayload;
 };
 
-@Controller("trips")
-@UseGuards(JwtAuthGuard)
-export class TripsController {
-  constructor(private readonly tripsService: TripsService) {}
+  @Controller("trips")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  export class TripsController {
+    constructor(private readonly tripsService: TripsService) {}
 
   @Post()
+  @Roles("OPERATOR_ADMIN", "TRIP_STAFF")
   create(@Body() dto: CreateTripDto, @Req() req: RequestWithUser) {
     return this.tripsService.create(dto, req.user);
   }

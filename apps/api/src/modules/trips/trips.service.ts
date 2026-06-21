@@ -95,6 +95,23 @@ export class TripsService {
       );
     }
     const tripPriceRwf = dto.priceRwf ?? route.basePriceRwf;
+
+    const paymentAccount =
+      await this.prisma.operatorPaymentAccount.findFirst({
+        where: {
+          operatorId: dto.operatorId,
+          isActive: true,
+          isVerified: true,
+          isDefault: true
+        }
+      });
+
+    if (!paymentAccount) {
+      throw new BadRequestException(
+        "This operator does not have a current payment receiving account set."
+      );
+    }
+
     const createdTrip = await this.prisma.trip.create({
       data: {
         operatorId: dto.operatorId,
@@ -115,16 +132,19 @@ export class TripsService {
       action: "TRIP_CREATED",
       entityType: "Trip",
       entityId: createdTrip.id,
-      metadata: this.toAuditMetadata({
-        operatorId: createdTrip.operatorId,
-        routeId: createdTrip.routeId,
-        busId: createdTrip.busId,
-        departureTime: createdTrip.departureTime,
-        bookingClosesAt: createdTrip.bookingClosesAt,
-        priceRwf: createdTrip.priceRwf,
-        platformSeatCapacity: createdTrip.capacity,
-        physicalBusCapacity: bus.capacity
-      })
+    metadata: this.toAuditMetadata({
+      operatorId: createdTrip.operatorId,
+      routeId: createdTrip.routeId,
+      busId: createdTrip.busId,
+      departureTime: createdTrip.departureTime,
+      bookingClosesAt: createdTrip.bookingClosesAt,
+      priceRwf: createdTrip.priceRwf,
+      platformSeatCapacity: createdTrip.capacity,
+      physicalBusCapacity: bus.capacity,
+      paymentReceivingAccountId: paymentAccount.id,
+      paymentProvider: paymentAccount.provider,
+      paymentAccountType: paymentAccount.accountType
+    })
     });
 
     return createdTrip;

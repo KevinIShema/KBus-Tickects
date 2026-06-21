@@ -29,6 +29,7 @@ import { OperatorStopRequestsModule } from "./operator-stop-requests/operator-st
 import { AdminStopRequestsModule } from "./admin-stop-requests/admin-stop-requests.module";
 import { StopsModule } from "./stops/stops.module";
 import { VerificationModule } from "./modules/verification/verification.module";
+import { CommissionInvoicesModule } from "./modules/commission-invoices/commission-invoices.module";
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { VerificationModule } from "./modules/verification/verification.module";
     AdminStopRequestsModule,
     StopsModule,
     VerificationModule,
+    CommissionInvoicesModule,
     OperatorStopRequestsModule
   ],
   controllers: [],
