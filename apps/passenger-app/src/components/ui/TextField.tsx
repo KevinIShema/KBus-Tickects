@@ -10,8 +10,8 @@ export function TextField({
   secureTextEntry = false
 }: {
   label: string;
-  value: string;
-  onChangeText: (value: string) => void;
+  value?: string;
+  onChangeText?: (value: string) => void;
   placeholder?: string;
   keyboardType?: "default" | "email-address" | "number-pad" | "phone-pad";
   secureTextEntry?: boolean;
