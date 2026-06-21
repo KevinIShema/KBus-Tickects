@@ -306,7 +306,10 @@ export class AuthService {
           phoneNumber: dto.phoneNumber,
           code: dto.code,
           purpose: VerificationPurpose.RESET_PASSWORD,
-          used: true
+          used: true,
+          expiresAt: {
+            gt: new Date()
+          }
         },
         orderBy: {
           createdAt: "desc"
@@ -315,7 +318,7 @@ export class AuthService {
 
     if (!verification) {
       throw new BadRequestException(
-        "Invalid or unverified OTP"
+        "Invalid, expired, or unverified OTP"
       );
     }
 

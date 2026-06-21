@@ -7,6 +7,7 @@ import { RegisterPassengerDto } from "./dto/register-passenger.dto";
 import { UpdatePassengerProfileDto } from "./dto/update-passenger-profile.dto";
 import { PassengersService } from "./passengers.service";
 
+
 @Controller("passengers")
 export class PassengersController {
   constructor(private readonly passengersService: PassengersService) {}
@@ -18,6 +19,7 @@ export class PassengersController {
 
   @Post("login")
   login(@Body() dto: LoginPassengerDto) {
+    console.log("LOGIN BODY:", dto);
     return this.passengersService.login(dto);
   }
 

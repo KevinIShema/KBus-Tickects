@@ -77,10 +77,6 @@ export class AuthController {
     return this.authService.resetPasswordEmail(dto);
   }
 
-
-
-
-
   @Post("test-email")
   async testEmail() {
     await this.emailService.sendPasswordResetEmail(

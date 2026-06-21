@@ -43,26 +43,17 @@ export class AdminUsersService {
   }
 
   async create(dto: AdminCreateUserDto, actor: AuthUserPayload) {
-
-    //   REPLACE WITH THIS
     const operatorRoles = ["OPERATOR_ADMIN", "DRIVER", "TRIP_STAFF"];
 
+    // 1. Strict Validation for Operator Roles
     if (operatorRoles.includes(dto.role) && !dto.operatorId) {
       throw new BadRequestException("operatorId is required for operator users and drivers");
     }
 
-    // if (
-    //   dto.role === "OPERATOR_ADMIN" || dto.role === "DRIVER" || dto.role === "TRIP_STAFF" &&
-    //   !dto.operatorId
-    // ) {
-    //   throw new BadRequestException("operatorId is required for operator users and drivers");
-    // }
-
+    // 2. Validate the Operator exists if an ID is provided
     if (dto.operatorId) {
       const operator = await this.prisma.operator.findUnique({
-        where: {
-          id: dto.operatorId
-        }
+        where: { id: dto.operatorId }
       });
 
       if (!operator) {
@@ -70,10 +61,9 @@ export class AdminUsersService {
       }
     }
 
+    // 3. Unique checks
     const existingPhone = await this.prisma.user.findUnique({
-      where: {
-        phoneNumber: dto.phoneNumber
-      }
+      where: { phoneNumber: dto.phoneNumber }
     });
 
     if (existingPhone) {
@@ -81,9 +71,7 @@ export class AdminUsersService {
     }
 
     const existingEmail = await this.prisma.user.findUnique({
-      where: {
-        email: dto.email
-      }
+      where: { email: dto.email }
     });
 
     if (existingEmail) {
@@ -92,30 +80,49 @@ export class AdminUsersService {
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
-    const user = await this.prisma.user.create({
-      data: {
-        fullName: dto.fullName,
-        phoneNumber: dto.phoneNumber,
-        email: dto.email,
-        passwordHash,
-        role: dto.role,
-        operatorId: dto.operatorId,
-        isActive: true,
-        mustChangePassword: true
-      },
-      select: {
-        id: true,
-        fullName: true,
-        phoneNumber: true,
-        email: true,
-        role: true,
-        operatorId: true,
-        isActive: true,
-        createdAt: true,
-        mustChangePassword: true,
+    // 4. Run inside a transaction to ensure atomic execution
+    const user = await this.prisma.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          fullName: dto.fullName,
+          phoneNumber: dto.phoneNumber,
+          email: dto.email,
+          passwordHash,
+          role: dto.role,
+          operatorId: dto.operatorId, // Stores matching ID on the User table
+          isActive: true,
+          mustChangePassword: true
+        },
+        select: {
+          id: true,
+          fullName: true,
+          phoneNumber: true,
+          email: true,
+          role: true,
+          operatorId: true,
+          isActive: true,
+          createdAt: true,
+          mustChangePassword: true,
+        }
+      });
+
+      // 🚀 CRITICAL RULE: Global PLATFORM_ADMIN is skipped. 
+      // Only insert matching rows for specific operator staff types.
+      if (operatorRoles.includes(dto.role) && dto.operatorId) {
+        await tx.operatorStaff.create({
+          data: {
+            userId: newUser.id,
+            operatorId: dto.operatorId, // Matches the exact Operator ID used across invitations
+            role: dto.role,
+            isActive: true
+          }
+        });
       }
+
+      return newUser;
     });
 
+    // 5. Log the audit tracking data safely
     await this.audit.log({
       actorUserId: actor.sub,
       action: "ADMIN_USER_CREATED",
