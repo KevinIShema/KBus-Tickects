@@ -234,6 +234,147 @@ type SettlementResponse = {
   };
 };
 
+
+type OperatorCommissionInvoiceStatus =
+  | "DRAFT"
+  | "ISSUED"
+  | "SENT"
+  | "PARTIALLY_PAID"
+  | "PAID"
+  | "OVERDUE"
+  | "CANCELLED";
+
+type OperatorCommissionInvoicePeriodType =
+  | "DAILY"
+  | "WEEKLY"
+  | "MONTHLY"
+  | "CUSTOM";
+
+type OperatorCommissionPayment = {
+  id: string;
+  amountRwf: number;
+  method: string;
+  reference?: string | null;
+  notes?: string | null;
+  receivedAt: string;
+  createdAt: string;
+};
+
+type OperatorCommissionInvoice = {
+  id: string;
+  operatorId: string;
+  invoiceNumber: string;
+
+  periodType: OperatorCommissionInvoicePeriodType;
+  periodStart: string;
+  periodEnd: string;
+  dueDate?: string | null;
+
+  grossSalesRwf: number;
+  refundedSalesRwf: number;
+  netSalesRwf: number;
+
+  ticketCount: number;
+  refundedTicketCount: number;
+
+  commissionRate: string | number;
+  commissionAmountRwf: number;
+  amountPaidRwf: number;
+  outstandingAmountRwf: number;
+
+  status: OperatorCommissionInvoiceStatus;
+
+  notes?: string | null;
+
+  issuedAt?: string | null;
+  sentAt?: string | null;
+  paidAt?: string | null;
+
+  createdAt: string;
+  updatedAt: string;
+
+  payments: OperatorCommissionPayment[];
+
+  _count: {
+    lines: number;
+  };
+};
+
+type OperatorCommissionInvoiceLine = {
+  id: string;
+
+  invoiceId: string;
+
+  bookingId?: string | null;
+  ticketId?: string | null;
+  paymentId?: string | null;
+
+  fareAmountRwf: number;
+  commissionRate: string | number;
+  commissionAmountRwf: number;
+
+  isRefunded: boolean;
+  refundedAt?: string | null;
+  createdAt: string;
+
+  booking?: {
+    id: string;
+    bookingRef: string;
+    bookingNumber?: string | null;
+    passengerName: string;
+    passengerCount: number;
+    totalAmountRwf: number;
+
+    trip: {
+      id: string;
+      departureTime: string;
+      priceRwf: number;
+
+      route: {
+        origin: string;
+        destination: string;
+        boardingPoint: string;
+        dropoffPoint: string;
+      };
+
+      bus: {
+        plateNumber: string;
+        busType?: string | null;
+      };
+    };
+  } | null;
+
+  ticket?: {
+    id: string;
+    ticketRef: string;
+    ticketNumber?: string | null;
+    status: string;
+  } | null;
+
+  payment?: {
+    id: string;
+    provider: string;
+    providerRef?: string | null;
+    amountRwf: number;
+    status: string;
+    confirmedAt?: string | null;
+  } | null;
+};
+
+type OperatorCommissionInvoiceDetail =
+  OperatorCommissionInvoice & {
+    operator: {
+      id: string;
+      legalName: string;
+      tradingName: string;
+      tin: string;
+      phoneNumber?: string | null;
+      email?: string | null;
+    };
+
+    lines: OperatorCommissionInvoiceLine[];
+  };
+
 type DriverInvitation = {
   id: string;
   email: string;
@@ -270,6 +411,71 @@ type OperatorPaymentAccount = {
   isActive: boolean;
   createdAt: string;
 };
+
+
+type ReceivingMethod =
+  | "MTN_MOMO_PHONE"
+  | "MTN_MOMO_MERCHANT"
+  | "AIRTEL_MONEY_PHONE"
+  | "BANK_ACCOUNT"
+  | "PROVIDER_SUB_MERCHANT"
+  | "MANUAL_REFERENCE";
+
+type CreateTripPayload = {
+  operatorId: string;
+  routeId: string;
+  busId: string;
+  departureTime: string;
+  bookingClosesAt: string;
+  priceRwf: number;
+  capacity: number;
+};
+
+const RECEIVING_METHOD_OPTIONS: {
+  label: string;
+  value: ReceivingMethod;
+  provider: string;
+  accountType: OperatorPaymentAccount["accountType"];
+}[] = [
+  {
+    label: "MTN MoMo Phone Number",
+    value: "MTN_MOMO_PHONE",
+    provider: "MTN_MOMO",
+    accountType: "MOMO_PHONE"
+  },
+  {
+    label: "MTN MoMo Merchant Code",
+    value: "MTN_MOMO_MERCHANT",
+    provider: "MTN_MOMO",
+    accountType: "MOMO_MERCHANT_CODE"
+  },
+  {
+    label: "Airtel Money Phone Number",
+    value: "AIRTEL_MONEY_PHONE",
+    provider: "AIRTEL_MONEY",
+    accountType: "MOMO_PHONE"
+  },
+  {
+    label: "Bank Account",
+    value: "BANK_ACCOUNT",
+    provider: "BANK",
+    accountType: "BANK_ACCOUNT"
+  },
+  {
+    label: "Provider Sub-Merchant",
+    value: "PROVIDER_SUB_MERCHANT",
+    provider: "PROVIDER",
+    accountType: "PROVIDER_SUB_MERCHANT"
+  },
+  {
+    label: "Manual Reference",
+    value: "MANUAL_REFERENCE",
+    provider: "MANUAL",
+    accountType: "MANUAL_REFERENCE"
+  }
+];
+
+
 
 
 
@@ -399,6 +605,70 @@ function getRouteDropoffLabel(route?: RouteItem | null) {
 
 
 
+function getReceivingMethodConfig(method: ReceivingMethod) {
+  return RECEIVING_METHOD_OPTIONS.find(
+    (option) => option.value === method
+  ) || RECEIVING_METHOD_OPTIONS[0];
+}
+
+function getPaymentAccountName(account: OperatorPaymentAccount) {
+  return (
+    account.accountName ||
+    account.bankName ||
+    account.provider ||
+    "Payment receiving account"
+  );
+}
+
+function getPaymentAccountRawIdentifier(account: OperatorPaymentAccount) {
+  return (
+    account.merchantCode ||
+    account.phoneNumber ||
+    account.bankAccountNo ||
+    account.subMerchantId ||
+    account.manualReference ||
+    ""
+  );
+}
+
+function maskPaymentIdentifier(value?: string | null) {
+  if (!value) {
+    return "Not configured";
+  }
+
+  const cleaned = value.replace(/\s+/g, "");
+
+  if (cleaned.length <= 4) {
+    return "*".repeat(cleaned.length);
+  }
+
+  return `${"*".repeat(Math.max(4, cleaned.length - 4))}${cleaned.slice(-4)}`;
+}
+
+function getPaymentAccountIdentifier(account: OperatorPaymentAccount) {
+  const masked = maskPaymentIdentifier(
+    getPaymentAccountRawIdentifier(account)
+  );
+
+  if (account.accountType === "MOMO_PHONE") {
+    return `Phone ${masked}`;
+  }
+
+  if (account.accountType === "MOMO_MERCHANT_CODE") {
+    return `Merchant code ${masked}`;
+  }
+
+  if (account.accountType === "BANK_ACCOUNT") {
+    return `${account.bankName || "Bank"} account ${masked}`;
+  }
+
+  if (account.accountType === "PROVIDER_SUB_MERCHANT") {
+    return `Sub-merchant ${masked}`;
+  }
+
+  return `Reference ${masked}`;
+}
+
 
 
 
@@ -450,6 +720,61 @@ function getDriverStatusLabel(driver: DriverUser) {
   return "Active for this operator";
 }
 
+
+function getOperatorCommissionInvoiceStatusClass(
+  status: OperatorCommissionInvoiceStatus
+) {
+  if (status === "PAID") {
+    return "bg-emerald-900 text-emerald-100";
+  }
+
+  if (status === "OVERDUE") {
+    return "bg-red-900 text-red-100";
+  }
+
+  if (status === "PARTIALLY_PAID") {
+    return "bg-blue-900 text-blue-100";
+  }
+
+  if (status === "CANCELLED") {
+    return "bg-slate-800 text-slate-400";
+  }
+
+  return "bg-amber-900 text-amber-100";
+}
+
+
+
+function getOperatorCommissionInvoiceStatusLabel(
+  status: OperatorCommissionInvoiceStatus
+) {
+  if (status === "PARTIALLY_PAID") {
+    return "PARTIALLY PAID";
+  }
+
+  if (status === "ISSUED" || status === "SENT") {
+    return "OUTSTANDING";
+  }
+
+  return status;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function getDriverStatusClass(driver: DriverUser) {
   if (driver.userIsActive === false) {
     return "bg-red-900 text-red-100";
@@ -489,6 +814,59 @@ export default function OperatorPortalPage() {
   const [routes, setRoutes] = useState<RouteItem[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [settlement, setSettlement] = useState<SettlementResponse | null>(null);
+
+
+  const [settlementView, setSettlementView] =
+    useState<DashboardView>("MONTHLY");
+
+  const [settlementFromDate, setSettlementFromDate] = useState(
+    () => getDateRangeForView("MONTHLY").from
+  );
+
+  const [settlementToDate, setSettlementToDate] = useState(
+    () => getDateRangeForView("MONTHLY").to
+  );
+
+  const [settlementLoading, setSettlementLoading] =
+    useState(false);
+
+
+  const [
+    operatorCommissionInvoices,
+    setOperatorCommissionInvoices
+  ] = useState<OperatorCommissionInvoice[]>([]);
+
+  const [
+    selectedOperatorCommissionInvoice,
+    setSelectedOperatorCommissionInvoice
+  ] = useState<OperatorCommissionInvoiceDetail | null>(null);
+
+  const [
+    operatorCommissionInvoicesLoading,
+    setOperatorCommissionInvoicesLoading
+  ] = useState(false);
+
+  const [
+    operatorCommissionInvoiceDetailLoading,
+    setOperatorCommissionInvoiceDetailLoading
+  ] = useState(false);
+
+  const [
+    operatorCommissionInvoiceFilter,
+    setOperatorCommissionInvoiceFilter
+  ] = useState("");
+
+  const [
+    operatorCommissionInvoiceStatusFilter,
+    setOperatorCommissionInvoiceStatusFilter
+  ] = useState("");
+
+
+  const [
+    downloadingOperatorInvoiceId,
+    setDownloadingOperatorInvoiceId
+  ] = useState<string | null>(null);
+
 
   const [drivers, setDrivers] = useState<DriverUser[]>([]);
   const [driverInvitations, setDriverInvitations] = useState<
@@ -536,19 +914,40 @@ export default function OperatorPortalPage() {
 
 const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
 
-  const [paymentAccounts, setPaymentAccounts] = useState<OperatorPaymentAccount[]>([]);
-  const [paymentAccountForm, setPaymentAccountForm] = useState({
-    provider: "MOCK",
-    accountType: "MOMO_PHONE",
-    accountName: "",
-    phoneNumber: "",
-    merchantCode: "",
-    bankName: "",
-    bankAccountNo: "",
-    subMerchantId: "",
-    manualReference: "",
-    isDefault: true
-  });
+const [paymentAccounts, setPaymentAccounts] = useState<OperatorPaymentAccount[]>([]);
+
+const [paymentAccountForm, setPaymentAccountForm] = useState({
+  receivingMethod: "MTN_MOMO_PHONE" as ReceivingMethod,
+  accountName: "",
+  phoneNumber: "",
+  merchantCode: "",
+  bankName: "",
+  bankAccountNo: "",
+  subMerchantId: "",
+  manualReference: ""
+});
+
+const [
+  publishTripModalOpen,
+  setPublishTripModalOpen
+] = useState(false);
+
+const [
+  publishPaymentConfirmed,
+  setPublishPaymentConfirmed
+] = useState(false);
+
+const [
+  publishPaymentAccount,
+  setPublishPaymentAccount
+] = useState<OperatorPaymentAccount | null>(null);
+
+const [
+  pendingTripPayload,
+  setPendingTripPayload
+] = useState<CreateTripPayload | null>(null);
+
+const [publishingTrip, setPublishingTrip] = useState(false);
 
   const [busForm, setBusForm] = useState({
     plateNumber: "TEST-789-C",
@@ -600,6 +999,16 @@ const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
   const isTripStaff = user?.role === "TRIP_STAFF";
   const isOperatorAdmin = user?.role === "OPERATOR_ADMIN";
   const canSeeSensitiveOperatorTabs = isOperatorAdmin;
+
+  const currentSetPaymentAccount = useMemo(() => {
+    return (
+      paymentAccounts.find(
+        (account) => account.isActive && account.isDefault
+      ) || null
+    );
+  }, [paymentAccounts]);
+
+  const paymentAccountReady = currentSetPaymentAccount !== null;
 
   const operatorBuses = useMemo(
     () => buses.filter((bus) => bus.operatorId === user?.operatorId),
@@ -726,6 +1135,46 @@ const [submittingStopRequest, setSubmittingStopRequest] = useState(false);
   }, [dateFilteredOperatorTrips]);
 
 
+
+
+useEffect(() => {
+  if (
+    token &&
+    user?.role === "OPERATOR_ADMIN" &&
+    activeTab === "SETTLEMENT"
+  ) {
+    loadOperatorCommissionInvoices(token);
+  }
+}, [token, user?.role, activeTab]); 
+
+
+
+useEffect(() => {
+  if (
+    !token ||
+    !user?.operatorId ||
+    user.role !== "OPERATOR_ADMIN" ||
+    activeTab !== "SETTLEMENT"
+  ) {
+    return;
+  }
+
+  loadSettlement(
+    token,
+    user.operatorId,
+    settlementFromDate,
+    settlementToDate
+  );
+}, [
+  token,
+  user?.operatorId,
+  user?.role,
+  activeTab,
+  settlementFromDate,
+  settlementToDate
+]);
+
+
 useEffect(() => {
   restoreSession();
 }, []);
@@ -765,6 +1214,7 @@ useEffect(() => {
   if (!message && !error) {
     return;
   }
+ 
 
   const timeout = window.setTimeout(() => {
     setMessage("");
@@ -863,23 +1313,6 @@ const filteredUpcomingOperatorTrips = useMemo(() => {
   });
 }, [upcomingOperatorTrips, tripFilter, tripStatusFilter]);
 
-// const filteredDrivers = useMemo(() => {
-//   const search = driverFilter.trim().toLowerCase();
-
-//   if (!search) return drivers;
-
-//   return drivers.filter((driver) => {
-//     return [
-//       driver.fullName || "",
-//       driver.email || "",
-//       driver.phoneNumber || "",
-//       getDriverStatusLabel(driver)
-//     ]
-//       .join(" ")
-//       .toLowerCase()
-//       .includes(search);
-//   });
-// }, [drivers, driverFilter]);
 
 
 
@@ -910,6 +1343,131 @@ const filteredDrivers = useMemo(() => {
 
   return result;
 }, [drivers, driverFilter]);
+
+
+
+
+const filteredOperatorCommissionInvoices =
+  useMemo(() => {
+    const search =
+      operatorCommissionInvoiceFilter
+        .trim()
+        .toLowerCase();
+
+    return operatorCommissionInvoices.filter(
+      (invoice) => {
+        const matchesStatus =
+          !operatorCommissionInvoiceStatusFilter ||
+          invoice.status ===
+            operatorCommissionInvoiceStatusFilter;
+
+        const matchesSearch =
+          !search ||
+          [
+            invoice.invoiceNumber,
+            invoice.periodType,
+            invoice.status,
+            invoice.periodStart,
+            invoice.periodEnd,
+            invoice.dueDate || "",
+            String(invoice.grossSalesRwf),
+            String(invoice.commissionAmountRwf),
+            String(invoice.amountPaidRwf),
+            String(invoice.outstandingAmountRwf)
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(search);
+
+        return matchesStatus && matchesSearch;
+      }
+    );
+  }, [
+    operatorCommissionInvoices,
+    operatorCommissionInvoiceFilter,
+    operatorCommissionInvoiceStatusFilter
+  ]);
+  
+
+  
+const outstandingOperatorCommissionInvoices =
+  useMemo(() => {
+    return operatorCommissionInvoices.filter(
+      (invoice) =>
+        [
+          "ISSUED",
+          "SENT",
+          "PARTIALLY_PAID",
+          "OVERDUE"
+        ].includes(invoice.status) &&
+        invoice.outstandingAmountRwf > 0
+    );
+  }, [operatorCommissionInvoices]);
+
+
+const latestOutstandingCommissionInvoice =
+  useMemo(() => {
+    return (
+      [...outstandingOperatorCommissionInvoices].sort(
+        (a, b) =>
+          new Date(
+            b.issuedAt || b.createdAt
+          ).getTime() -
+          new Date(
+            a.issuedAt || a.createdAt
+          ).getTime()
+      )[0] || null
+    );
+  }, [outstandingOperatorCommissionInvoices]);
+
+
+
+
+const operatorCommissionInvoiceTotals =
+  useMemo(() => {
+    return operatorCommissionInvoices.reduce(
+      (totals, invoice) => {
+        totals.totalCommissionRwf +=
+          invoice.commissionAmountRwf;
+
+        totals.totalPaidRwf +=
+          invoice.amountPaidRwf;
+
+        totals.totalOutstandingRwf +=
+          invoice.outstandingAmountRwf;
+
+        if (invoice.status === "OVERDUE") {
+          totals.overdueCount += 1;
+        }
+
+        return totals;
+      },
+      {
+        totalCommissionRwf: 0,
+        totalPaidRwf: 0,
+        totalOutstandingRwf: 0,
+        overdueCount: 0
+      }
+    );
+  }, [operatorCommissionInvoices]);
+
+
+
+
+
+
+function changeSettlementView(view: DashboardView) {
+  setSettlementView(view);
+
+  if (view !== "CUSTOM") {
+    const range = getDateRangeForView(view);
+
+    setSettlementFromDate(range.from);
+    setSettlementToDate(range.to);
+  }
+}
+
+
   
 function changeDashboardView(view: DashboardView) {
   setDashboardView(view);
@@ -972,8 +1530,12 @@ function changeDashboardView(view: DashboardView) {
   }
 
 
-  async function loadPaymentAccounts(accessToken = token) {
-    if (!accessToken) return;
+  async function loadPaymentAccounts(
+    accessToken = token
+  ): Promise<OperatorPaymentAccount[]> {
+    if (!accessToken) {
+      return [];
+    }
 
     const accounts = await requestJson<OperatorPaymentAccount[]>(
       "/api/payments/operator/accounts",
@@ -981,82 +1543,184 @@ function changeDashboardView(view: DashboardView) {
       accessToken
     );
 
-    setPaymentAccounts(accounts);
+    const safeAccounts = Array.isArray(accounts) ? accounts : [];
+
+    setPaymentAccounts(safeAccounts);
+
+    return safeAccounts;
   }
 
-  async function createPaymentAccount() {
+  async function saveAndSetPaymentAccount() {
     if (!token) return;
+
+    if (user?.role !== "OPERATOR_ADMIN") {
+      setError("Only an operator admin can set the receiving account.");
+      return;
+    }
+
+    const selectedMethod = getReceivingMethodConfig(
+      paymentAccountForm.receivingMethod
+    );
+
+    const accountName = paymentAccountForm.accountName.trim();
+
+    if (!accountName) {
+      setError("Enter the registered account name.");
+      return;
+    }
+
+    if (
+      selectedMethod.accountType === "MOMO_PHONE" &&
+      !paymentAccountForm.phoneNumber.trim()
+    ) {
+      setError("Enter the receiving phone number.");
+      return;
+    }
+
+    if (
+      selectedMethod.accountType === "MOMO_MERCHANT_CODE" &&
+      !paymentAccountForm.merchantCode.trim()
+    ) {
+      setError("Enter the merchant code.");
+      return;
+    }
+
+    if (
+      selectedMethod.accountType === "BANK_ACCOUNT" &&
+      (!paymentAccountForm.bankName.trim() ||
+        !paymentAccountForm.bankAccountNo.trim())
+    ) {
+      setError("Enter the bank name and bank account number.");
+      return;
+    }
+
+    if (
+      selectedMethod.accountType === "PROVIDER_SUB_MERCHANT" &&
+      !paymentAccountForm.subMerchantId.trim()
+    ) {
+      setError("Enter the provider sub-merchant ID.");
+      return;
+    }
+
+    if (
+      selectedMethod.accountType === "MANUAL_REFERENCE" &&
+      !paymentAccountForm.manualReference.trim()
+    ) {
+      setError("Enter the manual receiving reference.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Confirm this as the current receiving account for passenger payments?"
+    );
+
+    if (!confirmed) return;
 
     setLoading(true);
     setError("");
     setMessage("");
 
     try {
-      await requestJson<OperatorPaymentAccount>(
+      const savedAccount = await requestJson<OperatorPaymentAccount>(
         "/api/payments/operator/accounts",
         {
           method: "POST",
           body: JSON.stringify({
-            provider: paymentAccountForm.provider,
-            accountType: paymentAccountForm.accountType,
-            accountName: paymentAccountForm.accountName || undefined,
-            phoneNumber: paymentAccountForm.phoneNumber || undefined,
-            merchantCode: paymentAccountForm.merchantCode || undefined,
-            bankName: paymentAccountForm.bankName || undefined,
-            bankAccountNo: paymentAccountForm.bankAccountNo || undefined,
-            subMerchantId: paymentAccountForm.subMerchantId || undefined,
-            manualReference: paymentAccountForm.manualReference || undefined,
-            isDefault: paymentAccountForm.isDefault
+            provider: selectedMethod.provider,
+            accountType: selectedMethod.accountType,
+            accountName,
+            phoneNumber:
+              paymentAccountForm.phoneNumber.trim() || undefined,
+            merchantCode:
+              paymentAccountForm.merchantCode.trim() || undefined,
+            bankName:
+              paymentAccountForm.bankName.trim() || undefined,
+            bankAccountNo:
+              paymentAccountForm.bankAccountNo.trim() || undefined,
+            subMerchantId:
+              paymentAccountForm.subMerchantId.trim() || undefined,
+            manualReference:
+              paymentAccountForm.manualReference.trim() || undefined,
+            isDefault: true
           })
         },
         token
       );
 
-      setMessage("Payment receiving account saved successfully.");
-      setPaymentAccountForm({
-        provider: "MOCK",
-        accountType: "MOMO_PHONE",
-        accountName: "",
-        phoneNumber: "",
-        merchantCode: "",
-        bankName: "",
-        bankAccountNo: "",
-        subMerchantId: "",
-        manualReference: "",
-        isDefault: true
-      });
-    
-      await loadPaymentAccounts(token);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save payment account.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function setDefaultPaymentAccount(accountId: string) {
-    if (!token) return;
-
-    setLoading(true);
-    setError("");
-    setMessage("");
-
-    try {
       await requestJson<OperatorPaymentAccount>(
-        `/api/payments/operator/accounts/${accountId}/default`,
+        `/api/payments/operator/accounts/${savedAccount.id}/default`,
         {
           method: "PATCH"
         },
         token
       );
 
-      setMessage("Default payment receiving account updated.");
+      setMessage("Payment receiving account confirmed and set.");
+
+      setPaymentAccountForm({
+        receivingMethod: "MTN_MOMO_PHONE",
+        accountName: "",
+        phoneNumber: "",
+        merchantCode: "",
+        bankName: "",
+        bankAccountNo: "",
+        subMerchantId: "",
+        manualReference: ""
+      });
+
       await loadPaymentAccounts(token);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to update default payment account."
+          : "Failed to set payment receiving account."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function setDefaultPaymentAccount(account: OperatorPaymentAccount) {
+    if (!token) return;
+
+    if (user?.role !== "OPERATOR_ADMIN") {
+      setError("Only an operator admin can choose the receiving account.");
+      return;
+    }
+
+    if (!account.isActive) {
+      setError("This account is not active.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Use ${getPaymentAccountName(account)} — ${getPaymentAccountIdentifier(
+        account
+      )} as the current receiving account?`
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson<OperatorPaymentAccount>(
+        `/api/payments/operator/accounts/${account.id}/default`,
+        {
+          method: "PATCH"
+        },
+        token
+      );
+
+      setMessage("Current payment receiving account updated.");
+      await loadPaymentAccounts(token);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update payment receiving account."
       );
     } finally {
       setLoading(false);
@@ -1222,16 +1886,17 @@ function changeDashboardView(view: DashboardView) {
         setSettlement(null);
         setDrivers([]);
         setDriverInvitations([]);
+        setOperatorCommissionInvoices([]);
+        setSelectedOperatorCommissionInvoice(null);
         return;
       }
 
-      const settlementData = await requestJson<SettlementResponse>(
-        `/api/operators/${operatorId}/settlement`,
-        undefined,
-        accessToken
+      await loadSettlement(
+        accessToken,
+        operatorId,
+        settlementFromDate,
+        settlementToDate
       );
-
-      setSettlement(settlementData);
 
       await Promise.all([
         loadDrivers(accessToken),
@@ -1257,6 +1922,49 @@ function changeDashboardView(view: DashboardView) {
       setLoading(false);
     }
   }
+
+
+  async function loadSettlement(
+    accessToken = token,
+    operatorId = user?.operatorId || "",
+    from = settlementFromDate,
+    to = settlementToDate
+  ) {
+    if (!accessToken || !operatorId || !from || !to) {
+      return;
+    }
+
+    setSettlementLoading(true);
+
+    try {
+      const query = new URLSearchParams({
+        from,
+        to
+      });
+
+      const result = await requestJson<SettlementResponse>(
+        `/api/operators/${operatorId}/settlement?${query.toString()}`,
+        undefined,
+        accessToken
+      );
+
+      setSettlement(result);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load settlement information."
+      );
+    } finally {
+      setSettlementLoading(false);
+    }
+  }
+
+
+
+
+
+
 
   async function changePassword() {
     if (!token) return;
@@ -1653,32 +2361,32 @@ function changeDashboardView(view: DashboardView) {
 
 
 
-  async function createTrip() {
+  function buildTripPayload(): CreateTripPayload | null {
     if (!user?.operatorId) {
       setError("Operator account is not linked to an operator.");
-      return;
+      return null;
     }
 
     if (!tripForm.routeId || !tripForm.busId) {
-      setError("Create/select a route and bus before creating a trip.");
-      return;
+      setError("Create or select a route and bus before publishing a trip.");
+      return null;
     }
 
     if (!tripForm.departureDate || !tripForm.departureTime) {
       setError("Choose a departure date and departure time.");
-      return;
+      return null;
     }
 
     if (!selectedTripRoute) {
-      setError("Select a route before creating a trip.");
-      return;
+      setError("Select a route before publishing.");
+      return null;
     }
 
     const price = selectedTripRoute.basePriceRwf;
 
     if (!Number.isFinite(price) || price <= 0) {
       setError("Selected route does not have a valid base price.");
-      return;
+      return null;
     }
 
     const seatsToSell = tripForm.capacity.trim()
@@ -1687,50 +2395,128 @@ function changeDashboardView(view: DashboardView) {
 
     if (!Number.isFinite(seatsToSell) || seatsToSell <= 0) {
       setError("Seats to sell must be a valid number greater than zero.");
-      return;
+      return null;
     }
 
     if (selectedTripBus && seatsToSell > selectedTripBus.capacity) {
       setError(
         `Seats to sell cannot exceed bus capacity of ${selectedTripBus.capacity}.`
       );
+      return null;
+    }
+
+    const departureTimeIso = combineDateAndTimeToIso(
+      tripForm.departureDate,
+      tripForm.departureTime
+    );
+
+    if (new Date(departureTimeIso).getTime() <= Date.now()) {
+      setError("Departure time must be in the future.");
+      return null;
+    }
+
+    const bookingClosesAtIso = subtractMinutesFromIso(
+      departureTimeIso,
+      Number(tripForm.bookingClosesMinutesBefore)
+    );
+
+    return {
+      operatorId: user.operatorId,
+      routeId: tripForm.routeId,
+      busId: tripForm.busId,
+      departureTime: departureTimeIso,
+      bookingClosesAt: bookingClosesAtIso,
+      priceRwf: price,
+      capacity: seatsToSell
+    };
+  }
+
+  async function openPublishTripModal() {
+    if (!token) {
+      setError("Login required.");
       return;
     }
 
-    setLoading(true);
+    setError("");
+    setMessage("");
+
+    const payload = buildTripPayload();
+
+    if (!payload) return;
+
+    try {
+      const accounts = await loadPaymentAccounts(token);
+
+      const currentAccount =
+        accounts.find(
+          (account) => account.isActive && account.isDefault
+        ) || null;
+
+      if (!currentAccount) {
+        setError(
+          user?.role === "TRIP_STAFF"
+            ? "This trip cannot be published because no receiving account is set. Contact your operator admin."
+            : "This trip cannot be published because no receiving account is set. Open Account and set where passenger payments will be received."
+        );
+        return;
+      }
+
+      setPendingTripPayload(payload);
+      setPublishPaymentAccount(currentAccount);
+      setPublishPaymentConfirmed(false);
+      setPublishTripModalOpen(true);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not check the receiving account."
+      );
+    }
+  }
+
+  async function confirmPublishTrip() {
+    if (!token || !pendingTripPayload || !publishPaymentAccount) {
+      return;
+    }
+
+    if (!publishPaymentConfirmed) {
+      setError("Confirm that you reviewed the receiving account.");
+      return;
+    }
+
+    setPublishingTrip(true);
     setError("");
     setMessage("");
 
     try {
-      const departureTimeIso = combineDateAndTimeToIso(
-        tripForm.departureDate,
-        tripForm.departureTime
-      );
+      const accounts = await loadPaymentAccounts(token);
 
-      const bookingClosesAtIso = subtractMinutesFromIso(
-        departureTimeIso,
-        Number(tripForm.bookingClosesMinutesBefore)
-      );
+      const currentAccount =
+        accounts.find(
+          (account) => account.isActive && account.isDefault
+        ) || null;
 
-      if (new Date(departureTimeIso).getTime() <= Date.now()) {
-        setError("Departure time must be in the future.");
-        return;
+      if (!currentAccount) {
+        throw new Error(
+          "No receiving account is currently set. Review the Account section before publishing."
+        );
+      }
+
+      if (currentAccount.id !== publishPaymentAccount.id) {
+        setPublishPaymentAccount(currentAccount);
+        setPublishPaymentConfirmed(false);
+
+        throw new Error(
+          "The receiving account changed. Review the current account before publishing."
+        );
       }
 
       await requestJson("/api/trips", {
         method: "POST",
-        body: JSON.stringify({
-          operatorId: user.operatorId,
-          routeId: tripForm.routeId,
-          busId: tripForm.busId,
-          departureTime: departureTimeIso,
-          bookingClosesAt: bookingClosesAtIso,
-          priceRwf: price,
-          capacity: seatsToSell
-        })
+        body: JSON.stringify(pendingTripPayload)
       });
 
-      setMessage("Trip created successfully and is now searchable by passengers.");
+      setMessage("Trip published successfully and is now searchable by passengers.");
 
       setTripForm({
         routeId: "",
@@ -1741,11 +2527,18 @@ function changeDashboardView(view: DashboardView) {
         bookingClosesMinutesBefore: "30"
       });
 
+      setPublishTripModalOpen(false);
+      setPendingTripPayload(null);
+      setPublishPaymentAccount(null);
+      setPublishPaymentConfirmed(false);
+
       await loadDashboard(token, user?.operatorId || "", user?.role || "");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create trip");
+      setError(
+        err instanceof Error ? err.message : "Failed to publish trip."
+      );
     } finally {
-      setLoading(false);
+      setPublishingTrip(false);
     }
   }
 
@@ -1870,6 +2663,7 @@ function changeDashboardView(view: DashboardView) {
     }
   }
 
+
   async function loadDriverInvitations(accessToken = token) {
     if (!accessToken) return;
 
@@ -1887,6 +2681,159 @@ function changeDashboardView(view: DashboardView) {
       );
     }
   }
+
+
+  async function loadOperatorCommissionInvoices(
+    accessToken = token
+  ) {
+    if (!accessToken) return;
+
+    setOperatorCommissionInvoicesLoading(true);
+
+    try {
+      const result =
+        await requestJson<OperatorCommissionInvoice[]>(
+          "/api/operators/me/commission-invoices",
+          undefined,
+          accessToken
+        );
+
+      setOperatorCommissionInvoices(
+        Array.isArray(result) ? result : []
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load commission invoices."
+      );
+    } finally {
+      setOperatorCommissionInvoicesLoading(false);
+    }
+  }
+
+
+  async function openOperatorCommissionInvoice(
+    invoiceId: string,
+    accessToken = token
+  ) {
+    if (!accessToken) return;
+
+    if (
+      selectedOperatorCommissionInvoice?.id ===
+      invoiceId
+    ) {
+      setSelectedOperatorCommissionInvoice(null);
+      return;
+    }
+
+    setOperatorCommissionInvoiceDetailLoading(true);
+    setError("");
+
+    try {
+      const result =
+        await requestJson<OperatorCommissionInvoiceDetail>(
+          `/api/operators/me/commission-invoices/${invoiceId}`,
+          undefined,
+          accessToken
+        );
+
+      setSelectedOperatorCommissionInvoice(result);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load invoice details."
+      );
+    } finally {
+      setOperatorCommissionInvoiceDetailLoading(false);
+    }
+   }
+
+
+  async function downloadOperatorCommissionInvoicePdf(
+    invoice: OperatorCommissionInvoice
+  ) {
+    if (!token) {
+      setError("Login required.");
+      return;
+    }
+
+    setDownloadingOperatorInvoiceId(invoice.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/operators/me/commission-invoices/${invoice.id}/pdf`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      if (!response.ok) {
+        let message = "Could not download the commission invoice.";
+
+        try {
+          const data = await response.json();
+
+          if (Array.isArray(data?.message)) {
+            message = data.message.join(", ");
+          } else if (typeof data?.message === "string") {
+            message = data.message;
+          }
+        } catch {
+          // Keep the fallback message.
+        }
+
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+
+      link.href = objectUrl;
+      link.download = `${invoice.invoiceNumber}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(objectUrl);
+      }, 1000);
+
+      setMessage(
+        `Invoice ${invoice.invoiceNumber} downloaded successfully.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not download the commission invoice."
+      );
+    } finally {
+      setDownloadingOperatorInvoiceId(null);
+    }
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   async function createDriverInvitation() {
     if (!token) return;
@@ -2310,6 +3257,132 @@ function changeDashboardView(view: DashboardView) {
             </div>
           </div>
         )}
+
+
+
+
+
+
+
+        {publishTripModalOpen &&
+          publishPaymentAccount &&
+          pendingTripPayload && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4">
+              <div className="w-full max-w-xl rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.25em] text-blue-300">
+                      Confirm Trip Publication
+                    </p>
+
+                    <h2 className="mt-2 text-2xl font-black text-white">
+                      Review receiving account
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={publishingTrip}
+                    onClick={() => {
+                      setPublishTripModalOpen(false);
+                      setPendingTripPayload(null);
+                      setPublishPaymentAccount(null);
+                      setPublishPaymentConfirmed(false);
+                    }}
+                    className="rounded-xl bg-slate-800 px-3 py-2 font-black text-white hover:bg-slate-700 disabled:opacity-60"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="mt-5 rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-black uppercase text-slate-500">
+                    Trip
+                  </p>
+
+                  <p className="mt-2 font-black text-white">
+                    {getRouteOriginLabel(selectedTripRoute)} →{" "}
+                    {getRouteDestinationLabel(selectedTripRoute)}
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-400">
+                    Departure: {formatDate(pendingTripPayload.departureTime)}
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-400">
+                    Bus: {selectedTripBus?.plateNumber || "N/A"}
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-emerald-300">
+                    Price: {formatRwf(pendingTripPayload.priceRwf)}
+                  </p>
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-emerald-800 bg-emerald-950/40 p-4">
+                  <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
+                    Passenger payments will currently go to
+                  </p>
+
+                  <p className="mt-2 text-lg font-black text-white">
+                    {getPaymentAccountName(publishPaymentAccount)}
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-emerald-200">
+                    {publishPaymentAccount.provider}
+                  </p>
+
+                  <p className="mt-1 text-sm text-emerald-100">
+                    {getPaymentAccountIdentifier(publishPaymentAccount)}
+                  </p>
+
+                  <p className="mt-2 text-xs font-bold text-emerald-300">
+                    CURRENT RECEIVING ACCOUNT
+                  </p>
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-amber-800 bg-amber-950/30 p-4 text-sm text-amber-100">
+                  New passenger payments use the current receiving account. If the operator admin changes it later, payments created afterward will use the new account.
+                </div>
+
+                <label className="mt-5 flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <input
+                    type="checkbox"
+                    checked={publishPaymentConfirmed}
+                    onChange={(event) =>
+                      setPublishPaymentConfirmed(event.target.checked)
+                    }
+                    className="mt-1"
+                  />
+
+                  <span className="text-sm font-semibold text-slate-300">
+                    I have reviewed where passenger payments will be received and confirm this trip can be published.
+                  </span>
+                </label>
+
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Button
+                    onClick={confirmPublishTrip}
+                    disabled={publishingTrip || !publishPaymentConfirmed}
+                  >
+                    {publishingTrip ? "Publishing..." : "Confirm & Publish Trip"}
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    disabled={publishingTrip}
+                    onClick={() => {
+                      setPublishTripModalOpen(false);
+                      setPendingTripPayload(null);
+                      setPublishPaymentAccount(null);
+                      setPublishPaymentConfirmed(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
 
 
 
@@ -2827,23 +3900,50 @@ function changeDashboardView(view: DashboardView) {
                 </div>
 
                 <div className="mt-4">
-                  <Button onClick={createTrip} disabled={loading}>
-                    Publish Trip
+                  <Button
+                    onClick={openPublishTripModal}
+                    disabled={loading || publishingTrip || !paymentAccountReady}
+                  >
+                    {publishingTrip ? "Publishing..." : "Review & Publish Trip"}
                   </Button>
                 </div>
               </Panel>
 
 
-              {paymentAccounts.length > 0 && (
-                <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-4 text-sm font-semibold text-emerald-100">
-                  Passenger payments are configured to go directly to:{" "}
-                  <span className="font-black">
-                    {paymentAccounts.find((account) => account.isDefault)?.accountName ||
-                      paymentAccounts.find((account) => account.isDefault)?.phoneNumber ||
-                      paymentAccounts[0]?.accountName ||
-                      paymentAccounts[0]?.phoneNumber ||
-                      "operator receiving account"}
-                  </span>
+              {currentSetPaymentAccount ? (
+                <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-4">
+                  <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
+                    Current Payment Destination
+                  </p>
+
+                  <p className="mt-2 font-black text-emerald-100">
+                    {getPaymentAccountName(currentSetPaymentAccount)}
+                  </p>
+
+                  <p className="mt-1 text-sm font-semibold text-emerald-200">
+                    {currentSetPaymentAccount.provider} ·{" "}
+                    {getPaymentAccountIdentifier(currentSetPaymentAccount)}
+                  </p>
+
+                  <p className="mt-2 text-xs text-emerald-300/80">
+                    This account will be shown again before publishing.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4">
+                  <p className="font-black text-red-200">
+                    Trip publishing is blocked
+                  </p>
+
+                  <p className="mt-2 text-sm font-semibold text-red-300">
+                    No payment receiving account is currently set.
+                  </p>
+
+                  <p className="mt-2 text-xs text-red-300/80">
+                    {isTripStaff
+                      ? "Contact your operator admin."
+                      : "Open Account and set where passenger payments will be received."}
+                  </p>
                 </div>
               )}
 
@@ -3158,38 +4258,792 @@ function changeDashboardView(view: DashboardView) {
         )}
 
         {activeTab === "SETTLEMENT" && settlement && (
-          <Panel title="Settlement Reconciliation & Invoices">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
-                <p className="text-xs font-semibold text-slate-400">
-                  Passenger Document Volume
+          <div className="space-y-6">
+
+            {/* OUTSTANDING INVOICE BANNER */}
+            {latestOutstandingCommissionInvoice && (
+              <div
+                className={`rounded-3xl border p-5 shadow-xl ${
+                  latestOutstandingCommissionInvoice.status ===
+                  "OVERDUE"
+                    ? "border-red-800 bg-red-950/40"
+                    : "border-amber-800 bg-amber-950/30"
+                }`}
+              >
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <p
+                      className={`text-xs font-black uppercase tracking-[0.25em] ${
+                        latestOutstandingCommissionInvoice.status ===
+                        "OVERDUE"
+                          ? "text-red-300"
+                          : "text-amber-300"
+                      }`}
+                    >
+                      {latestOutstandingCommissionInvoice.status ===
+                      "OVERDUE"
+                        ? "Overdue Commission Invoice"
+                        : "Commission Outstanding"}
+                    </p>
+
+                    <h2 className="mt-2 text-2xl font-black text-white">
+                      {formatRwf(
+                        latestOutstandingCommissionInvoice
+                          .outstandingAmountRwf
+                      )}{" "}
+                      owed to K-BUS
+                    </h2>
+
+                    <p className="mt-2 text-sm text-slate-300">
+                      Invoice{" "}
+                      <span className="font-black">
+                        {
+                          latestOutstandingCommissionInvoice
+                            .invoiceNumber
+                        }
+                      </span>
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                      Period:{" "}
+                      {formatDate(
+                        latestOutstandingCommissionInvoice
+                          .periodStart
+                      )}{" "}
+                      →{" "}
+                      {formatDate(
+                        latestOutstandingCommissionInvoice
+                          .periodEnd
+                      )}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                      Due:{" "}
+                      {latestOutstandingCommissionInvoice
+                        .dueDate
+                        ? formatDate(
+                            latestOutstandingCommissionInvoice
+                              .dueDate
+                          )
+                        : "No due date"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      onClick={() =>
+                        openOperatorCommissionInvoice(
+                          latestOutstandingCommissionInvoice.id
+                        )
+                      }
+                    >
+                      View Invoice
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        downloadOperatorCommissionInvoicePdf(
+                          latestOutstandingCommissionInvoice
+                        )
+                      }
+                      disabled={
+                        downloadingOperatorInvoiceId ===
+                        latestOutstandingCommissionInvoice.id
+                      }
+                    >
+                      {downloadingOperatorInvoiceId ===
+                      latestOutstandingCommissionInvoice.id
+                        ? "Downloading..."
+                        : "Download PDF"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* FINANCIAL SUMMARY */}
+            <Panel title="Sales & Settlement Performance">
+              <p className="mb-5 text-sm text-slate-400">
+                Sales received by your operator, K-BUS
+                commission owed, and your remaining net
+                earnings.
+              </p>
+
+
+              <div className="mb-5 rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                  <div>
+                    <p className="text-sm font-black text-slate-200">
+                      Sales Period
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      The sales, commission and net-earnings cards use this selected period.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        "DAILY",
+                        "WEEKLY",
+                        "MONTHLY",
+                        "CUSTOM"
+                      ] as DashboardView[]
+                    ).map((view) => (
+                      <button
+                        key={view}
+                        type="button"
+                        onClick={() => changeSettlementView(view)}
+                        className={`rounded-xl px-4 py-2 text-xs font-black ${
+                          settlementView === view
+                            ? "bg-blue-600 text-white"
+                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        }`}
+                      >
+                        {view === "DAILY"
+                          ? "Daily"
+                          : view === "WEEKLY"
+                            ? "Weekly"
+                            : view === "MONTHLY"
+                              ? "Monthly"
+                              : "Custom"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {settlementView === "CUSTOM" && (
+                  <div className="mt-4 grid gap-3 md:grid-cols-2">
+                    <label>
+                      <span className="text-xs font-bold text-slate-400">
+                        From Date
+                      </span>
+
+                      <input
+                        type="date"
+                        value={settlementFromDate}
+                        onChange={(event) =>
+                          setSettlementFromDate(event.target.value)
+                        }
+                        className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                      />
+                    </label>
+
+                    <label>
+                      <span className="text-xs font-bold text-slate-400">
+                        To Date
+                      </span>
+
+                      <input
+                        type="date"
+                        value={settlementToDate}
+                        onChange={(event) =>
+                          setSettlementToDate(event.target.value)
+                        }
+                        className="mt-2 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-blue-500"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <p className="mt-4 text-xs font-semibold text-slate-500">
+                  Showing sales from {settlementFromDate} to {settlementToDate}
                 </p>
-                <p className="mt-1 text-2xl font-black text-slate-200">
-                  {settlement.summary.passengerReceiptCount} Receipts
+
+                {settlementLoading && (
+                  <p className="mt-2 text-xs font-bold text-blue-300">
+                    Refreshing settlement figures...
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Gross Ticket Sales
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-slate-200">
+                    {formatRwf(
+                      settlement.summary.grossTicketSalesRwf
+                    )}
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Passenger payments received
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-amber-900 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-amber-400">
+                    K-BUS Commission
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-amber-300">
+                    {formatRwf(
+                      settlement.summary
+                        .platformCommissionRwf
+                    )}
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Platform fee calculated on sales
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-emerald-900 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-emerald-400">
+                    Operator Net Earnings
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-emerald-300">
+                    {formatRwf(
+                      settlement.summary.operatorPayoutRwf
+                    )}
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Gross sales less K-BUS commission
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-red-900 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-red-400">
+                    Invoice Balance Due
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-red-300">
+                    {formatRwf(
+                      operatorCommissionInvoiceTotals
+                        .totalOutstandingRwf
+                    )}
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Outstanding issued invoices
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-blue-900 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-blue-400">
+                    Passenger Receipts
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-blue-300">
+                    {settlement.summary.passengerReceiptCount}
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Receipts generated during this period
+                  </p>
+                </div>
+              </div>
+
+
+              <div className="mt-6 border-t border-slate-800 pt-5">
+                <h3 className="font-black text-slate-200">
+                  Current Commission Account
+                </h3>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  These figures show the current invoice account and are not limited by the sales-period filter.
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
-                <p className="text-xs font-semibold text-slate-400">
-                  Platform System Invoices
-                </p>
-                <p className="mt-1 text-2xl font-black text-slate-200">
-                  {settlement.summary.platformInvoiceCount} Items
-                </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Commission Invoiced
+                  </p>
+
+                  <p className="mt-1 text-xl font-black text-slate-200">
+                    {formatRwf(
+                      operatorCommissionInvoiceTotals.totalCommissionRwf
+                    )}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Commission Paid
+                  </p>
+
+                  <p className="mt-1 text-xl font-black text-emerald-300">
+                    {formatRwf(
+                      operatorCommissionInvoiceTotals.totalPaidRwf
+                    )}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-red-900 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-red-400">
+                    Current Balance Due
+                  </p>
+
+                  <p className="mt-1 text-xl font-black text-red-300">
+                    {formatRwf(
+                      operatorCommissionInvoiceTotals.totalOutstandingRwf
+                    )}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Overdue Invoices
+                  </p>
+
+                  <p className="mt-1 text-xl font-black text-red-300">
+                    {operatorCommissionInvoiceTotals.overdueCount}
+                  </p>
+                </div>
+              </div>
+            </Panel>
+
+            {/* COMMISSION INVOICE HISTORY */}
+            <ListPanel title="Commission Invoices from K-BUS">
+              <p className="mb-4 text-sm text-slate-400">
+                These invoices are issued by K-BUS for
+                platform commission on successful ticket
+                sales.
+              </p>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field
+                  label="Filter Invoices"
+                  value={operatorCommissionInvoiceFilter}
+                  onChange={
+                    setOperatorCommissionInvoiceFilter
+                  }
+                  placeholder="Invoice number, date, period, status..."
+                />
+
+                <SelectField
+                  label="Invoice Status"
+                  value={
+                    operatorCommissionInvoiceStatusFilter
+                  }
+                  onChange={
+                    setOperatorCommissionInvoiceStatusFilter
+                  }
+                  options={[
+                    {
+                      label: "All statuses",
+                      value: ""
+                    },
+                    {
+                      label: "Outstanding",
+                      value: "ISSUED"
+                    },
+                    {
+                      label: "Partially Paid",
+                      value: "PARTIALLY_PAID"
+                    },
+                    {
+                      label: "Paid",
+                      value: "PAID"
+                    },
+                    {
+                      label: "Overdue",
+                      value: "OVERDUE"
+                    }
+                  ]}
+                />
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
-                <p className="text-xs font-semibold text-slate-400">
-                  Total Valid Fiscal Filings
-                </p>
-                <p className="mt-1 text-2xl font-black text-slate-200">
-                  {settlement.summary.fiscalDocumentCount} Certified
-                </p>
+              <div className="mt-5 space-y-4">
+                {operatorCommissionInvoicesLoading ? (
+                  <div className="rounded-2xl border border-slate-800 bg-slate-950 p-6 text-center text-slate-400">
+                    Loading commission invoices...
+                  </div>
+                ) : filteredOperatorCommissionInvoices.length ===
+                  0 ? (
+                  <EmptyText>
+                    No commission invoices match the current
+                    filter.
+                  </EmptyText>
+                ) : (
+                  filteredOperatorCommissionInvoices.map(
+                    (invoice) => (
+                      <div
+                        key={invoice.id}
+                        className="rounded-2xl border border-slate-800 bg-slate-950 p-4"
+                      >
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-black text-slate-100">
+                                {invoice.invoiceNumber}
+                              </p>
+
+                              <span
+                                className={`rounded-full px-3 py-1 text-[10px] font-black ${getOperatorCommissionInvoiceStatusClass(
+                                  invoice.status
+                                )}`}
+                              >
+                                {getOperatorCommissionInvoiceStatusLabel(
+                                  invoice.status
+                                )}
+                              </span>
+                            </div>
+
+                            <p className="mt-2 text-xs text-slate-400">
+                              {invoice.periodType} ·{" "}
+                              {formatDate(
+                                invoice.periodStart
+                              )}{" "}
+                              →{" "}
+                              {formatDate(invoice.periodEnd)}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                              Due:{" "}
+                              {invoice.dueDate
+                                ? formatDate(invoice.dueDate)
+                                : "N/A"}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                              Ticket records:{" "}
+                              {invoice.ticketCount}
+                            </p>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <div className="rounded-xl bg-slate-900 p-3">
+                              <p className="text-[10px] font-bold uppercase text-slate-500">
+                                Gross Sales
+                              </p>
+
+                              <p className="mt-1 font-black text-slate-200">
+                                {formatRwf(
+                                  invoice.grossSalesRwf
+                                )}
+                              </p>
+                            </div>
+
+                            <div className="rounded-xl bg-slate-900 p-3">
+                              <p className="text-[10px] font-bold uppercase text-slate-500">
+                                Commission
+                              </p>
+
+                              <p className="mt-1 font-black text-amber-300">
+                                {formatRwf(
+                                  invoice.commissionAmountRwf
+                                )}
+                              </p>
+                            </div>
+
+                            <div className="rounded-xl bg-slate-900 p-3">
+                              <p className="text-[10px] font-bold uppercase text-slate-500">
+                                Outstanding
+                              </p>
+
+                              <p className="mt-1 font-black text-red-300">
+                                {formatRwf(
+                                  invoice
+                                    .outstandingAmountRwf
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Button
+                            onClick={() =>
+                              openOperatorCommissionInvoice(invoice.id)
+                            }
+                          >
+                            {selectedOperatorCommissionInvoice?.id === invoice.id
+                              ? "Close Details"
+                              : "View Invoice Details"}
+                          </Button>
+
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              downloadOperatorCommissionInvoicePdf(invoice)
+                            }
+                            disabled={
+                              downloadingOperatorInvoiceId === invoice.id
+                            }
+                          >
+                            {downloadingOperatorInvoiceId === invoice.id
+                              ? "Downloading..."
+                              : "Download PDF"}
+                          </Button>
+                        </div>
+
+                        {selectedOperatorCommissionInvoice
+                          ?.id === invoice.id && (
+                          <div className="mt-5 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                            {operatorCommissionInvoiceDetailLoading ? (
+                              <p className="text-sm text-slate-400">
+                                Loading invoice details...
+                              </p>
+                            ) : (
+                              <>
+                                <div className="grid gap-4 sm:grid-cols-3">
+                                  <div className="rounded-xl bg-slate-950 p-3">
+                                    <p className="text-xs text-slate-500">
+                                      Amount Paid
+                                    </p>
+
+                                    <p className="mt-1 font-black text-emerald-300">
+                                      {formatRwf(
+                                        selectedOperatorCommissionInvoice
+                                          .amountPaidRwf
+                                      )}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl bg-slate-950 p-3">
+                                    <p className="text-xs text-slate-500">
+                                      Balance Due
+                                    </p>
+
+                                    <p className="mt-1 font-black text-red-300">
+                                      {formatRwf(
+                                        selectedOperatorCommissionInvoice
+                                          .outstandingAmountRwf
+                                      )}
+                                    </p>
+                                  </div>
+
+                                  <div className="rounded-xl bg-slate-950 p-3">
+                                    <p className="text-xs text-slate-500">
+                                      Commission Rate
+                                    </p>
+
+                                    <p className="mt-1 font-black text-slate-200">
+                                      {
+                                        selectedOperatorCommissionInvoice
+                                          .commissionRate
+                                      }
+                                      %
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {selectedOperatorCommissionInvoice
+                                  .notes && (
+                                  <div className="mt-4 rounded-xl bg-slate-950 p-3">
+                                    <p className="text-xs font-bold text-slate-500">
+                                      Invoice Note
+                                    </p>
+
+                                    <p className="mt-1 text-sm text-slate-300">
+                                      {
+                                        selectedOperatorCommissionInvoice
+                                          .notes
+                                      }
+                                    </p>
+                                  </div>
+                                )}
+
+                                <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-800">
+                                  <table className="w-full min-w-225 border-collapse text-left">
+                                    <thead className="bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
+                                      <tr>
+                                        <th className="px-4 py-3">
+                                          Booking
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Route
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Departure
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Bus
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Passengers
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Gross
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Commission
+                                        </th>
+                                        <th className="px-4 py-3">
+                                          Operator Net
+                                        </th>
+                                      </tr>
+                                    </thead>
+
+                                    <tbody>
+                                      {selectedOperatorCommissionInvoice.lines.map(
+                                        (line) => (
+                                          <tr
+                                            key={line.id}
+                                            className="border-t border-slate-800 text-sm text-slate-200"
+                                          >
+                                            <td className="px-4 py-4">
+                                              {line.booking
+                                                ?.bookingNumber ||
+                                                line.booking
+                                                  ?.bookingRef ||
+                                                "N/A"}
+                                            </td>
+
+                                            <td className="px-4 py-4 font-bold">
+                                              {line.booking
+                                                ?.trip.route.origin ||
+                                                "N/A"}{" "}
+                                              →{" "}
+                                              {line.booking
+                                                ?.trip.route
+                                                .destination ||
+                                                "N/A"}
+                                            </td>
+
+                                            <td className="px-4 py-4 text-slate-400">
+                                              {line.booking
+                                                ?.trip
+                                                .departureTime
+                                                ? formatDate(
+                                                    line.booking
+                                                      .trip
+                                                      .departureTime
+                                                  )
+                                                : "N/A"}
+                                            </td>
+
+                                            <td className="px-4 py-4">
+                                              {line.booking
+                                                ?.trip.bus
+                                                .plateNumber ||
+                                                "N/A"}
+                                            </td>
+
+                                            <td className="px-4 py-4">
+                                              {line.booking
+                                                ?.passengerCount ||
+                                                0}
+                                            </td>
+
+                                            <td className="px-4 py-4 font-bold">
+                                              {formatRwf(
+                                                line.fareAmountRwf
+                                              )}
+                                            </td>
+
+                                            <td className="px-4 py-4 font-bold text-amber-300">
+                                              {formatRwf(
+                                                line.commissionAmountRwf
+                                              )}
+                                            </td>
+
+                                            <td className="px-4 py-4 font-bold text-emerald-300">
+                                              {formatRwf(
+                                                line.fareAmountRwf -
+                                                  line.commissionAmountRwf
+                                              )}
+                                            </td>
+                                          </tr>
+                                        )
+                                      )}
+                                    </tbody>
+                                  </table>
+                                </div>
+
+                                {selectedOperatorCommissionInvoice
+                                  .payments.length > 0 && (
+                                  <div className="mt-5">
+                                    <h3 className="font-black text-slate-100">
+                                      Recorded Payments
+                                    </h3>
+
+                                    <div className="mt-3 space-y-2">
+                                      {selectedOperatorCommissionInvoice.payments.map(
+                                        (payment) => (
+                                          <div
+                                            key={payment.id}
+                                            className="rounded-xl bg-slate-950 p-3 text-sm"
+                                          >
+                                            <p className="font-bold text-emerald-300">
+                                              {formatRwf(
+                                                payment.amountRwf
+                                              )}
+                                            </p>
+
+                                            <p className="mt-1 text-xs text-slate-500">
+                                              {payment.method} ·{" "}
+                                              {payment.reference ||
+                                                "No reference"}{" "}
+                                              ·{" "}
+                                              {formatDate(
+                                                payment.receivedAt
+                                              )}
+                                            </p>
+                                          </div>
+                                        )
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  )
+                )}
               </div>
-            </div>
-          </Panel>
+            </ListPanel>
+
+            {/* EXISTING FISCAL COUNTERS */}
+            <Panel title="Fiscal Document Summary">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Passenger Document Volume
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-slate-200">
+                    {
+                      settlement.summary
+                        .passengerReceiptCount
+                    }{" "}
+                    Receipts
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Platform Fiscal Invoices
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-slate-200">
+                    {
+                      settlement.summary
+                        .platformInvoiceCount
+                    }{" "}
+                    Items
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                  <p className="text-xs font-semibold text-slate-400">
+                    Total Fiscal Filings
+                  </p>
+
+                  <p className="mt-1 text-2xl font-black text-slate-200">
+                    {
+                      settlement.summary
+                        .fiscalDocumentCount
+                    }{" "}
+                    Documents
+                  </p>
+                </div>
+              </div>
+            </Panel>
+          </div>
         )}
-
 
 
 
@@ -3427,238 +5281,252 @@ function changeDashboardView(view: DashboardView) {
             </Panel>
 
 
-
             <Panel title="Payment Receiving Account">
               <p className="mb-4 text-sm font-semibold text-slate-400">
-                This is where passenger payments will land when real payment providers are
-                connected. K-BUS does not hold operator fare money in the launch model.
+                Choose where passenger payments should be received. Only operator admins can set or change this account.
               </p>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <SelectField
-                  label="Provider"
-                  value={paymentAccountForm.provider}
-                  onChange={(value: string) =>
-                    setPaymentAccountForm({
-                      ...paymentAccountForm,
-                      provider: value
-                    })
-                  }
-                  options={[
-                    { label: "Mock / Sandbox", value: "MOCK" },
-                    { label: "MTN MoMo", value: "MTN_MOMO" },
-                    { label: "Airtel Money", value: "AIRTEL_MONEY" },
-                    { label: "Bank / Manual", value: "BANK" }
-                  ]}
-                />
+              {currentSetPaymentAccount && (
+                <div className="mb-5 rounded-2xl border border-emerald-800 bg-emerald-950/40 p-4">
+                  <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
+                    Current Receiving Account
+                  </p>
 
-                <SelectField
-                  label="Account Type"
-                  value={paymentAccountForm.accountType}
-                  onChange={(value: string) =>
-                    setPaymentAccountForm({
-                      ...paymentAccountForm,
-                      accountType: value
-                    })
-                  }
-                  options={[
-                    { label: "MoMo Phone", value: "MOMO_PHONE" },
-                    { label: "MoMo Merchant Code", value: "MOMO_MERCHANT_CODE" },
-                    { label: "Bank Account", value: "BANK_ACCOUNT" },
-                    { label: "Provider Sub-Merchant", value: "PROVIDER_SUB_MERCHANT" },
-                    { label: "Manual Reference", value: "MANUAL_REFERENCE" }
-                  ]}
-                />
+                  <p className="mt-2 text-lg font-black text-white">
+                    {getPaymentAccountName(currentSetPaymentAccount)}
+                  </p>
 
-                <Field
-                  label="Account Name"
-                  value={paymentAccountForm.accountName}
-                  onChange={(value: string) =>
-                    setPaymentAccountForm({
-                      ...paymentAccountForm,
-                      accountName: value
-                    })
-                  }
-                  placeholder="Example: Volcano Express MoMo"
-                />
-
-                {paymentAccountForm.accountType === "MOMO_PHONE" && (
-                  <Field
-                    label="MoMo Phone Number"
-                    value={paymentAccountForm.phoneNumber}
-                    onChange={(value: string) =>
-                      setPaymentAccountForm({
-                        ...paymentAccountForm,
-                        phoneNumber: value.replace(/\D/g, "").slice(0, 10)
-                      })
-                    }
-                    placeholder="0788111001"
-                  />
-                )}
-
-                {paymentAccountForm.accountType === "MOMO_MERCHANT_CODE" && (
-                  <Field
-                    label="Merchant Code"
-                    value={paymentAccountForm.merchantCode}
-                    onChange={(value: string) =>
-                      setPaymentAccountForm({
-                        ...paymentAccountForm,
-                        merchantCode: value
-                      })
-                    }
-                    placeholder="Merchant code"
-                  />
-                )}
-
-                {paymentAccountForm.accountType === "BANK_ACCOUNT" && (
-                  <>
-                    <Field
-                      label="Bank Name"
-                      value={paymentAccountForm.bankName}
-                      onChange={(value: string) =>
-                        setPaymentAccountForm({
-                          ...paymentAccountForm,
-                          bankName: value
-                        })
-                      }
-                      placeholder="Bank of Kigali"
-                    />
-
-                    <Field
-                      label="Bank Account Number"
-                      value={paymentAccountForm.bankAccountNo}
-                      onChange={(value: string) =>
-                        setPaymentAccountForm({
-                          ...paymentAccountForm,
-                          bankAccountNo: value
-                        })
-                      }
-                      placeholder="Account number"
-                    />
-                  </>
-                )}
-
-                {paymentAccountForm.accountType === "PROVIDER_SUB_MERCHANT" && (
-                  <Field
-                    label="Sub-Merchant ID"
-                    value={paymentAccountForm.subMerchantId}
-                    onChange={(value: string) =>
-                      setPaymentAccountForm({
-                        ...paymentAccountForm,
-                        subMerchantId: value
-                      })
-                    }
-                    placeholder="Provider sub-merchant ID"
-                  />
-                )}
-
-                {paymentAccountForm.accountType === "MANUAL_REFERENCE" && (
-                  <Field
-                    label="Manual Payment Reference"
-                    value={paymentAccountForm.manualReference}
-                    onChange={(value: string) =>
-                      setPaymentAccountForm({
-                        ...paymentAccountForm,
-                        manualReference: value
-                      })
-                    }
-                    placeholder="Manual receiving reference"
-                  />
-                )}
-              </div>
-
-              <label className="mt-4 flex items-center gap-2 text-sm font-bold text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={paymentAccountForm.isDefault}
-                  onChange={(event) =>
-                    setPaymentAccountForm({
-                      ...paymentAccountForm,
-                      isDefault: event.target.checked
-                    })
-                  }
-                />
-                Set as default receiving account
-              </label>
-
-              <div className="mt-4">
-                <Button
-                  children={loading ? "Saving..." : "Save Payment Account"}
-                  onClick={createPaymentAccount}
-                  disabled={loading}
-                />
-              </div>
-            </Panel>
-
-
-            <Panel title="Saved Receiving Accounts">
-              {paymentAccounts.length === 0 ? (
-                <p className="text-sm font-semibold text-slate-400">
-                  No receiving account saved yet.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {paymentAccounts.map((account) => (
-                    <div
-                      key={account.id}
-                      className="rounded-2xl border border-slate-800 bg-slate-950 p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div className="text-sm font-black text-slate-100">
-                            {account.accountName || account.provider}
-                          </div>
-
-                          <div className="mt-1 text-xs font-bold text-slate-400">
-                            {account.provider} · {account.accountType} ·{" "}
-                            {account.settlementMode}
-                          </div>
-
-                          <div className="mt-2 text-sm font-semibold text-slate-300">
-                            {account.phoneNumber && <>Phone: {account.phoneNumber}</>}
-                            {account.merchantCode && <>Merchant: {account.merchantCode}</>}
-                            {account.bankName && (
-                              <>
-                                Bank: {account.bankName} · {account.bankAccountNo}
-                              </>
-                            )}
-                            {account.subMerchantId && (
-                              <>Sub-merchant: {account.subMerchantId}</>
-                            )}
-                            {account.manualReference && (
-                              <>Reference: {account.manualReference}</>
-                            )}
-                          </div>
-
-                          <div className="mt-2 text-xs font-bold text-slate-500">
-                            {account.isDefault ? "Default account" : "Backup account"} ·{" "}
-                            {account.isVerified ? "Verified" : "Not verified yet"}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          {!account.isDefault && (
-                            <Button
-                              children="Set Default"
-                              variant="secondary"
-                              onClick={() => setDefaultPaymentAccount(account.id)}
-                              disabled={loading}
-                            />
-                          )}
-
-                          <Button
-                            children="Remove"
-                            variant="danger"
-                            onClick={() => deactivatePaymentAccount(account.id)}
-                            disabled={loading}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                  <p className="mt-1 text-sm font-semibold text-emerald-200">
+                    {currentSetPaymentAccount.provider} ·{" "}
+                    {getPaymentAccountIdentifier(currentSetPaymentAccount)}
+                  </p>
                 </div>
               )}
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <h3 className="font-black text-slate-100">
+                  Set Receiving Account
+                </h3>
+
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <SelectField
+                    label="Receiving Method"
+                    value={paymentAccountForm.receivingMethod}
+                    onChange={(value: string) =>
+                      setPaymentAccountForm({
+                        receivingMethod: value as ReceivingMethod,
+                        accountName: "",
+                        phoneNumber: "",
+                        merchantCode: "",
+                        bankName: "",
+                        bankAccountNo: "",
+                        subMerchantId: "",
+                        manualReference: ""
+                      })
+                    }
+                    options={RECEIVING_METHOD_OPTIONS.map((option) => ({
+                      label: option.label,
+                      value: option.value
+                    }))}
+                  />
+
+                  <Field
+                    label="Registered Account Name"
+                    value={paymentAccountForm.accountName}
+                    onChange={(value: string) =>
+                      setPaymentAccountForm({
+                        ...paymentAccountForm,
+                        accountName: value
+                      })
+                    }
+                    placeholder="Example: Volcano Express Ltd"
+                  />
+
+                  {getReceivingMethodConfig(paymentAccountForm.receivingMethod)
+                    .accountType === "MOMO_PHONE" && (
+                    <Field
+                      label="Receiving Phone Number"
+                      value={paymentAccountForm.phoneNumber}
+                      onChange={(value: string) =>
+                        setPaymentAccountForm({
+                          ...paymentAccountForm,
+                          phoneNumber: value.replace(/\D/g, "").slice(0, 10)
+                        })
+                      }
+                      placeholder="0788111001"
+                    />
+                  )}
+
+                  {getReceivingMethodConfig(paymentAccountForm.receivingMethod)
+                    .accountType === "MOMO_MERCHANT_CODE" && (
+                    <Field
+                      label="Merchant Code"
+                      value={paymentAccountForm.merchantCode}
+                      onChange={(value: string) =>
+                        setPaymentAccountForm({
+                          ...paymentAccountForm,
+                          merchantCode: value
+                        })
+                      }
+                      placeholder="Merchant code"
+                    />
+                  )}
+
+                  {getReceivingMethodConfig(paymentAccountForm.receivingMethod)
+                    .accountType === "BANK_ACCOUNT" && (
+                    <>
+                      <Field
+                        label="Bank Name"
+                        value={paymentAccountForm.bankName}
+                        onChange={(value: string) =>
+                          setPaymentAccountForm({
+                            ...paymentAccountForm,
+                            bankName: value
+                          })
+                        }
+                        placeholder="Bank of Kigali"
+                      />
+
+                      <Field
+                        label="Bank Account Number"
+                        value={paymentAccountForm.bankAccountNo}
+                        onChange={(value: string) =>
+                          setPaymentAccountForm({
+                            ...paymentAccountForm,
+                            bankAccountNo: value
+                          })
+                        }
+                        placeholder="Account number"
+                      />
+                    </>
+                  )}
+
+                  {getReceivingMethodConfig(paymentAccountForm.receivingMethod)
+                    .accountType === "PROVIDER_SUB_MERCHANT" && (
+                    <Field
+                      label="Provider Sub-Merchant ID"
+                      value={paymentAccountForm.subMerchantId}
+                      onChange={(value: string) =>
+                        setPaymentAccountForm({
+                          ...paymentAccountForm,
+                          subMerchantId: value
+                        })
+                      }
+                      placeholder="Provider sub-merchant ID"
+                    />
+                  )}
+
+                  {getReceivingMethodConfig(paymentAccountForm.receivingMethod)
+                    .accountType === "MANUAL_REFERENCE" && (
+                    <Field
+                      label="Manual Receiving Reference"
+                      value={paymentAccountForm.manualReference}
+                      onChange={(value: string) =>
+                        setPaymentAccountForm({
+                          ...paymentAccountForm,
+                          manualReference: value
+                        })
+                      }
+                      placeholder="Manual receiving reference"
+                    />
+                  )}
+                </div>
+
+                <div className="mt-5">
+                  <Button
+                    onClick={saveAndSetPaymentAccount}
+                    disabled={loading}
+                  >
+                    {loading ? "Saving..." : "Confirm & Set Receiving Account"}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-5">
+                <h3 className="font-black text-slate-100">
+                  Saved Accounts
+                </h3>
+
+                {paymentAccounts.length === 0 ? (
+                  <p className="mt-3 text-sm font-semibold text-slate-400">
+                    No receiving account saved yet.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    {paymentAccounts.map((account) => (
+                      <div
+                        key={account.id}
+                        className={`rounded-2xl border p-4 ${
+                          account.isDefault
+                            ? "border-emerald-800 bg-emerald-950/30"
+                            : "border-slate-800 bg-slate-950"
+                        }`}
+                      >
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                          <div>
+                            <p className="font-black text-slate-100">
+                              {getPaymentAccountName(account)}
+                            </p>
+
+                            <p className="mt-1 text-xs font-bold text-slate-400">
+                              {account.provider} · {account.accountType}
+                            </p>
+
+                            <p className="mt-2 text-sm font-semibold text-slate-300">
+                              {getPaymentAccountIdentifier(account)}
+                            </p>
+
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <span
+                                className={`rounded-full px-3 py-1 text-[10px] font-black ${
+                                  account.isActive
+                                    ? "bg-blue-900 text-blue-100"
+                                    : "bg-red-900 text-red-100"
+                                }`}
+                              >
+                                {account.isActive ? "ACTIVE" : "DISABLED"}
+                              </span>
+
+                              {account.isDefault && (
+                                <span className="rounded-full bg-emerald-900 px-3 py-1 text-[10px] font-black text-emerald-100">
+                                  CURRENT
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            {!account.isDefault && account.isActive && (
+                              <Button
+                                variant="secondary"
+                                onClick={() => setDefaultPaymentAccount(account)}
+                                disabled={loading}
+                              >
+                                Use This Account
+                              </Button>
+                            )}
+
+                            <Button
+                              variant="danger"
+                              onClick={() => deactivatePaymentAccount(account.id)}
+                              disabled={loading}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </Panel>
+
+
+
+
+
+
           </div>
         )}
       </section>
