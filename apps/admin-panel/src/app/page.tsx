@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
+
 type AuthUser = {
   id: string;
   fullName?: string | null;
@@ -108,6 +109,7 @@ type AdminTab =
   | "AUDIT"
   | "FISCAL"
   | "STOP_REQUESTS"
+  | "COMMISSION_INVOICES"
   | "ACCOUNT";
 
 type DashboardView = "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM";
@@ -151,6 +153,144 @@ type AdminUser = {
     legalName: string;
   } | null;
 };
+
+
+type CommissionInvoicePeriodType =
+  | "DAILY"
+  | "WEEKLY"
+  | "MONTHLY"
+  | "CUSTOM";
+
+type CommissionInvoiceStatus =
+  | "DRAFT"
+  | "ISSUED"
+  | "SENT"
+  | "PARTIALLY_PAID"
+  | "PAID"
+  | "OVERDUE"
+  | "CANCELLED";
+
+type CommissionInvoiceTripBreakdown = {
+  tripId: string;
+  route: string;
+  departureTime: string;
+  busPlateNumber: string;
+  ticketCount: number;
+  passengerCount: number;
+  priceRwf: number;
+  grossSalesRwf: number;
+  commissionAmountRwf: number;
+  operatorNetRwf: number;
+};
+
+type CommissionInvoicePreview = {
+  operator: {
+    id: string;
+    legalName: string;
+    tradingName: string;
+    tin: string;
+    phoneNumber?: string | null;
+    email?: string | null;
+    status: string;
+    commissionRate?: string | number | null;
+  };
+
+  periodType: CommissionInvoicePeriodType;
+  periodStart: string;
+  periodEnd: string;
+
+  tripCount: number;
+  bookingCount: number;
+  ticketCount: number;
+  passengerCount: number;
+
+  grossSalesRwf: number;
+  refundedSalesRwf: number;
+  netSalesRwf: number;
+
+  commissionRate: number;
+  commissionAmountRwf: number;
+  operatorNetRwf: number;
+
+  candidateSaleCount: number;
+  eligibleSaleCount: number;
+  excludedAlreadyInvoicedCount: number;
+
+  tripBreakdown: CommissionInvoiceTripBreakdown[];
+};
+
+type CommissionPaymentItem = {
+  id: string;
+  amountRwf: number;
+  method: string;
+  reference?: string | null;
+  notes?: string | null;
+  receivedAt: string;
+  createdAt: string;
+};
+
+type AdminCommissionInvoice = {
+  id: string;
+  operatorId: string;
+  invoiceNumber: string;
+
+  periodType: CommissionInvoicePeriodType;
+  periodStart: string;
+  periodEnd: string;
+  dueDate?: string | null;
+
+  grossSalesRwf: number;
+  refundedSalesRwf: number;
+  netSalesRwf: number;
+
+  ticketCount: number;
+  refundedTicketCount: number;
+
+  commissionRate: string | number;
+  commissionAmountRwf: number;
+  amountPaidRwf: number;
+  outstandingAmountRwf: number;
+
+  status: CommissionInvoiceStatus;
+  notes?: string | null;
+
+  issuedAt?: string | null;
+  sentAt?: string | null;
+  paidAt?: string | null;
+
+  createdAt: string;
+  updatedAt: string;
+
+  operator: {
+    id: string;
+    legalName: string;
+    tradingName: string;
+    tin: string;
+    phoneNumber?: string | null;
+    email?: string | null;
+  };
+
+  payments: CommissionPaymentItem[];
+
+  _count: {
+    lines: number;
+  };
+};
+
+type AdminCommissionInvoiceListResponse = {
+  summary: {
+    invoiceCount: number;
+    overdueCount: number;
+    totalCommissionRwf: number;
+    totalCollectedRwf: number;
+    totalOutstandingRwf: number;
+  };
+
+  invoices: AdminCommissionInvoice[];
+};
+
+
+
 
 function formatRwf(amount: number) {
   return `${amount.toLocaleString()} RWF`;
@@ -306,6 +446,94 @@ export default function AdminPage() {
 
 
 
+  const [commissionInvoices, setCommissionInvoices] =
+    useState<AdminCommissionInvoice[]>([]);
+
+  const [commissionInvoiceSummary, setCommissionInvoiceSummary] =
+    useState<AdminCommissionInvoiceListResponse["summary"]>({
+      invoiceCount: 0,
+      overdueCount: 0,
+      totalCommissionRwf: 0,
+      totalCollectedRwf: 0,
+      totalOutstandingRwf: 0
+    });
+
+  const [commissionInvoicePreview, setCommissionInvoicePreview] =
+    useState<CommissionInvoicePreview | null>(null);
+
+  const [commissionInvoiceLoading, setCommissionInvoiceLoading] =
+    useState(false);
+
+  const [commissionInvoiceIssuing, setCommissionInvoiceIssuing] =
+    useState(false);
+
+  const [commissionInvoiceFilter, setCommissionInvoiceFilter] =
+    useState("");
+
+  const [commissionInvoiceStatusFilter, setCommissionInvoiceStatusFilter] =
+    useState("");
+
+  const [commissionInvoiceForm, setCommissionInvoiceForm] = useState({
+    operatorId: "",
+    periodType: "MONTHLY" as CommissionInvoicePeriodType,
+    periodStart: "",
+    periodEnd: "",
+    dueDate: "",
+    sendEmail: false,
+    notes: ""
+  });
+
+
+
+  const [commissionInvoicePaymentId, setCommissionInvoicePaymentId] =
+    useState<string | null>(null);
+
+  const [commissionPaymentForm, setCommissionPaymentForm] = useState({
+    amountRwf: "",
+    method: "MTN_MOMO",
+    reference: "",
+    notes: "",
+    receivedAt: ""
+  });
+
+
+  function addDaysToDateValue(value: string, numberOfDays: number) {
+    const [year, month, day] = value.split("-").map(Number);
+
+    const date = new Date(year, month - 1, day);
+    date.setDate(date.getDate() + numberOfDays);
+
+    return getDateInputValue(date);
+  }
+
+  function getCommissionInvoiceStatusClass(
+    status: CommissionInvoiceStatus
+  ) {
+    if (status === "PAID") {
+      return "bg-emerald-900 text-emerald-100";
+    }
+
+    if (status === "OVERDUE") {
+      return "bg-red-900 text-red-100";
+    }
+
+    if (status === "PARTIALLY_PAID") {
+      return "bg-blue-900 text-blue-100";
+    }
+
+    if (status === "CANCELLED") {
+      return "bg-zinc-700 text-zinc-300";
+    }
+
+    if (status === "DRAFT") {
+      return "bg-zinc-800 text-zinc-200";
+    }
+
+    return "bg-amber-900 text-amber-100";
+  }
+
+
+
 
 
   const [operatorAdminInvite, setOperatorAdminInvite] = useState({
@@ -456,6 +684,57 @@ export default function AdminPage() {
 
 
 
+  useEffect(() => {
+    const period = getCommissionInvoicePeriod("MONTHLY");
+
+    setCommissionInvoiceForm((current) => ({
+      ...current,
+      periodStart: current.periodStart || period.start,
+      periodEnd: current.periodEnd || period.end,
+      dueDate:
+        current.dueDate ||
+        addDaysToDateValue(period.end, 7)
+    }));
+  }, []);
+
+
+  useEffect(() => {
+    const firstApprovedOperator = operators.find(
+      (operator) => operator.status === "APPROVED"
+    );
+
+    if (!firstApprovedOperator) {
+      return;
+    }
+
+    setCommissionInvoiceForm((current) => {
+      if (current.operatorId) {
+        return current;
+      }
+
+      return {
+        ...current,
+        operatorId: firstApprovedOperator.id
+      };
+    });
+  }, [operators]);
+
+
+
+
+  useEffect(() => {
+    if (
+      token &&
+      activeTab === "COMMISSION_INVOICES"
+    ) {
+      loadCommissionInvoices(token);
+    }
+  }, [token, activeTab]);
+
+
+
+
+
 
 
 
@@ -509,7 +788,65 @@ export default function AdminPage() {
 
 
 
+  function getDateOnlyValue(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
 
+    return `${year}-${month}-${day}`;
+  }
+
+
+
+  function getCommissionInvoicePeriod(
+    periodType: CommissionInvoicePeriodType,
+    selectedDate = new Date()
+  ) {
+    const start = new Date(selectedDate);
+    const end = new Date(selectedDate);
+
+    start.setHours(0, 0, 0, 0);
+    end.setHours(0, 0, 0, 0);
+
+    if (periodType === "DAILY") {
+      return {
+        start: getDateOnlyValue(start),
+        end: getDateOnlyValue(end)
+      };
+    }
+
+    if (periodType === "WEEKLY") {
+      const day = start.getDay();
+      const distanceToMonday = day === 0 ? -6 : 1 - day;
+
+      start.setDate(start.getDate() + distanceToMonday);
+
+      end.setTime(start.getTime());
+      end.setDate(start.getDate() + 6);
+
+      return {
+        start: getDateOnlyValue(start),
+        end: getDateOnlyValue(end)
+      };
+    }
+
+    if (periodType === "MONTHLY") {
+      start.setDate(1);
+
+      end.setMonth(start.getMonth() + 1);
+      end.setDate(0);
+
+      return {
+        start: getDateOnlyValue(start),
+        end: getDateOnlyValue(end)
+      };
+    }
+
+    return {
+      start: getDateOnlyValue(start),
+      end: getDateOnlyValue(end)
+    };
+  }
 
 
 
@@ -522,6 +859,23 @@ export default function AdminPage() {
       setDashboardFromDate(range.from);
       setDashboardToDate(range.to);
     }
+  }
+
+
+  function changeCommissionInvoicePeriod(
+    periodType: CommissionInvoicePeriodType
+  ) {
+    const period = getCommissionInvoicePeriod(periodType);
+
+    setCommissionInvoiceForm((current) => ({
+      ...current,
+      periodType,
+      periodStart: period.start,
+      periodEnd: period.end,
+      dueDate: addDaysToDateValue(period.end, 7)
+    }));
+
+    setCommissionInvoicePreview(null);
   }
 
 
@@ -688,7 +1042,7 @@ export default function AdminPage() {
 
     try {
       await requestJson(
-        `${API_BASE_URL}/api/operators/${operatorId}`,
+        `/api/operators/${operatorId}`,
         {
           method: "PATCH",
           body: JSON.stringify(operatorEditForm)
@@ -791,6 +1145,48 @@ export default function AdminPage() {
     if (log.action === "TRIP_BUS_CHANGED") return "Trip bus changed";
     return log.action;
   }
+
+
+
+
+
+  const filteredCommissionInvoices = useMemo(() => {
+    const search =
+      commissionInvoiceFilter.trim().toLowerCase();
+
+    return commissionInvoices.filter((invoice) => {
+      const matchesStatus =
+        !commissionInvoiceStatusFilter ||
+        invoice.status ===
+          commissionInvoiceStatusFilter;
+
+      const matchesSearch =
+        !search ||
+        [
+          invoice.invoiceNumber,
+          invoice.operator.tradingName,
+          invoice.operator.legalName,
+          invoice.operator.tin,
+          invoice.status,
+          invoice.periodType,
+          invoice.periodStart,
+          invoice.periodEnd,
+          invoice.dueDate || "",
+          String(invoice.grossSalesRwf),
+          String(invoice.commissionAmountRwf),
+          String(invoice.outstandingAmountRwf)
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(search);
+
+      return matchesStatus && matchesSearch;
+    });
+  }, [
+    commissionInvoices,
+    commissionInvoiceFilter,
+    commissionInvoiceStatusFilter
+  ]);
 
 
 
@@ -1167,6 +1563,350 @@ const filteredFiscalDocuments = useMemo(() => {
     }
   }
 
+
+  async function loadCommissionInvoices(accessToken = token) {
+    if (!accessToken) return;
+
+    setCommissionInvoiceLoading(true);
+
+    try {
+      const result =
+        await requestJson<AdminCommissionInvoiceListResponse>(
+          "/api/admin/commission-invoices",
+          undefined,
+          accessToken
+        );
+
+      setCommissionInvoices(result.invoices);
+      setCommissionInvoiceSummary(result.summary);
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message === "AUTH_EXPIRED"
+      ) {
+        return;
+      }
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load commission invoices."
+      );
+    } finally {
+      setCommissionInvoiceLoading(false);
+    }
+  }
+
+
+  async function previewCommissionInvoice() {
+    if (!token) return;
+
+    if (!commissionInvoiceForm.operatorId) {
+      setError("Select an operator.");
+      return;
+    }
+
+    if (
+      !commissionInvoiceForm.periodStart ||
+      !commissionInvoiceForm.periodEnd
+    ) {
+      setError("Select the invoice period.");
+      return;
+    }
+
+    setCommissionInvoiceLoading(true);
+    setError("");
+    setMessage("");
+    setCommissionInvoicePreview(null);
+
+    try {
+      const result =
+        await requestJson<CommissionInvoicePreview>(
+          "/api/admin/commission-invoices/preview",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              operatorId:
+                commissionInvoiceForm.operatorId,
+              periodType:
+                commissionInvoiceForm.periodType,
+              periodStart:
+                commissionInvoiceForm.periodStart,
+              periodEnd:
+                commissionInvoiceForm.periodEnd
+            })
+          },
+          token
+        );
+
+      setCommissionInvoicePreview(result);
+
+      if (result.eligibleSaleCount === 0) {
+        setMessage(
+          "No uninvoiced successful ticket sales were found for this period."
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not preview commission invoice."
+      );
+    } finally {
+      setCommissionInvoiceLoading(false);
+    }
+  }
+
+
+
+  async function issueCommissionInvoice() {
+    if (!token || !commissionInvoicePreview) return;
+
+    if (
+      commissionInvoicePreview.eligibleSaleCount === 0
+    ) {
+      setError(
+        "This preview has no eligible sales to invoice."
+      );
+      return;
+    }
+
+    if (!commissionInvoiceForm.dueDate) {
+      setError("Select an invoice due date.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Issue a commission invoice to ${
+        commissionInvoicePreview.operator.tradingName
+      } for ${formatRwf(
+        commissionInvoicePreview.commissionAmountRwf
+      )}?`
+    );
+
+    if (!confirmed) return;
+
+    setCommissionInvoiceIssuing(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const invoice =
+        await requestJson<AdminCommissionInvoice>(
+          "/api/admin/commission-invoices/issue",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              operatorId:
+                commissionInvoiceForm.operatorId,
+              periodType:
+                commissionInvoiceForm.periodType,
+              periodStart:
+                commissionInvoiceForm.periodStart,
+              periodEnd:
+                commissionInvoiceForm.periodEnd,
+              dueDate:
+                commissionInvoiceForm.dueDate,
+              sendEmail:
+                commissionInvoiceForm.sendEmail,
+              notes:
+                commissionInvoiceForm.notes.trim() ||
+                undefined
+            })
+          },
+          token
+        );
+
+      setMessage(
+        `Invoice ${invoice.invoiceNumber} issued successfully.`
+      );
+
+      setCommissionInvoicePreview(null);
+
+      setCommissionInvoiceForm((current) => ({
+        ...current,
+        sendEmail: false,
+        notes: ""
+      }));
+
+      await Promise.all([
+        loadCommissionInvoices(token),
+        loadNotifications(token),
+        loadAuditLogs(token)
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not issue commission invoice."
+      );
+    } finally {
+      setCommissionInvoiceIssuing(false);
+    }
+  }
+
+
+
+  function openCommissionInvoicePayment(
+    invoice: AdminCommissionInvoice
+  ) {
+    setCommissionInvoicePaymentId(invoice.id);
+
+    setCommissionPaymentForm({
+      amountRwf: String(
+        invoice.outstandingAmountRwf
+      ),
+      method: "MTN_MOMO",
+      reference: "",
+      notes: "",
+      receivedAt: ""
+    });
+  }
+
+
+  async function recordCommissionInvoicePayment(
+    invoiceId: string
+  ) {
+    if (!token) return;
+
+    const amountRwf = Number(
+      commissionPaymentForm.amountRwf
+    );
+
+    if (
+      !Number.isInteger(amountRwf) ||
+      amountRwf <= 0
+    ) {
+      setError(
+        "Payment amount must be a whole number greater than zero."
+      );
+      return;
+    }
+
+    if (
+      !commissionPaymentForm.reference.trim()
+    ) {
+      setError(
+        "Enter the MoMo, bank, cash, or manual payment reference."
+      );
+      return;
+    }
+
+    setCommissionInvoiceLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(
+        `/api/admin/commission-invoices/${invoiceId}/payments`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            amountRwf,
+            method: commissionPaymentForm.method,
+            reference:
+              commissionPaymentForm.reference.trim(),
+            notes:
+              commissionPaymentForm.notes.trim() ||
+              undefined,
+            receivedAt:
+              commissionPaymentForm.receivedAt
+                ? new Date(
+                    commissionPaymentForm.receivedAt
+                  ).toISOString()
+                : undefined
+          })
+        },
+        token
+      );
+
+      setMessage(
+        "Commission payment recorded successfully."
+      );
+
+      setCommissionInvoicePaymentId(null);
+
+      setCommissionPaymentForm({
+        amountRwf: "",
+        method: "MTN_MOMO",
+        reference: "",
+        notes: "",
+        receivedAt: ""
+      });
+
+      await Promise.all([
+        loadCommissionInvoices(token),
+        loadAuditLogs(token)
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not record commission payment."
+      );
+    } finally {
+      setCommissionInvoiceLoading(false);
+    }
+  }
+
+
+  async function cancelCommissionInvoice(
+    invoice: AdminCommissionInvoice
+  ) {
+    if (!token) return;
+
+    const reason = window.prompt(
+      `Why are you cancelling invoice ${invoice.invoiceNumber}?`
+    );
+
+    if (!reason || reason.trim().length < 3) {
+      return;
+    }
+
+    setCommissionInvoiceLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await requestJson(
+        `/api/admin/commission-invoices/${invoice.id}/cancel`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            reason: reason.trim()
+          })
+        },
+        token
+      );
+
+      setMessage(
+        `Invoice ${invoice.invoiceNumber} cancelled.`
+      );
+
+      await Promise.all([
+        loadCommissionInvoices(token),
+        loadAuditLogs(token)
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not cancel commission invoice."
+      );
+    } finally {
+      setCommissionInvoiceLoading(false);
+    }
+  }
+
+
+
+
+
+
+
+
+
+
   async function createOperator() {
     if (!token) return;
 
@@ -1443,6 +2183,12 @@ const filteredFiscalDocuments = useMemo(() => {
             label="Fiscal Documents"
             active={activeTab === "FISCAL"}
             onClick={() => setActiveTab("FISCAL")}
+          />
+
+          <TabButton
+            label="Commission Invoices"
+            active={activeTab === "COMMISSION_INVOICES"}
+            onClick={() => setActiveTab("COMMISSION_INVOICES")}
           />
 
           <TabButton
@@ -3017,6 +3763,831 @@ const filteredFiscalDocuments = useMemo(() => {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+
+        {activeTab === "COMMISSION_INVOICES" && (
+          <div className="space-y-6">
+
+            {/* SUMMARY */}
+            <div className="grid gap-5 md:grid-cols-4">
+              <MetricCard
+                label="Total Outstanding"
+                value={formatRwf(
+                  commissionInvoiceSummary.totalOutstandingRwf
+                )}
+                description="Commission still owed to K-BUS"
+              />
+
+              <MetricCard
+                label="Total Collected"
+                value={formatRwf(
+                  commissionInvoiceSummary.totalCollectedRwf
+                )}
+                description="Commission payments received"
+              />
+
+              <MetricCard
+                label="Overdue Invoices"
+                value={String(
+                  commissionInvoiceSummary.overdueCount
+                )}
+                description="Invoices past their due date"
+              />
+
+              <MetricCard
+                label="Invoices Issued"
+                value={String(
+                  commissionInvoiceSummary.invoiceCount
+                )}
+                description="Commission invoice records"
+              />
+            </div>
+
+            {/* ISSUE FORM */}
+            <Panel title="Issue Commission Invoice">
+              <p className="mb-4 text-sm text-zinc-400">
+                Select an operator and period, preview the
+                eligible ticket sales, then confirm issuance.
+              </p>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <SelectField
+                  label="Operator"
+                  value={commissionInvoiceForm.operatorId}
+                  onChange={(value) => {
+                    setCommissionInvoiceForm((current) => ({
+                      ...current,
+                      operatorId: value
+                    }));
+
+                    setCommissionInvoicePreview(null);
+                  }}
+                  options={[
+                    {
+                      label: "Select approved operator",
+                      value: ""
+                    },
+                    ...operators
+                      .filter(
+                        (operator) =>
+                          operator.status === "APPROVED"
+                      )
+                      .map((operator) => ({
+                        label:
+                          `${operator.tradingName} · ` +
+                          `${operator.tin}`,
+                        value: operator.id
+                      }))
+                  ]}
+                />
+
+                <SelectField
+                  label="Invoice Period"
+                  value={commissionInvoiceForm.periodType}
+                  onChange={(value) =>
+                    changeCommissionInvoicePeriod(
+                      value as CommissionInvoicePeriodType
+                    )
+                  }
+                  options={[
+                    {
+                      label: "Daily",
+                      value: "DAILY"
+                    },
+                    {
+                      label: "Weekly",
+                      value: "WEEKLY"
+                    },
+                    {
+                      label: "Monthly",
+                      value: "MONTHLY"
+                    },
+                    {
+                      label: "Custom Date Range",
+                      value: "CUSTOM"
+                    }
+                  ]}
+                />
+
+                <label>
+                  <span className="text-sm font-bold text-zinc-300">
+                    Period Start
+                  </span>
+
+                  <input
+                    type="date"
+                    value={
+                      commissionInvoiceForm.periodStart
+                    }
+                    disabled={
+                      commissionInvoiceForm.periodType !==
+                      "CUSTOM"
+                    }
+                    onChange={(event) => {
+                      const periodStart =
+                        event.target.value;
+
+                      setCommissionInvoiceForm(
+                        (current) => ({
+                          ...current,
+                          periodStart
+                        })
+                      );
+
+                      setCommissionInvoicePreview(null);
+                    }}
+                    className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </label>
+
+                <label>
+                  <span className="text-sm font-bold text-zinc-300">
+                    Period End
+                  </span>
+
+                  <input
+                    type="date"
+                    value={commissionInvoiceForm.periodEnd}
+                    disabled={
+                      commissionInvoiceForm.periodType !==
+                      "CUSTOM"
+                    }
+                    onChange={(event) => {
+                      const periodEnd =
+                        event.target.value;
+
+                      setCommissionInvoiceForm(
+                        (current) => ({
+                          ...current,
+                          periodEnd,
+                          dueDate:
+                            addDaysToDateValue(
+                              periodEnd,
+                              7
+                            )
+                        })
+                      );
+
+                      setCommissionInvoicePreview(null);
+                    }}
+                    className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </label>
+
+                <label>
+                  <span className="text-sm font-bold text-zinc-300">
+                    Due Date
+                  </span>
+
+                  <input
+                    type="date"
+                    value={commissionInvoiceForm.dueDate}
+                    onChange={(event) =>
+                      setCommissionInvoiceForm(
+                        (current) => ({
+                          ...current,
+                          dueDate: event.target.value
+                        })
+                      )
+                    }
+                    className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <Field
+                  label="Invoice Notes"
+                  value={commissionInvoiceForm.notes}
+                  onChange={(value) =>
+                    setCommissionInvoiceForm(
+                      (current) => ({
+                        ...current,
+                        notes: value
+                      })
+                    )
+                  }
+                  placeholder="Optional accounting note..."
+                />
+              </div>
+
+              <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+                <input
+                  type="checkbox"
+                  checked={
+                    commissionInvoiceForm.sendEmail
+                  }
+                  onChange={(event) =>
+                    setCommissionInvoiceForm(
+                      (current) => ({
+                        ...current,
+                        sendEmail: event.target.checked
+                      })
+                    )
+                  }
+                  className="mt-1 h-4 w-4"
+                />
+
+                <span>
+                  <span className="block font-bold text-zinc-200">
+                    Send invoice to operator email
+                  </span>
+
+                  <span className="mt-1 block text-xs text-zinc-500">
+                    The invoice always appears on the operator
+                    platform. Email delivery is optional.
+                  </span>
+                </span>
+              </label>
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Button
+                  onClick={previewCommissionInvoice}
+                  disabled={commissionInvoiceLoading}
+                >
+                  {commissionInvoiceLoading
+                    ? "Calculating..."
+                    : "Preview Invoice"}
+                </Button>
+
+                {commissionInvoicePreview && (
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      setCommissionInvoicePreview(null)
+                    }
+                  >
+                    Clear Preview
+                  </Button>
+                )}
+              </div>
+            </Panel>
+
+            {/* PREVIEW */}
+            {commissionInvoicePreview && (
+              <div className="rounded-3xl border border-amber-800 bg-zinc-900 p-5 shadow-xl">
+                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.25em] text-amber-300">
+                      Invoice Preview
+                    </p>
+
+                    <h2 className="mt-2 text-2xl font-black">
+                      {
+                        commissionInvoicePreview.operator
+                          .tradingName
+                      }
+                    </h2>
+
+                    <p className="mt-1 text-sm text-zinc-400">
+                      {
+                        commissionInvoicePreview.operator
+                          .legalName
+                      }{" "}
+                      · TIN{" "}
+                      {
+                        commissionInvoicePreview.operator
+                          .tin
+                      }
+                    </p>
+
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {formatDate(
+                        commissionInvoicePreview.periodStart
+                      )}{" "}
+                      →{" "}
+                      {formatDate(
+                        commissionInvoicePreview.periodEnd
+                      )}
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-amber-900 px-3 py-1 text-xs font-black text-amber-100">
+                    {
+                      commissionInvoicePreview.periodType
+                    }
+                  </span>
+                </div>
+
+                <div className="mt-5 grid gap-4 md:grid-cols-4">
+                  <MetricCard
+                    label="Trips"
+                    value={String(
+                      commissionInvoicePreview.tripCount
+                    )}
+                    description="Trips with eligible sales"
+                  />
+
+                  <MetricCard
+                    label="Ticket Records"
+                    value={String(
+                      commissionInvoicePreview.ticketCount
+                    )}
+                    description="Successful booking/ticket records"
+                  />
+
+                  <MetricCard
+                    label="Passengers"
+                    value={String(
+                      commissionInvoicePreview.passengerCount
+                    )}
+                    description="Passenger seats sold"
+                  />
+
+                  <MetricCard
+                    label="Already Invoiced"
+                    value={String(
+                      commissionInvoicePreview
+                        .excludedAlreadyInvoicedCount
+                    )}
+                    description="Excluded from this invoice"
+                  />
+                </div>
+
+                <div className="mt-4 grid gap-4 md:grid-cols-3">
+                  <MetricCard
+                    label="Gross Sales"
+                    value={formatRwf(
+                      commissionInvoicePreview.grossSalesRwf
+                    )}
+                    description="Successful passenger payments"
+                  />
+
+                  <MetricCard
+                    label={`K-BUS Commission (${commissionInvoicePreview.commissionRate}%)`}
+                    value={formatRwf(
+                      commissionInvoicePreview
+                        .commissionAmountRwf
+                    )}
+                    description="Amount payable to K-BUS"
+                  />
+
+                  <MetricCard
+                    label="Operator Net Earnings"
+                    value={formatRwf(
+                      commissionInvoicePreview.operatorNetRwf
+                    )}
+                    description="Gross sales less commission"
+                  />
+                </div>
+
+                <div className="mt-6 overflow-x-auto rounded-2xl border border-zinc-800">
+                  <table className="w-full min-w-225 border-collapse text-left">
+                    <thead className="bg-zinc-950 text-xs uppercase tracking-wider text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Route</th>
+                        <th className="px-4 py-3">Departure</th>
+                        <th className="px-4 py-3">Bus</th>
+                        <th className="px-4 py-3">Tickets</th>
+                        <th className="px-4 py-3">Passengers</th>
+                        <th className="px-4 py-3">Gross</th>
+                        <th className="px-4 py-3">Commission</th>
+                        <th className="px-4 py-3">Operator Net</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {commissionInvoicePreview.tripBreakdown.map(
+                        (trip) => (
+                          <tr
+                            key={trip.tripId}
+                            className="border-t border-zinc-800 text-sm text-zinc-200"
+                          >
+                            <td className="px-4 py-4 font-bold">
+                              {trip.route}
+                            </td>
+
+                            <td className="px-4 py-4 text-zinc-400">
+                              {formatDate(
+                                trip.departureTime
+                              )}
+                            </td>
+
+                            <td className="px-4 py-4">
+                              {trip.busPlateNumber}
+                            </td>
+
+                            <td className="px-4 py-4">
+                              {trip.ticketCount}
+                            </td>
+
+                            <td className="px-4 py-4">
+                              {trip.passengerCount}
+                            </td>
+
+                            <td className="px-4 py-4 font-bold">
+                              {formatRwf(
+                                trip.grossSalesRwf
+                              )}
+                            </td>
+
+                            <td className="px-4 py-4 font-bold text-amber-300">
+                              {formatRwf(
+                                trip.commissionAmountRwf
+                              )}
+                            </td>
+
+                            <td className="px-4 py-4 font-bold text-emerald-300">
+                              {formatRwf(
+                                trip.operatorNetRwf
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-zinc-400">
+                    Eligible sales:{" "}
+                    <span className="font-black text-zinc-100">
+                      {
+                        commissionInvoicePreview
+                          .eligibleSaleCount
+                      }
+                    </span>
+                  </p>
+
+                  <Button
+                    onClick={issueCommissionInvoice}
+                    disabled={
+                      commissionInvoiceIssuing ||
+                      commissionInvoicePreview
+                        .eligibleSaleCount === 0
+                    }
+                  >
+                    {commissionInvoiceIssuing
+                      ? "Issuing..."
+                      : "Confirm & Issue Invoice"}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* INVOICE HISTORY */}
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+              <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <h2 className="text-2xl font-black">
+                    Commission Invoices
+                  </h2>
+
+                  <p className="mt-1 text-sm text-zinc-400">
+                    Manage invoices issued to operators and
+                    record confirmed payments.
+                  </p>
+                </div>
+
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    loadCommissionInvoices()
+                  }
+                  disabled={commissionInvoiceLoading}
+                >
+                  Refresh Invoices
+                </Button>
+              </div>
+
+              <div className="mt-5 grid gap-4 md:grid-cols-2">
+                <Field
+                  label="Search Invoices"
+                  value={commissionInvoiceFilter}
+                  onChange={setCommissionInvoiceFilter}
+                  placeholder="Invoice number, operator, TIN, status..."
+                />
+
+                <SelectField
+                  label="Invoice Status"
+                  value={commissionInvoiceStatusFilter}
+                  onChange={
+                    setCommissionInvoiceStatusFilter
+                  }
+                  options={[
+                    {
+                      label: "All statuses",
+                      value: ""
+                    },
+                    {
+                      label: "Issued",
+                      value: "ISSUED"
+                    },
+                    {
+                      label: "Partially Paid",
+                      value: "PARTIALLY_PAID"
+                    },
+                    {
+                      label: "Paid",
+                      value: "PAID"
+                    },
+                    {
+                      label: "Overdue",
+                      value: "OVERDUE"
+                    },
+                    {
+                      label: "Cancelled",
+                      value: "CANCELLED"
+                    }
+                  ]}
+                />
+              </div>
+
+              <div className="mt-5 space-y-4">
+                {filteredCommissionInvoices.map(
+                  (invoice) => (
+                    <div
+                      key={invoice.id}
+                      className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4"
+                    >
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-black text-zinc-100">
+                              {invoice.invoiceNumber}
+                            </p>
+
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-black ${getCommissionInvoiceStatusClass(
+                                invoice.status
+                              )}`}
+                            >
+                              {invoice.status}
+                            </span>
+                          </div>
+
+                          <p className="mt-2 font-bold text-zinc-300">
+                            {
+                              invoice.operator
+                                .tradingName
+                            }
+                          </p>
+
+                          <p className="mt-1 text-xs text-zinc-500">
+                            {
+                              invoice.operator
+                                .legalName
+                            }{" "}
+                            · TIN {invoice.operator.tin}
+                          </p>
+
+                          <p className="mt-1 text-xs text-zinc-500">
+                            Period:{" "}
+                            {formatDate(
+                              invoice.periodStart
+                            )}{" "}
+                            →{" "}
+                            {formatDate(invoice.periodEnd)}
+                          </p>
+
+                          <p className="mt-1 text-xs text-zinc-500">
+                            Due:{" "}
+                            {invoice.dueDate
+                              ? formatDate(invoice.dueDate)
+                              : "N/A"}
+                          </p>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div className="rounded-xl bg-zinc-900 p-3">
+                            <p className="text-xs text-zinc-500">
+                              Gross Sales
+                            </p>
+                            <p className="mt-1 font-black">
+                              {formatRwf(
+                                invoice.grossSalesRwf
+                              )}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-zinc-900 p-3">
+                            <p className="text-xs text-zinc-500">
+                              Commission
+                            </p>
+                            <p className="mt-1 font-black text-amber-300">
+                              {formatRwf(
+                                invoice.commissionAmountRwf
+                              )}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-zinc-900 p-3">
+                            <p className="text-xs text-zinc-500">
+                              Outstanding
+                            </p>
+                            <p className="mt-1 font-black text-red-300">
+                              {formatRwf(
+                                invoice.outstandingAmountRwf
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {![
+                          "PAID",
+                          "CANCELLED"
+                        ].includes(invoice.status) &&
+                          invoice.outstandingAmountRwf >
+                            0 && (
+                            <Button
+                              onClick={() =>
+                                openCommissionInvoicePayment(
+                                  invoice
+                                )
+                              }
+                            >
+                              Record Payment
+                            </Button>
+                          )}
+
+                        {invoice.amountPaidRwf === 0 &&
+                          invoice.status !== "PAID" &&
+                          invoice.status !==
+                            "CANCELLED" && (
+                            <Button
+                              variant="danger"
+                              onClick={() =>
+                                cancelCommissionInvoice(
+                                  invoice
+                                )
+                              }
+                            >
+                              Cancel Invoice
+                            </Button>
+                          )}
+                      </div>
+
+                      {commissionInvoicePaymentId ===
+                        invoice.id && (
+                        <div className="mt-4 rounded-2xl border border-blue-900 bg-zinc-900 p-4">
+                          <h3 className="font-black">
+                            Record Commission Payment
+                          </h3>
+
+                          <p className="mt-1 text-xs text-zinc-500">
+                            Outstanding balance:{" "}
+                            {formatRwf(
+                              invoice.outstandingAmountRwf
+                            )}
+                          </p>
+
+                          <div className="mt-4 grid gap-4 md:grid-cols-2">
+                            <Field
+                              label="Amount Received (RWF)"
+                              value={
+                                commissionPaymentForm.amountRwf
+                              }
+                              onChange={(value) =>
+                                setCommissionPaymentForm(
+                                  (current) => ({
+                                    ...current,
+                                    amountRwf: value
+                                  })
+                                )
+                              }
+                            />
+
+                            <SelectField
+                              label="Payment Method"
+                              value={
+                                commissionPaymentForm.method
+                              }
+                              onChange={(value) =>
+                                setCommissionPaymentForm(
+                                  (current) => ({
+                                    ...current,
+                                    method: value
+                                  })
+                                )
+                              }
+                              options={[
+                                {
+                                  label: "MTN MoMo",
+                                  value: "MTN_MOMO"
+                                },
+                                {
+                                  label: "Airtel Money",
+                                  value: "AIRTEL_MONEY"
+                                },
+                                {
+                                  label: "Bank",
+                                  value: "BANK"
+                                },
+                                {
+                                  label: "Cash",
+                                  value: "CASH"
+                                },
+                                {
+                                  label: "Manual",
+                                  value: "MANUAL"
+                                }
+                              ]}
+                            />
+
+                            <Field
+                              label="Payment Reference"
+                              value={
+                                commissionPaymentForm.reference
+                              }
+                              onChange={(value) =>
+                                setCommissionPaymentForm(
+                                  (current) => ({
+                                    ...current,
+                                    reference: value
+                                  })
+                                )
+                              }
+                              placeholder="MoMo transaction or bank reference"
+                            />
+
+                            <Field
+                              label="Payment Notes"
+                              value={
+                                commissionPaymentForm.notes
+                              }
+                              onChange={(value) =>
+                                setCommissionPaymentForm(
+                                  (current) => ({
+                                    ...current,
+                                    notes: value
+                                  })
+                                )
+                              }
+                            />
+
+                            <label>
+                              <span className="text-sm font-bold text-zinc-300">
+                                Received At
+                              </span>
+
+                              <input
+                                type="datetime-local"
+                                value={
+                                  commissionPaymentForm.receivedAt
+                                }
+                                onChange={(event) =>
+                                  setCommissionPaymentForm(
+                                    (current) => ({
+                                      ...current,
+                                      receivedAt:
+                                        event.target.value
+                                    })
+                                  )
+                                }
+                                className="mt-2 w-full rounded-2xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-emerald-500"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            <Button
+                              onClick={() =>
+                                recordCommissionInvoicePayment(
+                                  invoice.id
+                                )
+                              }
+                              disabled={
+                                commissionInvoiceLoading
+                              }
+                            >
+                              Save Payment
+                            </Button>
+
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                setCommissionInvoicePaymentId(
+                                  null
+                                )
+                              }
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                )}
+
+                {filteredCommissionInvoices.length ===
+                  0 && (
+                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-8 text-center">
+                    <p className="text-lg font-bold text-zinc-300">
+                      No commission invoices found
+                    </p>
+
+                    <p className="mt-2 text-sm text-zinc-500">
+                      Preview and issue an invoice above, or
+                      change the current search filters.
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
