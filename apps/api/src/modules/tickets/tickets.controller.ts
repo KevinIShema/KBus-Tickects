@@ -21,6 +21,16 @@ export class TicketsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN", "DRIVER")
+  @Get("driver-stats")
+  getDriverStats(
+    @Query("period") period: string | undefined,
+    @CurrentUser() user: AuthUserPayload
+  ) {
+    return this.ticketsService.getDriverStats(period, user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("PLATFORM_ADMIN", "OPERATOR_ADMIN", "DRIVER")
   @Get(":ticketCode")
   findByRef(
     @Param("ticketCode") ticketCode: string,
@@ -53,6 +63,4 @@ export class TicketsController {
   ) {
     return this.ticketsService.markUsed(dto, user);
   }
-
-  
 }

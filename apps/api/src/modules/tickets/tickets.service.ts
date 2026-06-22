@@ -9,6 +9,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { VerifyTicketDto } from "./dto/verify-ticket.dto";
 import { AuditService } from "../audit/audit.service";
 import { FiscalDocumentType } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 
 
 @Injectable()
@@ -262,6 +263,74 @@ export class TicketsService {
     });
   }
 
+  async getDriverStats(periodQuery: string | undefined, user: AuthUserPayload) {
+    const period = this.normalizeDriverStatsPeriod(periodQuery);
+    const { start, end } = this.getStatsPeriodRange(period);
+
+    const where: Prisma.TicketScanWhereInput = {
+      scannedByUserId: user.sub,
+      reason: "Ticket marked as used",
+      scannedAt: {
+        gte: start,
+        lt: end
+      }
+    };
+
+    if (user.role !== "PLATFORM_ADMIN") {
+      if (!user.operatorId) {
+        throw new ForbiddenException("Your account is not linked to an operator.");
+      }
+
+      where.ticket = {
+        trip: {
+          operatorId: user.operatorId
+        }
+      };
+    }
+
+    const boardedScans = await this.prisma.ticketScan.findMany({
+      where,
+      orderBy: {
+        scannedAt: "asc"
+      },
+      select: {
+        scannedAt: true,
+        ticket: {
+          select: {
+            id: true,
+            tripId: true,
+            booking: {
+              select: {
+                passengerCount: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const uniqueTicketIds = new Set<string>();
+    const uniqueTripIds = new Set<string>();
+    let boardedPassengers = 0;
+
+    for (const scan of boardedScans) {
+      if (!uniqueTicketIds.has(scan.ticket.id)) {
+        uniqueTicketIds.add(scan.ticket.id);
+        boardedPassengers += scan.ticket.booking.passengerCount;
+      }
+
+      uniqueTripIds.add(scan.ticket.tripId);
+    }
+
+    return {
+      period,
+      boardedTickets: uniqueTicketIds.size,
+      boardedPassengers,
+      trips: uniqueTripIds.size,
+      breakdown: this.buildDriverStatsBreakdown(period, start, boardedScans)
+    };
+  }
+
   private findTicketByCode(ticketCode: string) {
     return this.prisma.ticket.findFirst({
       where: {
@@ -339,7 +408,7 @@ export class TicketsService {
     }
 
     throw new ForbiddenException(
-      "You cannot access a ticket that belongs to another operator"
+      "This ticket does not belong to your operator."
     );
   }
 
@@ -365,6 +434,143 @@ export class TicketsService {
       driverRole: user.role,
       ...extra
     };
+  }
+
+  private normalizeDriverStatsPeriod(periodQuery: string | undefined) {
+    const period = (periodQuery || "day").toLowerCase();
+
+    if (period !== "day" && period !== "week") {
+      throw new BadRequestException("Stats period must be either day or week");
+    }
+
+    return period as "day" | "week";
+  }
+
+  private getStatsPeriodRange(period: "day" | "week") {
+    const todayStart = this.startOfDay(new Date());
+
+    if (period === "day") {
+      const tomorrowStart = new Date(todayStart);
+      tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+
+      return {
+        start: todayStart,
+        end: tomorrowStart
+      };
+    }
+
+    const weekStart = new Date(todayStart);
+    const dayOfWeek = weekStart.getDay();
+    const daysSinceMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    weekStart.setDate(weekStart.getDate() - daysSinceMonday);
+
+    const nextWeekStart = new Date(weekStart);
+    nextWeekStart.setDate(nextWeekStart.getDate() + 7);
+
+    return {
+      start: weekStart,
+      end: nextWeekStart
+    };
+  }
+
+  private buildDriverStatsBreakdown(
+    period: "day" | "week",
+    periodStart: Date,
+    scans: Array<{
+      scannedAt: Date;
+      ticket: {
+        id: string;
+        tripId: string;
+        booking: {
+          passengerCount: number;
+        };
+      };
+    }>
+  ) {
+    if (period === "day") {
+      const uniqueTicketIds = new Set<string>();
+      const uniqueTripIds = new Set<string>();
+      let boardedPassengers = 0;
+
+      for (const scan of scans) {
+        if (!uniqueTicketIds.has(scan.ticket.id)) {
+          uniqueTicketIds.add(scan.ticket.id);
+          boardedPassengers += scan.ticket.booking.passengerCount;
+        }
+
+        uniqueTripIds.add(scan.ticket.tripId);
+      }
+
+      return [
+        {
+          label: "Today",
+          boardedTickets: uniqueTicketIds.size,
+          boardedPassengers,
+          trips: uniqueTripIds.size
+        }
+      ];
+    }
+
+    const todayStart = this.startOfDay(new Date());
+    const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const breakdown: Array<{
+      label: string;
+      boardedTickets: number;
+      boardedPassengers: number;
+      trips: number;
+    }> = [];
+
+    const cursor = new Date(periodStart);
+
+    while (cursor <= todayStart) {
+      const dayStart = new Date(cursor);
+      const dayEnd = new Date(dayStart);
+      dayEnd.setDate(dayEnd.getDate() + 1);
+
+      const uniqueTicketIds = new Set<string>();
+      const uniqueTripIds = new Set<string>();
+      let boardedPassengers = 0;
+
+      for (const scan of scans) {
+        const scannedAt = new Date(scan.scannedAt);
+
+        if (scannedAt >= dayStart && scannedAt < dayEnd) {
+          if (!uniqueTicketIds.has(scan.ticket.id)) {
+            uniqueTicketIds.add(scan.ticket.id);
+            boardedPassengers += scan.ticket.booking.passengerCount;
+          }
+
+          uniqueTripIds.add(scan.ticket.tripId);
+        }
+      }
+
+      breakdown.push({
+        label: this.isSameCalendarDate(dayStart, todayStart)
+          ? "Today"
+          : dayLabels[dayStart.getDay()],
+        boardedTickets: uniqueTicketIds.size,
+        boardedPassengers,
+        trips: uniqueTripIds.size
+      });
+
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    return breakdown;
+  }
+
+  private startOfDay(date: Date) {
+    const start = new Date(date);
+    start.setHours(0, 0, 0, 0);
+    return start;
+  }
+
+  private isSameCalendarDate(first: Date, second: Date) {
+    return (
+      first.getFullYear() === second.getFullYear() &&
+      first.getMonth() === second.getMonth() &&
+      first.getDate() === second.getDate()
+    );
   }
 
   async lookupTicket(phoneNumber: string, ticketNumber: string) {
