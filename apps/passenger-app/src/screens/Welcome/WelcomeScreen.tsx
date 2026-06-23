@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { SafeAreaView, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { PrimaryButton } from "../../components";
 import { useAuth } from "../../context/AuthContext";
-import { styles } from "../../styles/appStyles";
+import { welcomeStyles as ws } from "../../styles/welcomeStyles";
 import type { RootStackParamList } from "../../types/navigation";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Welcome">;
@@ -11,82 +11,91 @@ export function WelcomeScreen({ navigation }: Props) {
   const { passengerUser } = useAuth();
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.welcomeContent}>
-        <View style={styles.welcomeHero}>
-          <View style={styles.welcomeLogoCircle}>
-            <Text style={styles.welcomeLogoText}>🚌</Text>
+    <SafeAreaView style={ws.container}>
+      <ScrollView
+        contentContainerStyle={ws.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── Hero zone ── */}
+        <View style={ws.heroZone}>
+          <View style={ws.logoMark}>
+            <Text style={ws.logoMarkText}>K</Text>
           </View>
-
-          <Text style={styles.welcomeTitle}>K-BUS Tickets</Text>
-
-          <Text style={styles.welcomeSubtitle}>
-            Search routes, compare buses, book tickets, and keep your QR ticket on your phone.
+          <Text style={ws.appName}>K-BUS</Text>
+          <Text style={ws.appNameSub}>TICKETS</Text>
+          <Text style={ws.tagline}>
+            Book your seat before reaching the station
           </Text>
         </View>
 
-        <View style={styles.welcomeCard}>
-          <Text style={styles.welcomeCardTitle}>Travel made easier</Text>
-
-          <View style={styles.welcomeFeatureRow}>
-            <Text style={styles.welcomeFeatureIcon}>🔎</Text>
-            <View style={styles.welcomeFeatureTextBox}>
-              <Text style={styles.welcomeFeatureTitle}>Search as guest</Text>
-              <Text style={styles.welcomeFeatureText}>
-                Check available trips before logging in.
-              </Text>
+        {/* ── Feature rows ── */}
+        <View style={ws.featuresZone}>
+          <View style={ws.featureRow}>
+            <View style={[ws.featureIcon, ws.featureIconGreen]}>
+              <Text style={ws.featureEmoji}>🔎</Text>
+            </View>
+            <View style={ws.featureText}>
+              <Text style={ws.featureTitle}>Search as guest</Text>
+              <Text style={ws.featureSub}>Check trips before signing in</Text>
             </View>
           </View>
 
-          <View style={styles.welcomeFeatureRow}>
-            <Text style={styles.welcomeFeatureIcon}>📲</Text>
-            <View style={styles.welcomeFeatureTextBox}>
-              <Text style={styles.welcomeFeatureTitle}>Pay with MoMo</Text>
-              <Text style={styles.welcomeFeatureText}>
-                Book and receive your ticket instantly.
-              </Text>
+          <View style={ws.featureRow}>
+            <View style={[ws.featureIcon, ws.featureIconAmber]}>
+              <Text style={ws.featureEmoji}>📲</Text>
+            </View>
+            <View style={ws.featureText}>
+              <Text style={ws.featureTitle}>Pay with MTN MoMo</Text>
+              <Text style={ws.featureSub}>Instant payment, instant ticket</Text>
             </View>
           </View>
 
-          <View style={styles.welcomeFeatureRow}>
-            <Text style={styles.welcomeFeatureIcon}>🎟️</Text>
-            <View style={styles.welcomeFeatureTextBox}>
-              <Text style={styles.welcomeFeatureTitle}>QR ticket</Text>
-              <Text style={styles.welcomeFeatureText}>
-                Show your QR code to the driver when boarding.
-              </Text>
+          <View style={ws.featureRow}>
+            <View style={[ws.featureIcon, ws.featureIconBlue]}>
+              <Text style={ws.featureEmoji}>🎟️</Text>
+            </View>
+            <View style={ws.featureText}>
+              <Text style={ws.featureTitle}>QR ticket on your phone</Text>
+              <Text style={ws.featureSub}>Show the driver — no paper needed</Text>
             </View>
           </View>
+        </View>
 
+        {/* ── CTA zone ── */}
+        <View style={ws.ctaZone}>
           <PrimaryButton
-            label="Search Trips"
+            label="Search trips"
             onPress={() => navigation.navigate("MainTabs", { screen: "Search" })}
           />
 
           {!passengerUser ? (
             <>
               <TouchableOpacity
-                style={styles.welcomeSecondaryButton}
+                style={ws.secondaryBtn}
                 onPress={() => navigation.navigate("Login")}
               >
-                <Text style={styles.welcomeSecondaryButtonText}>Login</Text>
+                <Text style={ws.secondaryBtnText}>Sign in</Text>
               </TouchableOpacity>
-
               <TouchableOpacity onPress={() => navigation.navigate("Register")}>
-                <Text style={styles.welcomeLinkText}>New passenger? Create account</Text>
+                <Text style={ws.linkText}>
+                  No account?{" "}
+                  <Text style={ws.linkTextAccent}>Create one — it's free</Text>
+                </Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
               <TouchableOpacity
-                style={styles.welcomeSecondaryButton}
-                onPress={() => navigation.navigate("MainTabs", { screen: "MyTickets" })}
+                style={ws.secondaryBtn}
+                onPress={() =>
+                  navigation.navigate("MainTabs", { screen: "MyTickets" })
+                }
               >
-                <Text style={styles.welcomeSecondaryButtonText}>Open My Tickets</Text>
+                <Text style={ws.secondaryBtnText}>Open my tickets</Text>
               </TouchableOpacity>
-
-              <Text style={styles.welcomeLinkText}>
-                Welcome back, {passengerUser.fullName || passengerUser.phoneNumber}
+              <Text style={ws.welcomeBack}>
+                Welcome back,{" "}
+                {passengerUser.fullName || passengerUser.phoneNumber} 👋
               </Text>
             </>
           )}
