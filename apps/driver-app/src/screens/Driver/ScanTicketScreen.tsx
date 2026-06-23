@@ -86,7 +86,7 @@ export default function ScanTicketScreen(_props: Props) {
           label="Ticket Number"
           value={ticketCode}
           onChangeText={setTicketCode}
-          placeholder="Enter ticket number e.g. 19545438"
+          placeholder="05052026"
           keyboardType="number-pad"
         />
 

@@ -60,7 +60,7 @@ export default function DashboardScreen({ navigation }: Props) {
 
   return (
     <Screen scroll>
-      <DriverHeader title="Good morning 👋" subtitle="Your live boarding summary" />
+      <DriverHeader title="Welcome Back 👋" subtitle="Your live boarding summary" />
 
       <AppCard>
         <View style={styles.periodTabs}>

@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "Scan KBus",
+    "name": "Conductor",
     "slug": "driver-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/conductor.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
