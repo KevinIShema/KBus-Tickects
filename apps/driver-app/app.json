@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "driver-app",
+    "name": "Scan KBus",
     "slug": "driver-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -26,6 +26,9 @@
       "eas": {
         "projectId": "53ba4c8c-6af2-4245-80ce-7d11f18a5a59"
       }
-    }
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }
