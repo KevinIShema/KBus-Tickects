@@ -89,7 +89,8 @@ export function cleanPhoneInput(phone: string): string {
 
   return `${hasPlusAtStart ? "+" : ""}${cleaned
     .replace(/\+/g, "")
-    .slice(0, 15)}`;
+    //length of phone numbers 
+    .slice(0, 10)}`;
 }
 
 export function cleanLocalPhoneInput(
