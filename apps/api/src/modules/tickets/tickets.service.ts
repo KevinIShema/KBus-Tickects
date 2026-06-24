@@ -8,6 +8,7 @@ import type { AuthUserPayload } from "../../common/types/auth-user-payload";
 import { PrismaService } from "../prisma/prisma.service";
 import { VerifyTicketDto } from "./dto/verify-ticket.dto";
 import { AuditService } from "../audit/audit.service";
+import { verifyTicketQrPayload } from "./ticket-qr";
 import { FiscalDocumentType } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 
@@ -173,9 +174,7 @@ export class TicketsService {
   async markUsed(dto: VerifyTicketDto, user: AuthUserPayload) {
     return this.prisma.$transaction(async (tx) => {
       const ticket = await tx.ticket.findFirst({
-        where: {
-          OR: [{ ticketNumber: dto.ticketRef }, { ticketRef: dto.ticketRef }]
-        },
+        where: this.buildTicketLookupWhere(dto.ticketRef),
         include: {
           booking: true,
           trip: {
@@ -303,6 +302,20 @@ export class TicketsService {
               select: {
                 passengerCount: true
               }
+            },
+            trip: {
+              select: {
+                id: true,
+                departureTime: true,
+                route: {
+                  select: {
+                    origin: true,
+                    destination: true,
+                    boardingPoint: true,
+                    dropoffPoint: true
+                  }
+                }
+              }
             }
           }
         }
@@ -327,15 +340,14 @@ export class TicketsService {
       boardedTickets: uniqueTicketIds.size,
       boardedPassengers,
       trips: uniqueTripIds.size,
-      breakdown: this.buildDriverStatsBreakdown(period, start, boardedScans)
+      breakdown: this.buildDriverStatsBreakdown(period, start, boardedScans),
+      tripBreakdown: this.buildDriverTripBreakdown(boardedScans)
     };
   }
 
   private findTicketByCode(ticketCode: string) {
     return this.prisma.ticket.findFirst({
-      where: {
-        OR: [{ ticketNumber: ticketCode }, { ticketRef: ticketCode }]
-      },
+      where: this.buildTicketLookupWhere(ticketCode),
       include: {
         booking: true,
         trip: {
@@ -352,6 +364,39 @@ export class TicketsService {
         }
       }
     });
+  }
+
+  private buildTicketLookupWhere(ticketCode: string): Prisma.TicketWhereInput {
+    const cleanTicketCode = ticketCode.trim();
+
+    if (cleanTicketCode.startsWith("KBUS1.")) {
+      try {
+        const qrPayload = verifyTicketQrPayload(cleanTicketCode);
+
+        return {
+          id: qrPayload.ticketId,
+          bookingId: qrPayload.bookingId,
+          tripId: qrPayload.tripId
+        };
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.includes("TICKET_QR_SECRET")
+        ) {
+          throw error;
+        }
+
+        throw new BadRequestException("Invalid ticket QR code.");
+      }
+    }
+
+    return {
+      OR: [
+        { ticketNumber: cleanTicketCode },
+        { ticketRef: cleanTicketCode },
+        { qrPayload: cleanTicketCode }
+      ]
+    };
   }
 
   private validateTicketState(ticket: {
@@ -484,6 +529,16 @@ export class TicketsService {
         booking: {
           passengerCount: number;
         };
+        trip: {
+          id: string;
+          departureTime: Date;
+          route: {
+            origin: string | null;
+            destination: string | null;
+            boardingPoint: string | null;
+            dropoffPoint: string | null;
+          } | null;
+        };
       };
     }>
   ) {
@@ -557,6 +612,103 @@ export class TicketsService {
     }
 
     return breakdown;
+  }
+
+  private buildDriverTripBreakdown(
+    scans: Array<{
+      scannedAt: Date;
+      ticket: {
+        id: string;
+        tripId: string;
+        booking: {
+          passengerCount: number;
+        };
+        trip: {
+          id: string;
+          departureTime: Date;
+          route: {
+            origin: string | null;
+            destination: string | null;
+            boardingPoint: string | null;
+            dropoffPoint: string | null;
+          } | null;
+        };
+      };
+    }>
+  ) {
+    const trips = new Map<
+      string,
+      {
+        tripId: string;
+        routeLabel: string;
+        departureTime: Date;
+        departureTimeLabel: string;
+        boardedTickets: number;
+        boardedPassengers: number;
+        ticketIds: Set<string>;
+      }
+    >();
+
+    for (const scan of scans) {
+      const tripId = scan.ticket.tripId;
+      const existing = trips.get(tripId);
+      const trip =
+        existing ||
+        {
+          tripId,
+          routeLabel: this.buildTripRouteLabel(scan.ticket.trip.route),
+          departureTime: scan.ticket.trip.departureTime,
+          departureTimeLabel: this.formatTripDepartureTime(
+            scan.ticket.trip.departureTime
+          ),
+          boardedTickets: 0,
+          boardedPassengers: 0,
+          ticketIds: new Set<string>()
+        };
+
+      if (!trip.ticketIds.has(scan.ticket.id)) {
+        trip.ticketIds.add(scan.ticket.id);
+        trip.boardedTickets += 1;
+        trip.boardedPassengers += scan.ticket.booking.passengerCount;
+      }
+
+      trips.set(tripId, trip);
+    }
+
+    return Array.from(trips.values())
+      .sort((first, second) => {
+        return first.departureTime.getTime() - second.departureTime.getTime();
+      })
+      .map((trip) => ({
+        tripId: trip.tripId,
+        routeLabel: trip.routeLabel,
+        departureTime: trip.departureTime,
+        departureTimeLabel: trip.departureTimeLabel,
+        label: `${trip.routeLabel} - ${trip.departureTimeLabel}`,
+        boardedTickets: trip.boardedTickets,
+        boardedPassengers: trip.boardedPassengers
+      }));
+  }
+
+  private buildTripRouteLabel(route: {
+    origin: string | null;
+    destination: string | null;
+    boardingPoint: string | null;
+    dropoffPoint: string | null;
+  } | null) {
+    const origin = route?.origin || route?.boardingPoint || "Origin";
+    const destination = route?.destination || route?.dropoffPoint || "Destination";
+
+    return `${origin} → ${destination}`;
+  }
+
+  private formatTripDepartureTime(departureTime: Date) {
+    return new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: process.env.APP_TIME_ZONE || "Africa/Kigali"
+    }).format(departureTime);
   }
 
   private startOfDay(date: Date) {

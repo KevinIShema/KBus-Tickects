@@ -23,6 +23,7 @@ import {
 } from "./providers/payment-provider.interface";
 import { CreateOperatorPaymentAccountDto } from "./dto/create-operator-payment-account.dto";
 import { AuditService } from "../audit/audit.service";
+import { createTicketQrPayload } from "../tickets/ticket-qr";
 
 @Injectable()
 export class PaymentsService {
@@ -762,16 +763,7 @@ export class PaymentsService {
       if (!bookingNumber) {
         bookingNumber = await this.generateUniquePublicNumber(tx);
       }
-
       const ticketRef = this.generateReference("TKT-INT");
-
-      const qrPayload = JSON.stringify({
-        ticketNumber,
-        bookingNumber,
-        bookingId: booking.id,
-        paymentId: payment.id,
-        passengerCount: booking.passengerCount
-      });
 
       const updatedBooking = await tx.booking.update({
         where: {
@@ -793,14 +785,29 @@ export class PaymentsService {
         }
       });
 
-      const ticket = await tx.ticket.create({
+      const createdTicket = await tx.ticket.create({
         data: {
           bookingId: booking.id,
           tripId: fullTrip.id,
           ticketRef,
           ticketNumber,
-          qrPayload,
+          qrPayload: "PENDING_QR_PAYLOAD",
           status: TicketStatus.VALID
+        }
+      });
+
+      const signedQrPayload = createTicketQrPayload({
+        ticketId: createdTicket.id,
+        bookingId: booking.id,
+        tripId: fullTrip.id
+      });
+
+      const ticket = await tx.ticket.update({
+        where: {
+          id: createdTicket.id
+        },
+        data: {
+          qrPayload: signedQrPayload
         }
       });
 
