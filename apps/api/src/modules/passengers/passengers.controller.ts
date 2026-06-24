@@ -19,7 +19,6 @@ export class PassengersController {
 
   @Post("login")
   login(@Body() dto: LoginPassengerDto) {
-    console.log("LOGIN BODY:", dto);
     return this.passengersService.login(dto);
   }
 

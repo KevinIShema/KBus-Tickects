@@ -15,6 +15,7 @@ import {
 } from "@prisma/client";
 import { AuthUserPayload } from "src/common/types/auth-user-payload";
 import { AuditService } from "../audit/audit.service";
+import { createTicketQrPayload } from "../tickets/ticket-qr";
 
 type LockedTripRow = {
   id: string;
@@ -264,20 +265,29 @@ export class CheckoutService {
         }
       });
 
-      const qrPayload = JSON.stringify({
-        ticketNumber: publicNumbers.ticketNumber,
-        bookingNumber: publicNumbers.bookingNumber,
-        passengerCount: seatHold.passengerCount
-      });
-
-      const ticket = await tx.ticket.create({
+      const createdTicket = await tx.ticket.create({
         data: {
           bookingId: booking.id,
           tripId: trip.id,
           ticketRef,
           ticketNumber: publicNumbers.ticketNumber,
-          qrPayload,
+          qrPayload: "PENDING_QR_PAYLOAD",
           status: TicketStatus.VALID
+        }
+      });
+
+      const signedQrPayload = createTicketQrPayload({
+        ticketId: createdTicket.id,
+        bookingId: booking.id,
+        tripId: trip.id
+      });
+
+      const ticket = await tx.ticket.update({
+        where: {
+          id: createdTicket.id
+        },
+        data: {
+          qrPayload: signedQrPayload
         }
       });
 

@@ -19,12 +19,7 @@ function base64UrlEncode(value: string) {
 }
 
 function base64UrlDecode(value: string) {
-  let normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-
-  while (normalized.length % 4) {
-    normalized += "=";
-  }
-
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   return Buffer.from(normalized, "base64").toString("utf8");
 }
 
@@ -69,7 +64,7 @@ export function createTicketQrPayload(params: {
 }
 
 export function verifyTicketQrPayload(qrPayload: string) {
-  const parts = qrPayload.trim().split(".");
+  const parts = qrPayload.split(".");
 
   if (parts.length !== 3 || parts[0] !== "KBUS1") {
     throw new Error("Invalid QR format");
@@ -78,8 +73,8 @@ export function verifyTicketQrPayload(qrPayload: string) {
   const [, encodedPayload, signature] = parts;
   const expectedSignature = sign(encodedPayload);
 
-  const signatureBuffer = Buffer.from(signature, "utf8");
-  const expectedBuffer = Buffer.from(expectedSignature, "utf8");
+  const signatureBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expectedSignature);
 
   if (
     signatureBuffer.length !== expectedBuffer.length ||
