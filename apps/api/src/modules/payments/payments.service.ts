@@ -25,6 +25,12 @@ import { CreateOperatorPaymentAccountDto } from "./dto/create-operator-payment-a
 import { AuditService } from "../audit/audit.service";
 import { createTicketQrPayload } from "../tickets/ticket-qr";
 
+type MtnCallbackInput = {
+  body: unknown;
+  headers?: Record<string, string | string[] | undefined>;
+  query?: Record<string, string | string[] | undefined>;
+};
+
 @Injectable()
 export class PaymentsService {
   private readonly providerName =
@@ -83,6 +89,109 @@ export class PaymentsService {
 
   getActiveProviderName() {
     return this.provider.name;
+  }
+
+
+  /**
+   * Public MTN MoMo callback processor.
+   *
+   * Important: this method does not trust the callback body as final proof. It
+   * stores the callback, then verifies the transaction directly with MTN using
+   * the existing providerRef before creating a ticket.
+   */
+  async handleMtnCallback(input: MtnCallbackInput) {
+    const providerReference = this.extractMtnCallbackReference(input);
+    const bookingId = this.readBodyField(input.body, "externalId") ||
+      this.firstString(input.query?.bookingId);
+
+    const payment = await this.findPaymentForCallback({
+      providerReference,
+      bookingId
+    });
+
+    if (!payment) {
+      await this.audit.log({
+        actorUserId: null,
+        action: "MTN_CALLBACK_UNMATCHED",
+        entityType: "Payment",
+        entityId: null,
+        metadata: {
+          providerReference: providerReference || null,
+          bookingId: bookingId || null,
+          query: input.query || null,
+          headers: this.sanitizeHeaders(input.headers),
+          body: input.body || null
+        }
+      });
+
+      return {
+        received: true,
+        matched: false,
+        message: "MTN callback received but no matching payment was found yet."
+      };
+    }
+
+    await this.prisma.payment.update({
+      where: {
+        id: payment.id
+      },
+      data: {
+        rawCallback: {
+          receivedAt: new Date().toISOString(),
+          providerReference: providerReference || payment.providerRef || null,
+          bookingId: bookingId || payment.bookingId || null,
+          query: input.query || null,
+          headers: this.sanitizeHeaders(input.headers),
+          body: input.body || null
+        }
+      }
+    });
+
+    await this.audit.log({
+      actorUserId: null,
+      action: "MTN_CALLBACK_RECEIVED",
+      entityType: "Payment",
+      entityId: payment.id,
+      metadata: {
+        bookingId: payment.bookingId,
+        providerReference: payment.providerRef,
+        callbackStatus: this.readBodyField(input.body, "status") || null
+      }
+    });
+
+    try {
+      const result = await this.verifyAndCompletePayment(payment.id);
+
+      return {
+        received: true,
+        matched: true,
+        paymentId: payment.id,
+        bookingId: payment.bookingId,
+        result
+      };
+    } catch (error) {
+      await this.audit.log({
+        actorUserId: null,
+        action: "MTN_CALLBACK_PROCESSING_FAILED",
+        entityType: "Payment",
+        entityId: payment.id,
+        metadata: {
+          bookingId: payment.bookingId,
+          providerReference: payment.providerRef,
+          error: error instanceof Error ? error.message : String(error)
+        }
+      });
+
+      return {
+        received: true,
+        matched: true,
+        paymentId: payment.id,
+        bookingId: payment.bookingId,
+        processed: false,
+        message:
+          error instanceof Error ? error.message : "Callback processing failed"
+      };
+    }
   }
 
   async getPaymentStatus(paymentId: string, user?: AuthUserPayload) {
@@ -353,6 +462,87 @@ export class PaymentsService {
     });
 
     return updatedAccount;
+  }
+
+
+  private extractMtnCallbackReference(input: MtnCallbackInput) {
+    return (
+      this.firstString(input.query?.providerReference) ||
+      this.firstString(input.query?.referenceId) ||
+      this.firstString(input.headers?.["x-reference-id"]) ||
+      this.firstString(input.headers?.["X-Reference-Id"]) ||
+      this.readBodyField(input.body, "providerReference") ||
+      this.readBodyField(input.body, "referenceId") ||
+      this.readBodyField(input.body, "xReferenceId") ||
+      this.readBodyField(input.body, "transactionReference") ||
+      this.readBodyField(input.body, "resourceId") ||
+      this.readBodyField(input.body, "id")
+    );
+  }
+
+  private async findPaymentForCallback(input: {
+    providerReference?: string;
+    bookingId?: string;
+  }) {
+    if (!input.providerReference && !input.bookingId) {
+      return null;
+    }
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const payment = await this.prisma.payment.findFirst({
+        where: {
+          OR: [
+            input.providerReference
+              ? { providerRef: input.providerReference }
+              : undefined,
+            input.bookingId ? { bookingId: input.bookingId } : undefined,
+            input.bookingId ? { externalReference: input.bookingId } : undefined
+          ].filter(Boolean) as any
+        }
+      });
+
+      if (payment) return payment;
+
+      await this.sleep(1000);
+    }
+
+    return null;
+  }
+
+  private readBodyField(body: unknown, key: string) {
+    if (!body || typeof body !== "object") return undefined;
+
+    const value = (body as Record<string, unknown>)[key];
+
+    return typeof value === "string" && value.trim() ? value : undefined;
+  }
+
+  private firstString(value: string | string[] | undefined) {
+    if (Array.isArray(value)) {
+      return value.find((item) => item.trim())?.trim();
+    }
+
+    return value?.trim() || undefined;
+  }
+
+  private sanitizeHeaders(
+    headers?: Record<string, string | string[] | undefined>
+  ) {
+    if (!headers) return null;
+
+    const blocked = new Set([
+      "authorization",
+      "ocp-apim-subscription-key",
+      "cookie"
+    ]);
+
+    return Object.fromEntries(
+      Object.entries(headers).filter(([key]) => !blocked.has(key.toLowerCase()))
+    );
+  }
+
+  private sleep(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   private async releaseSeatHold(bookingId: string) {

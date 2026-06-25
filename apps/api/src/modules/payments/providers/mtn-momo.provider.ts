@@ -46,6 +46,12 @@ export class MtnMomoProvider implements PaymentProvider {
   private readonly sandboxCurrency =
     process.env.MTN_MOMO_SANDBOX_CURRENCY || "EUR";
 
+  /**
+   * Full public HTTPS endpoint, for example:
+   * https://kbus-api-staging.onrender.com/payments/mtn/callback
+   */
+  private readonly callbackUrl = process.env.MTN_MOMO_CALLBACK_URL || "";
+
   async initiatePayment(
     input: InitiatePaymentInput
   ): Promise<InitiatePaymentResult> {
@@ -54,17 +60,25 @@ export class MtnMomoProvider implements PaymentProvider {
     const providerReference = crypto.randomUUID();
     const accessToken = await this.getAccessToken();
 
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+      "X-Reference-Id": providerReference,
+      "X-Target-Environment": this.targetEnvironment,
+      "Ocp-Apim-Subscription-Key": this.subscriptionKey,
+      "Content-Type": "application/json"
+    };
+
+    const callbackUrl = this.buildCallbackUrl(providerReference, input.bookingId);
+
+    if (callbackUrl) {
+      headers["X-Callback-Url"] = callbackUrl;
+    }
+
     const response = await fetch(
       `${this.baseUrl}/collection/v1_0/requesttopay`,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "X-Reference-Id": providerReference,
-          "X-Target-Environment": this.targetEnvironment,
-          "Ocp-Apim-Subscription-Key": this.subscriptionKey,
-          "Content-Type": "application/json"
-        },
+        headers,
         body: JSON.stringify({
           amount: this.getProviderAmount(input.amountRwf),
           currency: this.getProviderCurrency(),
@@ -190,6 +204,24 @@ export class MtnMomoProvider implements PaymentProvider {
     }
 
     return digits;
+  }
+
+
+  private buildCallbackUrl(providerReference: string, bookingId: string) {
+    if (!this.callbackUrl) return null;
+
+    try {
+      const url = new URL(this.callbackUrl);
+      url.searchParams.set("providerReference", providerReference);
+      url.searchParams.set("bookingId", bookingId);
+      return url.toString();
+    } catch {
+      const separator = this.callbackUrl.includes("?") ? "&" : "?";
+
+      return `${this.callbackUrl}${separator}providerReference=${encodeURIComponent(
+        providerReference
+      )}&bookingId=${encodeURIComponent(bookingId)}`;
+    }
   }
 
   private getProviderAmount(amountRwf: number) {

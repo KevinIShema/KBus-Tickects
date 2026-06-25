@@ -110,6 +110,20 @@ export class CheckoutService {
         throw new BadRequestException("Passenger account is not active.");
       }
 
+      const passengerContactPhoneNumber = this.normalizePhoneNumber(
+        passenger.phoneNumber
+      );
+
+      const paymentPhoneNumber = this.normalizePhoneNumber(
+        dto.paymentPhoneNumber || dto.phoneNumber || passengerContactPhoneNumber
+      );
+
+      if (!paymentPhoneNumber) {
+        throw new BadRequestException(
+          "Payment phone number is required for MTN MoMo payment."
+        );
+      }
+
       // const availableSeats =
       //   trip.capacity - trip.confirmedCount - trip.reservedCount;
 
@@ -177,8 +191,8 @@ export class CheckoutService {
           tripId: trip.id,
           reservationId: seatHold.id,
           passengerName: passenger.fullName || dto.passengerName,
-          phoneNumber: passenger.phoneNumber,
-          email: passenger.email,
+          phoneNumber: passengerContactPhoneNumber,
+          email: passenger.email || dto.email,
           passengerCount,
           totalAmountRwf,
           status: BookingStatus.PENDING_PAYMENT
@@ -187,7 +201,7 @@ export class CheckoutService {
 
       const paymentResult = await this.paymentsService.initiatePayment({
         bookingId: booking.id,
-        phoneNumber: booking.phoneNumber,
+        phoneNumber: paymentPhoneNumber,
         amountRwf: booking.totalAmountRwf,
         description: `K-BUS ticket payment for booking ${booking.bookingNumber}`
       });
@@ -200,7 +214,7 @@ export class CheckoutService {
           reservationId: seatHold.id,
           operatorId: trip.operatorId,
           operatorPaymentAccountId: operatorPaymentAccount?.id,
-          phoneNumber: booking.phoneNumber,
+          phoneNumber: paymentPhoneNumber,
           provider: paymentResult.provider,
           providerRef: paymentResult.providerReference,
           externalReference: `KBUS-${booking.bookingNumber}`,
@@ -216,6 +230,11 @@ export class CheckoutService {
             operatorPaymentAccount?.merchantCode ||
             operatorPaymentAccount?.subMerchantId ||
             operatorPaymentAccount?.manualReference,
+          rawRequest: {
+            paymentPhoneNumber,
+            passengerAccountPhoneNumber: passengerContactPhoneNumber,
+            bookingContactPhoneNumber: booking.phoneNumber
+          },
           rawResponse: {
             message: paymentResult.message,
             provider: paymentResult.provider,
@@ -241,7 +260,9 @@ export class CheckoutService {
           amountRwf: booking.totalAmountRwf,
           provider: payment.provider,
           providerRef: payment.providerRef,
-          phoneNumber: booking.phoneNumber
+          phoneNumber: paymentPhoneNumber,
+          passengerAccountPhoneNumber: passengerContactPhoneNumber,
+          bookingContactPhoneNumber: booking.phoneNumber
         }
       });
 
@@ -524,6 +545,28 @@ export class CheckoutService {
     }
 
     return PaymentStatus.PENDING;
+  }
+
+  private normalizePhoneNumber(phoneNumber?: string | null) {
+    if (!phoneNumber) {
+      return "";
+    }
+
+    const digits = phoneNumber.replace(/\D/g, "");
+
+    if (!digits) {
+      return "";
+    }
+
+    if (digits.startsWith("250")) {
+      return digits;
+    }
+
+    if (digits.startsWith("0")) {
+      return `250${digits.slice(1)}`;
+    }
+
+    return digits;
   }
 
     
