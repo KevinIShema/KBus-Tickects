@@ -22,6 +22,7 @@ type VerifyOtpResponse = {
 };
 
 const OTP_LENGTH = 6;
+const RESEND_SECONDS = 180;
 
 export function VerifyResetOtpScreen({ navigation, route }: Props) {
   const { showToast } = useToast();
@@ -29,7 +30,7 @@ export function VerifyResetOtpScreen({ navigation, route }: Props) {
 
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(""));
   const [submitting, setSubmitting] = useState(false);
-  const [resendSeconds, setResendSeconds] = useState(60);
+  const [resendSeconds, setResendSeconds] = useState(RESEND_SECONDS);
 
   const inputs = useRef<Array<TextInput | null>>([]);
 
@@ -74,13 +75,13 @@ export function VerifyResetOtpScreen({ navigation, route }: Props) {
     try {
       setSubmitting(true);
 
-      await apiRequest("/api/auth/forgot-password", {
+      await apiRequest("/api/verification/send-reset-otp", {
         method: "POST",
         body: JSON.stringify({ phoneNumber })
       });
 
       setDigits(Array(OTP_LENGTH).fill(""));
-      setResendSeconds(60);
+      setResendSeconds(RESEND_SECONDS);
       inputs.current[0]?.focus();
 
       showToast("OTP resent successfully.", "SUCCESS");
@@ -125,9 +126,10 @@ export function VerifyResetOtpScreen({ navigation, route }: Props) {
     }
   }
 
-  const hiddenPhone = phoneNumber.length >= 4
-    ? `${phoneNumber.slice(0, 4)} ... ${phoneNumber.slice(-3)}`
-    : phoneNumber;
+  const hiddenPhone =
+    phoneNumber.length >= 4
+      ? `${phoneNumber.slice(0, 4)} ... ${phoneNumber.slice(-3)}`
+      : phoneNumber;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -150,8 +152,7 @@ export function VerifyResetOtpScreen({ navigation, route }: Props) {
           <Text style={styles.sectionTitle}>Enter the OTP sent to your phone</Text>
 
           <Text style={styles.mutedText}>
-            We sent a 6-digit code to{" "}
-            <Text style={styles.boldText}>{hiddenPhone}</Text>
+            We sent a 6-digit code to <Text style={styles.boldText}>{hiddenPhone}</Text>
           </Text>
 
           <View style={styles.otpRow}>
@@ -170,19 +171,18 @@ export function VerifyResetOtpScreen({ navigation, route }: Props) {
                 }}
                 keyboardType="number-pad"
                 maxLength={1}
-                style={[
-                  styles.otpInput,
-                  digit ? styles.otpInputFilled : undefined
-                ]}
+                style={[styles.otpInput, digit ? styles.otpInputFilled : undefined]}
                 textAlign="center"
               />
             ))}
           </View>
 
           <Text style={styles.resendText}>
-            Didn&apos;t get it?{" "}
+            Didn’t get it?{" "}
             {resendSeconds > 0 ? (
-              <Text style={styles.resendDisabled}>Resend in 0:{String(resendSeconds).padStart(2, "0")}</Text>
+              <Text style={styles.resendDisabled}>
+                Resend in {Math.floor(resendSeconds / 60)}:{String(resendSeconds % 60).padStart(2, "0")}
+              </Text>
             ) : (
               <Text style={styles.resendLink} onPress={resendOtp}>
                 Resend code
@@ -203,3 +203,13 @@ export function VerifyResetOtpScreen({ navigation, route }: Props) {
     </SafeAreaView>
   );
 }
+
+
+
+
+
+
+
+
+
+

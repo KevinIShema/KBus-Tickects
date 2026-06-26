@@ -7,6 +7,15 @@ export type MainTabParamList = {
   Profile: undefined;
 };
 
+
+export type RegisterOtpPayload = {
+  fullName: string;
+  phoneNumber: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+};
+
 export type RootStackParamList = {
   Welcome: undefined;
   MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
@@ -17,6 +26,10 @@ export type RootStackParamList = {
   VerifyResetOtp: {
     phoneNumber: string;
   };
+
+  VerifyRegisterOtp: {
+    registration: RegisterOtpPayload;
+  }
   ResetPassword: {
     phoneNumber: string;
     code: string;

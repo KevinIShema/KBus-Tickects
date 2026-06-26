@@ -10,6 +10,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { LoginPassengerDto } from "./dto/login-passenger.dto";
 import { RegisterPassengerDto } from "./dto/register-passenger.dto";
 import { UpdatePassengerProfileDto } from "./dto/update-passenger-profile.dto";
+import { VerificationPurpose } from "@prisma/client";
 
 @Injectable()
 export class PassengersService {
@@ -82,6 +83,27 @@ export class PassengersService {
       );
     }
 
+    const verifiedOtp =
+      await this.prisma.verificationCode.findFirst({
+        where: {
+          phoneNumber,
+          purpose: VerificationPurpose.REGISTER,
+          used: true,
+          expiresAt: {
+            gte: new Date()
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        }
+      });
+
+    if (!verifiedOtp) {
+      throw new BadRequestException(
+        "Phone number has not been verified."
+      );
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
     const user = await this.prisma.user.create({
@@ -93,6 +115,13 @@ export class PassengersService {
         role: "PASSENGER",
         isActive: true,
         mustChangePassword: false
+      }
+    });
+
+    await this.prisma.verificationCode.deleteMany({
+      where: {
+        phoneNumber,
+        purpose: VerificationPurpose.REGISTER
       }
     });
 

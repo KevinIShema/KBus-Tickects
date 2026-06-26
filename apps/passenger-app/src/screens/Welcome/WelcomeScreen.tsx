@@ -56,7 +56,7 @@ export function WelcomeScreen({ navigation }: Props) {
             </View>
             <View style={ws.featureText}>
               <Text style={ws.featureTitle}>QR ticket on your phone</Text>
-              <Text style={ws.featureSub}>Show the driver — no paper needed</Text>
+              <Text style={ws.featureSub}>Board with your Ticket</Text>
             </View>
           </View>
         </View>
@@ -79,7 +79,7 @@ export function WelcomeScreen({ navigation }: Props) {
               <TouchableOpacity onPress={() => navigation.navigate("Register")}>
                 <Text style={ws.linkText}>
                   No account?{" "}
-                  <Text style={ws.linkTextAccent}>Create one — it's free</Text>
+                  <Text style={ws.linkTextAccent}>Create one.</Text>
                 </Text>
               </TouchableOpacity>
             </>

@@ -1,8 +1,14 @@
-import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useState } from "react";
-import { SafeAreaView, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import {
+  SafeAreaView,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View
+} from "react-native";
+import { apiRequest } from "../../api/passengerApi";
 import { PrimaryButton, TextField } from "../../components";
-import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { styles } from "../../styles/appStyles";
 import type { RootStackParamList } from "../../types/navigation";
@@ -19,10 +25,18 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
+type RegistrationPayload = {
+  fullName: string;
+  phoneNumber: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+};
+
 export function RegisterScreen({ navigation }: Props) {
-  const { register } = useAuth();
   const { showToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
+
   const [form, setForm] = useState({
     fullName: "",
     phoneNumber: "",
@@ -31,7 +45,7 @@ export function RegisterScreen({ navigation }: Props) {
     confirmPassword: ""
   });
 
-  async function handleRegister() {
+  function validateForm(): RegistrationPayload | null {
     const fullName = cleanName(form.fullName).trim();
     const phoneNumber = cleanLocalPhoneInput(form.phoneNumber, "RW");
     const phoneValidation = validatePhoneNumber(phoneNumber, "RW");
@@ -41,47 +55,65 @@ export function RegisterScreen({ navigation }: Props) {
 
     if (!fullName || !phoneNumber || !email || !password || !confirmPassword) {
       showToast("Fill all registration fields.", "ERROR");
-      return;
+      return null;
     }
 
     if (!isValidName(fullName)) {
       showToast("Enter a valid full name.", "ERROR");
-      return;
+      return null;
     }
 
     if (!phoneValidation.isValid) {
       showToast(phoneValidation.message || "Enter a valid phone number.", "ERROR");
-      return;
+      return null;
     }
 
     if (!isValidEmail(email)) {
       showToast("Enter a valid email address.", "ERROR");
-      return;
+      return null;
     }
 
     if (!isValidPassword(password)) {
       showToast("Password must be at least 8 characters.", "ERROR");
-      return;
+      return null;
     }
 
     if (password !== confirmPassword) {
       showToast("Passwords do not match.", "ERROR");
-      return;
+      return null;
     }
+
+    return {
+      fullName,
+      phoneNumber: phoneValidation.localPhone,
+      email,
+      password,
+      confirmPassword
+    };
+  }
+
+  async function handleCreateAccount() {
+    const registration = validateForm();
+
+    if (!registration) return;
 
     try {
       setSubmitting(true);
-      await register({
-        fullName,
-        phoneNumber: phoneValidation.localPhone,
-        email,
-        password,
-        confirmPassword
+
+      await apiRequest("/api/verification/send-register-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          phoneNumber: registration.phoneNumber
+        })
       });
-      showToast("Account created successfully.", "SUCCESS");
-      navigation.navigate("MainTabs", { screen: "Search" });
+
+      showToast("OTP sent successfully.", "SUCCESS");
+
+      navigation.navigate("VerifyRegisterOtp", {
+        registration
+      });
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Could not create account.", "ERROR");
+      showToast(error instanceof Error ? error.message : "Could not send OTP.", "ERROR");
     } finally {
       setSubmitting(false);
     }
@@ -95,7 +127,9 @@ export function RegisterScreen({ navigation }: Props) {
         </TouchableOpacity>
 
         <Text style={styles.appTitle}>Create Account</Text>
-        <Text style={styles.subtitle}>Save your details and manage your tickets.</Text>
+        <Text style={styles.subtitle}>
+          Fill your details. We will verify your phone number before creating your account.
+        </Text>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Passenger Details</Text>
@@ -103,7 +137,12 @@ export function RegisterScreen({ navigation }: Props) {
           <TextField
             label="Full Name"
             value={form.fullName}
-            onChangeText={(value: string) => setForm({ ...form, fullName: cleanName(value) })}
+            onChangeText={(value: string) =>
+              setForm({
+                ...form,
+                fullName: cleanName(value)
+              })
+            }
             placeholder="Your full name"
           />
 
@@ -111,7 +150,10 @@ export function RegisterScreen({ navigation }: Props) {
             label="Phone Number"
             value={form.phoneNumber}
             onChangeText={(value: string) =>
-              setForm({ ...form, phoneNumber: cleanLocalPhoneInput(value, "RW") })
+              setForm({
+                ...form,
+                phoneNumber: cleanLocalPhoneInput(value, "RW")
+              })
             }
             placeholder="0788001236"
             keyboardType="phone-pad"
@@ -120,7 +162,12 @@ export function RegisterScreen({ navigation }: Props) {
           <TextField
             label="Email"
             value={form.email}
-            onChangeText={(value: string) => setForm({ ...form, email: cleanEmail(value) })}
+            onChangeText={(value: string) =>
+              setForm({
+                ...form,
+                email: cleanEmail(value)
+              })
+            }
             placeholder="email@example.com"
             keyboardType="email-address"
           />
@@ -128,7 +175,12 @@ export function RegisterScreen({ navigation }: Props) {
           <TextField
             label="Password"
             value={form.password}
-            onChangeText={(value: string) => setForm({ ...form, password: cleanPassword(value) })}
+            onChangeText={(value: string) =>
+              setForm({
+                ...form,
+                password: cleanPassword(value)
+              })
+            }
             placeholder="Minimum 8 characters"
             secureTextEntry
           />
@@ -137,7 +189,10 @@ export function RegisterScreen({ navigation }: Props) {
             label="Confirm Password"
             value={form.confirmPassword}
             onChangeText={(value: string) =>
-              setForm({ ...form, confirmPassword: cleanPassword(value) })
+              setForm({
+                ...form,
+                confirmPassword: cleanPassword(value)
+              })
             }
             placeholder="Confirm password"
             secureTextEntry
@@ -145,10 +200,12 @@ export function RegisterScreen({ navigation }: Props) {
 
           <PrimaryButton
             label="Create Account"
-            onPress={handleRegister}
+            onPress={handleCreateAccount}
             loading={submitting}
             disabled={submitting}
           />
+
+          <Text style={styles.stepHint}>Step 1 of 2 · Details → Phone verification</Text>
 
           <Text style={styles.switchText} onPress={() => navigation.navigate("Login")}>
             Already have an account? Login

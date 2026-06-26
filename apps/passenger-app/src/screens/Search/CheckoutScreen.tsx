@@ -410,7 +410,8 @@ export function CheckoutScreen({ navigation, route }: Props) {
         />
 
         <Text style={s.secureNote}>
-          🔒 Secure payment · Seats held for {Math.floor(HOLD_DURATION_SECONDS / 60)} minutes during payment
+          {/* 🔒 Secure payment · Seats held for {Math.floor(HOLD_DURATION_SECONDS / 60)} minutes during payment */}
+          🔒 Secure payment · Seats held for few minutes during payment
         </Text>
       </ScrollView>
     </SafeAreaView>
