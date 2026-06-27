@@ -28,6 +28,7 @@
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/schedule": "^6.1.3",
+    "@nestjs/swagger": "github:nestjs/swagger",
     "@nestjs/throttler": "^6.5.0",
     "@prisma/client": "6.16.2",
     "africastalking": "^0.8.0",
@@ -44,7 +45,9 @@
     "pdfkit": "^0.19.1",
     "reflect-metadata": "^0.2.2",
     "resend": "^6.14.0",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "swagger-ui-express": "^5.0.1",
+    "winston": "^3.17.0"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

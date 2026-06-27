@@ -1,25 +1,30 @@
-﻿import helmet from "helmet";
+import helmet from "helmet";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/global-exception.filter";
 import * as express from 'express';
+import { WinstonLogger } from "./utils/logger";
+import { setupSwagger } from "./docs/swagger.config";
 
 
 async function bootstrap() {
   try {
-    const app = await NestFactory.create(AppModule);
+    const app = await NestFactory.create(AppModule, {
+      logger: new WinstonLogger()
+    });
 
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
 
+    // set API prefix
+    app.setGlobalPrefix("api");
+
+    // Setup OpenAPI (Swagger) UI docs
+    setupSwagger(app);
 
     // secure headers
     app.use(helmet());
-
-    // set API prefix
-
-    app.setGlobalPrefix("api");
 
     // read comma separated env string safely
     const readOrigins = (value?: string) =>
