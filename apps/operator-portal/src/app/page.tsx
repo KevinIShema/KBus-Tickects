@@ -2972,9 +2972,6 @@ function changeDashboardView(view: DashboardView) {
               </button>
             </div>
 
-            <p className="mt-4 text-center text-xs text-slate-500">
-              Test operator: operator@example.test / password123
-            </p>
           </div>
         </section>
       </main>
