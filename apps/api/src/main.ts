@@ -1,14 +1,17 @@
-﻿import helmet from "helmet";
+import helmet from "helmet";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/global-exception.filter";
 import * as express from 'express';
+import { WinstonLogger } from "./utils/logger";
 
 
 async function bootstrap() {
   try {
-    const app = await NestFactory.create(AppModule);
+    const app = await NestFactory.create(AppModule, {
+      logger: new WinstonLogger()
+    });
 
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
