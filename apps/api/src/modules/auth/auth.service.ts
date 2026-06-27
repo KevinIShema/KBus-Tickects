@@ -637,7 +637,7 @@ export class AuthService {
       (m) => m.isActive && m.operator.status === "APPROVED"
     );
 
-    // AUDIT LOG
+       // AUDIT LOG
     await this.audit.log({
       actorUserId: userId,
       action: "USER_MEMBERSHIP_LOOKUP",
