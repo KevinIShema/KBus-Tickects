@@ -1,4 +1,4 @@
-﻿
+
 
 import {
   BadRequestException,
@@ -149,7 +149,22 @@ export class AuthService {
       }
     });
 
-    return this.buildAuthResponse(user);
+    const membershipInfo = await this.getMembershipInfo(user.id, user.role);
+    const activeOperatorId = membershipInfo.activeOperatorId ?? user.operatorId;
+
+    return {
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        phoneNumber: user.phoneNumber,
+        email: user.email,
+        role: user.role,
+        operatorId: activeOperatorId,
+        activeMembership: membershipInfo.activeMembership,
+        mustChangePassword: user.mustChangePassword ?? false,
+        memberships: membershipInfo.memberships
+      }
+    };
   }
 
   async login(dto: LoginDto) {

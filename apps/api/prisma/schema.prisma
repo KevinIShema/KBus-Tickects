@@ -124,7 +124,7 @@ enum VerificationPurpose {
 }
 
 model User {
-  id                  String               @id @default(cuid())
+  id                  String               @id @default(uuid())
   fullName            String?
   phoneNumber         String               @unique
   email               String?              @unique

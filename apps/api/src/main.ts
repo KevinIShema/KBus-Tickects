@@ -5,6 +5,7 @@ import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/global-exception.filter";
 import * as express from 'express';
 import { WinstonLogger } from "./utils/logger";
+import { setupSwagger } from "./docs/swagger.config";
 
 
 async function bootstrap() {
@@ -16,13 +17,14 @@ async function bootstrap() {
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
 
+    // set API prefix
+    app.setGlobalPrefix("api");
+
+    // Setup OpenAPI (Swagger) UI docs
+    setupSwagger(app);
 
     // secure headers
     app.use(helmet());
-
-    // set API prefix
-
-    app.setGlobalPrefix("api");
 
     // read comma separated env string safely
     const readOrigins = (value?: string) =>
