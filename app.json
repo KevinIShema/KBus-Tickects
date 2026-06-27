@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "56fe1d29-7c61-4ed1-b779-5117f595c272"
+      }
+    },
+    "android": {
+      "package": "com.kevin_shema.kbus"
+    }
+  }
+}

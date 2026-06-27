@@ -1,0 +1,1069 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/*
+  KBUS FINAL PROFESSIONAL IDENTITY DESIGN
+
+  PassengerAccount:
+  - Public/passenger app account.
+  - Login identity: phoneNumber + password.
+  - phoneNumber is required, unique, and must be verified.
+  - email is optional/contact only and is NOT unique.
+
+  StaffAccount:
+  - Admin panel / operator portal / driver app account.
+  - Login identity: email + password.
+  - email is required and unique.
+  - phoneNumber is optional/contact only and is NOT unique.
+
+  OperatorStaff:
+  - Connects StaffAccount to an Operator with DRIVER, TRIP_STAFF, or OPERATOR_ADMIN access.
+
+  PlatformStaff:
+  - Gives StaffAccount platform-level access such as PLATFORM_ADMIN.
+*/
+
+enum OperatorStaffRole {
+  DRIVER
+  TRIP_STAFF
+  OPERATOR_ADMIN
+}
+
+enum PlatformStaffRole {
+  PLATFORM_ADMIN
+  SUPPORT_ADMIN
+  FINANCE_ADMIN
+}
+
+enum StaffInvitationRole {
+  DRIVER
+  TRIP_STAFF
+  OPERATOR_ADMIN
+  PLATFORM_ADMIN
+  SUPPORT_ADMIN
+  FINANCE_ADMIN
+}
+
+enum OperatorStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+  REJECTED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  REFUNDED
+  USED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESSFUL
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+  REFUNDED
+  EXPIRED
+}
+
+enum EbmStatus {
+  PENDING
+  SUBMITTED
+  FAILED
+  OFFLINE_QUEUED
+}
+
+enum TripStatus {
+  DRAFT
+  PUBLISHED
+  OPEN
+  FULL
+  CLOSED
+  DEPARTED
+  CANCELLED
+}
+
+enum StopType {
+  TERMINAL
+  CITY
+  TOWN
+  SUBURB
+  BORDER
+  LANDMARK
+}
+
+enum StopRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DUPLICATE
+}
+
+enum PaymentSettlementMode {
+  DIRECT_TO_OPERATOR
+  PLATFORM_WALLET
+}
+
+enum OperatorPaymentAccountType {
+  MOMO_PHONE
+  MOMO_MERCHANT_CODE
+  BANK_ACCOUNT
+  PROVIDER_SUB_MERCHANT
+  MANUAL_REFERENCE
+}
+
+enum CommissionInvoicePeriodType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum CommissionInvoiceStatus {
+  DRAFT
+  ISSUED
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum CommissionPaymentMethod {
+  MTN_MOMO
+  AIRTEL_MONEY
+  BANK
+  CASH
+  MANUAL
+}
+
+enum VerificationPurpose {
+  REGISTER
+  RESET_PASSWORD
+}
+
+enum FiscalDocumentType {
+  OPERATOR_PASSENGER_RECEIPT
+  PLATFORM_COMMISSION_INVOICE
+}
+
+enum FiscalDocumentStatus {
+  MOCKED
+  PENDING
+  SUBMITTED
+  FAILED
+}
+
+enum TaxCategory {
+  EXEMPT
+  VATABLE
+  ZERO_RATED
+}
+
+/*
+  PUBLIC / PASSENGER ACCOUNT
+  This replaces the old mixed User table for passenger app users.
+*/
+model PassengerAccount {
+  id              String   @id @default(cuid())
+
+  fullName        String
+  phoneNumber     String   @unique
+  email           String?
+  passwordHash    String
+
+  phoneVerifiedAt DateTime
+  isActive        Boolean  @default(true)
+
+  bookings        Booking[]
+
+  refundRequestsCreated Refund[]   @relation("RefundRequestedByPassenger")
+  auditLogs             AuditLog[] @relation("AuditLogPassenger")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([phoneNumber])
+  @@index([email])
+  @@index([isActive])
+}
+
+/*
+  STAFF / ADMIN / DRIVER ACCOUNT
+  This is the login account for admin panel, operator portal, and driver app.
+*/
+model StaffAccount {
+  id           String   @id @default(cuid())
+
+  fullName     String
+  email        String   @unique
+  phoneNumber  String?
+  passwordHash String
+
+  isActive     Boolean  @default(true)
+  mustChangePassword Boolean @default(false)
+  lastLoginAt  DateTime?
+
+  operatorRoles OperatorStaff[]
+  platformRoles PlatformStaff[]
+
+  ticketScans TicketScan[] @relation("ScannedByStaff")
+
+  createdOperatorPaymentAccounts OperatorPaymentAccount[] @relation("OperatorPaymentAccountCreatedBy")
+  recordedCommissionPayments     CommissionPayment[]      @relation("CommissionPaymentRecordedBy")
+  refundRequestsApproved         Refund[]                 @relation("RefundApprovedByStaff")
+  refundRequestsProcessed        Refund[]                 @relation("RefundProcessedByStaff")
+
+  createdBuses   Bus[]   @relation("BusCreatedBy")
+  createdRoutes  Route[] @relation("RouteCreatedBy")
+  createdTrips   Trip[]  @relation("TripCreatedBy")
+  closedTrips    Trip[]  @relation("TripClosedBy")
+  cancelledTrips Trip[]  @relation("TripCancelledBy")
+
+  createdStopRequests  StopRequest[] @relation("StopRequestCreatedByStaff")
+  reviewedStopRequests StopRequest[] @relation("StopRequestReviewedByStaff")
+  createdStops         Stop[]        @relation("StopCreatedBy")
+  updatedStops         Stop[]        @relation("StopUpdatedBy")
+
+  createdStaffInvitations StaffInvitation[] @relation("StaffInvitationCreatedBy")
+  passwordResetTokens     StaffPasswordResetToken[]
+  auditLogs               AuditLog[] @relation("AuditLogStaff")
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([email])
+  @@index([phoneNumber])
+  @@index([isActive])
+}
+
+model OperatorStaff {
+  id             String @id @default(cuid())
+
+  staffAccountId String
+  staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+
+  operatorId     String
+  operator       Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  role           OperatorStaffRole
+  isActive       Boolean @default(true)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([staffAccountId, operatorId, role])
+  @@index([staffAccountId])
+  @@index([operatorId])
+  @@index([role])
+  @@index([isActive])
+}
+
+model PlatformStaff {
+  id             String @id @default(cuid())
+
+  staffAccountId String
+  staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+
+  role           PlatformStaffRole
+  isActive       Boolean @default(true)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([staffAccountId, role])
+  @@index([staffAccountId])
+  @@index([role])
+  @@index([isActive])
+}
+
+model StaffInvitation {
+  id              String @id @default(cuid())
+
+  email           String
+  fullName        String?
+  role            StaffInvitationRole
+
+  operatorId      String?
+  operator        Operator? @relation(fields: [operatorId], references: [id])
+
+  tokenHash       String @unique
+  status          String @default("PENDING")
+
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+
+  invitedByStaffId String?
+  invitedByStaff   StaffAccount? @relation("StaffInvitationCreatedBy", fields: [invitedByStaffId], references: [id])
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([email])
+  @@index([operatorId])
+  @@index([role])
+  @@index([status])
+  @@index([expiresAt])
+  @@index([invitedByStaffId])
+}
+
+model Operator {
+  id             String         @id @default(cuid())
+  legalName      String
+  tradingName    String
+  tin            String         @unique
+  ruraLicenseNo  String?        @unique
+  phoneNumber    String?
+  email          String?
+  status         OperatorStatus @default(PENDING)
+  commissionRate Decimal?       @db.Decimal(5, 2)
+
+  buses            Bus[]
+  routes           Route[]
+  trips            Trip[]
+  bookings         Booking[]
+  payouts          Payout[]
+  fiscalDocuments  FiscalDocument[]
+  staffMemberships OperatorStaff[]
+  stopRequests     StopRequest[]
+
+  paymentAccounts    OperatorPaymentAccount[]
+  payments           Payment[]
+  refunds            Refund[]
+  commissionInvoices CommissionInvoice[]
+  staffInvitations   StaffInvitation[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Bus {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  plateNumber String
+  capacity    Int
+  busType     String?
+  amenities   String[]
+  isActive    Boolean  @default(true)
+
+  trips Trip[]
+
+  createdByStaffId String?
+  createdByStaff   StaffAccount? @relation("BusCreatedBy", fields: [createdByStaffId], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([operatorId, plateNumber])
+  @@index([operatorId])
+  @@index([createdByStaffId])
+  @@index([isActive])
+}
+
+model Route {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  createdByStaffId String?
+  createdByStaff   StaffAccount? @relation("RouteCreatedBy", fields: [createdByStaffId], references: [id])
+
+  origin                  String
+  originNormalized        String?
+  destination             String
+  destinationNormalized   String?
+  boardingPoint           String
+  boardingPointNormalized String?
+  dropoffPoint            String
+  estimatedMinutes        Int?
+  basePriceRwf            Int
+  isActive                Boolean @default(true)
+
+  originStopId      String?
+  destinationStopId String?
+  boardingStopId    String?
+  dropoffStopId     String?
+
+  originStop      Stop? @relation("RouteOriginStop", fields: [originStopId], references: [id])
+  destinationStop Stop? @relation("RouteDestinationStop", fields: [destinationStopId], references: [id])
+  boardingStop    Stop? @relation("RouteBoardingStop", fields: [boardingStopId], references: [id])
+  dropoffStop     Stop? @relation("RouteDropoffStop", fields: [dropoffStopId], references: [id])
+
+  trips Trip[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([createdByStaffId])
+  @@index([originStopId])
+  @@index([destinationStopId])
+  @@index([boardingStopId])
+  @@index([dropoffStopId])
+  @@index([isActive])
+}
+
+model Trip {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  routeId String
+  route   Route  @relation(fields: [routeId], references: [id])
+
+  busId String
+  bus   Bus    @relation(fields: [busId], references: [id])
+
+  departureTime   DateTime
+  bookingClosesAt DateTime
+  priceRwf        Int
+  capacity        Int
+  reservedCount   Int        @default(0)
+  confirmedCount  Int        @default(0)
+  status          TripStatus @default(DRAFT)
+
+  reservations       Reservation[]
+  bookings           Booking[]
+  tickets            Ticket[]
+  cancellationReason String?
+
+  createdByStaffId String?
+  createdByStaff   StaffAccount? @relation("TripCreatedBy", fields: [createdByStaffId], references: [id])
+
+  closedByStaffId String?
+  closedByStaff   StaffAccount? @relation("TripClosedBy", fields: [closedByStaffId], references: [id])
+
+  cancelledByStaffId String?
+  cancelledByStaff   StaffAccount? @relation("TripCancelledBy", fields: [cancelledByStaffId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([departureTime])
+  @@index([operatorId])
+  @@index([routeId])
+  @@index([busId])
+  @@index([status])
+  @@index([createdByStaffId])
+  @@index([closedByStaffId])
+  @@index([cancelledByStaffId])
+}
+
+model Stop {
+  id String @id @default(cuid())
+
+  canonicalName String
+  displayName   String
+  shortCode     String? @unique
+
+  province String
+  district String?
+  type     StopType
+
+  latitude  Decimal? @db.Decimal(9, 6)
+  longitude Decimal? @db.Decimal(9, 6)
+
+  aliases         String[]
+  popularityScore Int      @default(0)
+  isActive        Boolean  @default(true)
+
+  originRoutes      Route[] @relation("RouteOriginStop")
+  destinationRoutes Route[] @relation("RouteDestinationStop")
+  boardingRoutes    Route[] @relation("RouteBoardingStop")
+  dropoffRoutes     Route[] @relation("RouteDropoffStop")
+
+  requestedStopsAsDuplicate StopRequest[] @relation("StopRequestMatchedExistingStop")
+  approvedStopRequests      StopRequest[] @relation("StopRequestApprovedStop")
+
+  createdByStaffId String?
+  createdByStaff   StaffAccount? @relation("StopCreatedBy", fields: [createdByStaffId], references: [id])
+
+  updatedByStaffId String?
+  updatedByStaff   StaffAccount? @relation("StopUpdatedBy", fields: [updatedByStaffId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([canonicalName])
+  @@index([displayName])
+  @@index([province])
+  @@index([district])
+  @@index([type])
+  @@index([isActive])
+  @@index([popularityScore])
+  @@index([createdByStaffId])
+  @@index([updatedByStaffId])
+}
+
+model StopRequest {
+  id String @id @default(cuid())
+
+  requestedName       String
+  requestedNormalized String?
+
+  requestedProvince String?
+  requestedDistrict String?
+  requestedAliases  String[]
+  requestedNote     String?
+
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  createdByStaffId String?
+  createdByStaff   StaffAccount? @relation("StopRequestCreatedByStaff", fields: [createdByStaffId], references: [id])
+
+  status StopRequestStatus @default(PENDING)
+
+  adminCanonicalName String?
+  adminDisplayName   String?
+  adminShortCode     String?
+  adminProvince      String?
+  adminDistrict      String?
+  adminType          StopType?
+  adminAliases       String[]
+  adminNote          String?
+
+  matchedExistingStopId String?
+  matchedExistingStop   Stop?   @relation("StopRequestMatchedExistingStop", fields: [matchedExistingStopId], references: [id])
+
+  approvedStopId String?
+  approvedStop   Stop?   @relation("StopRequestApprovedStop", fields: [approvedStopId], references: [id])
+
+  reviewedByStaffId String?
+  reviewedByStaff   StaffAccount? @relation("StopRequestReviewedByStaff", fields: [reviewedByStaffId], references: [id])
+
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([createdByStaffId])
+  @@index([status])
+  @@index([matchedExistingStopId])
+  @@index([approvedStopId])
+  @@index([reviewedByStaffId])
+  @@index([requestedName])
+}
+
+model Reservation {
+  id     String @id @default(cuid())
+  tripId String
+  trip   Trip   @relation(fields: [tripId], references: [id])
+
+  phoneNumber    String
+  passengerCount Int
+  expiresAt      DateTime
+  isConfirmed    Boolean   @default(false)
+  releasedAt     DateTime?
+
+  booking  Booking?
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+
+  @@index([tripId])
+  @@index([phoneNumber])
+  @@index([expiresAt])
+  @@index([isConfirmed])
+}
+
+model Booking {
+  id            String  @id @default(cuid())
+  bookingRef    String  @unique
+  bookingNumber String? @unique
+
+  passengerAccountId String?
+  passengerAccount   PassengerAccount? @relation(fields: [passengerAccountId], references: [id])
+
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  tripId String
+  trip   Trip   @relation(fields: [tripId], references: [id])
+
+  reservationId String?      @unique
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+
+  passengerName  String
+  phoneNumber    String
+  email          String?
+  passengerCount Int
+  totalAmountRwf Int
+  status         BookingStatus @default(PENDING_PAYMENT)
+
+  payment                Payment?
+  ticket                 Ticket?
+  ebmReceipt             EbmReceipt?
+  refund                 Refund?
+  commissionInvoiceLines CommissionInvoiceLine[]
+  fiscalDocuments        FiscalDocument[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([passengerAccountId])
+  @@index([phoneNumber])
+  @@index([tripId])
+  @@index([operatorId])
+  @@index([status])
+}
+
+model Payment {
+  id        String  @id @default(cuid())
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  operatorPaymentAccountId String?
+  operatorPaymentAccount   OperatorPaymentAccount? @relation(fields: [operatorPaymentAccountId], references: [id])
+
+  provider       String
+  settlementMode PaymentSettlementMode @default(DIRECT_TO_OPERATOR)
+
+  providerRef       String? @unique
+  externalReference String? @unique
+
+  reservationId String?
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+  verifiedAt    DateTime?
+
+  phoneNumber String
+  amountRwf   Int
+  status      PaymentStatus @default(PENDING)
+
+  receiverLabel String?
+  receiverPhone String?
+  receiverCode  String?
+
+  rawRequest  Json?
+  rawResponse Json?
+  rawCallback Json?
+  rawStatus   Json?
+
+  confirmedAt DateTime?
+  failedAt    DateTime?
+  expiresAt   DateTime?
+
+  commissionInvoiceLines CommissionInvoiceLine[]
+  refunds                Refund[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([operatorPaymentAccountId])
+  @@index([reservationId])
+  @@index([status])
+  @@index([provider])
+}
+
+model Ticket {
+  id        String  @id @default(cuid())
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  tripId String
+  trip   Trip   @relation(fields: [tripId], references: [id])
+
+  ticketRef    String       @unique
+  ticketNumber String?      @unique
+  qrPayload    String
+  status       TicketStatus @default(VALID)
+  usedAt       DateTime?
+
+  scans                  TicketScan[]
+  commissionInvoiceLines CommissionInvoiceLine[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tripId])
+  @@index([status])
+}
+
+model TicketScan {
+  id       String @id @default(cuid())
+  ticketId String
+  ticket   Ticket @relation(fields: [ticketId], references: [id])
+
+  scannedByStaffId String?
+  scannedByStaff   StaffAccount? @relation("ScannedByStaff", fields: [scannedByStaffId], references: [id])
+
+  result    String
+  reason    String?
+  scannedAt DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([scannedByStaffId])
+  @@index([scannedAt])
+}
+
+model EbmReceipt {
+  id        String  @id @default(cuid())
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  status           EbmStatus @default(PENDING)
+  invoiceNumber    String?   @unique
+  verificationCode String?   @unique
+  receiptSignature String?
+  submittedAt      DateTime?
+  rawRequest       Json?
+  rawResponse      Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Refund {
+  id        String  @id @default(cuid())
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+
+  amountRwf   Int
+  reason      String
+  providerRef String?
+  status      String  @default("PENDING")
+
+  passengerName  String?
+  passengerPhone String?
+
+  operatorDecisionNote String?
+  adminNote            String?
+
+  requestedByPassengerAccountId String?
+  requestedByPassengerAccount   PassengerAccount? @relation("RefundRequestedByPassenger", fields: [requestedByPassengerAccountId], references: [id])
+
+  approvedByStaffId String?
+  approvedByStaff   StaffAccount? @relation("RefundApprovedByStaff", fields: [approvedByStaffId], references: [id])
+
+  processedByStaffId String?
+  processedByStaff   StaffAccount? @relation("RefundProcessedByStaff", fields: [processedByStaffId], references: [id])
+
+  requestedAt DateTime  @default(now())
+  approvedAt  DateTime?
+  processedAt DateTime?
+  refundedAt  DateTime?
+  rejectedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([paymentId])
+  @@index([status])
+  @@index([requestedByPassengerAccountId])
+  @@index([approvedByStaffId])
+  @@index([processedByStaffId])
+}
+
+model Payout {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  amountRwf   Int
+  provider    String?
+  providerRef String?
+  status      String  @default("PENDING")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([status])
+}
+
+model CommissionInvoice {
+  id String @id @default(cuid())
+
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  invoiceNumber String @unique
+
+  periodType  CommissionInvoicePeriodType @default(CUSTOM)
+  periodStart DateTime
+  periodEnd   DateTime
+  dueDate     DateTime?
+
+  grossSalesRwf       Int
+  refundedSalesRwf    Int @default(0)
+  netSalesRwf         Int
+  ticketCount         Int
+  refundedTicketCount Int @default(0)
+
+  commissionRate       Decimal @db.Decimal(5, 2)
+  commissionAmountRwf  Int
+  amountPaidRwf        Int     @default(0)
+  outstandingAmountRwf Int
+
+  status CommissionInvoiceStatus @default(DRAFT)
+
+  notes String?
+
+  lines    CommissionInvoiceLine[]
+  payments CommissionPayment[]
+
+  issuedAt DateTime?
+  sentAt   DateTime?
+  paidAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([status])
+  @@index([periodStart, periodEnd])
+  @@index([operatorId, status])
+  @@index([dueDate, status])
+}
+
+model CommissionInvoiceLine {
+  id String @id @default(cuid())
+
+  invoiceId String
+  invoice   CommissionInvoice @relation(fields: [invoiceId], references: [id])
+
+  bookingId String?
+  booking   Booking? @relation(fields: [bookingId], references: [id])
+
+  ticketId String?
+  ticket   Ticket? @relation(fields: [ticketId], references: [id])
+
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+
+  fareAmountRwf       Int
+  commissionRate      Decimal @db.Decimal(5, 2)
+  commissionAmountRwf Int
+
+  isRefunded Boolean   @default(false)
+  refundedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([bookingId])
+  @@index([ticketId])
+  @@index([paymentId])
+}
+
+model CommissionPayment {
+  id String @id @default(cuid())
+
+  invoiceId String
+  invoice   CommissionInvoice @relation(fields: [invoiceId], references: [id])
+
+  amountRwf Int
+  method    CommissionPaymentMethod
+  reference String?
+  notes     String?
+
+  receivedAt DateTime @default(now())
+
+  recordedByStaffId String?
+  recordedByStaff   StaffAccount? @relation("CommissionPaymentRecordedBy", fields: [recordedByStaffId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([recordedByStaffId])
+}
+
+model OperatorPaymentAccount {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   Operator @relation(fields: [operatorId], references: [id])
+
+  provider       String
+  accountType    OperatorPaymentAccountType
+  settlementMode PaymentSettlementMode      @default(DIRECT_TO_OPERATOR)
+
+  accountName     String?
+  phoneNumber     String?
+  merchantCode    String?
+  bankName        String?
+  bankAccountNo   String?
+  subMerchantId   String?
+  manualReference String?
+
+  isVerified Boolean @default(false)
+  isDefault  Boolean @default(false)
+  isActive   Boolean @default(true)
+
+  createdByStaffId String?
+  createdByStaff   StaffAccount? @relation("OperatorPaymentAccountCreatedBy", fields: [createdByStaffId], references: [id])
+
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([operatorId])
+  @@index([provider])
+  @@index([createdByStaffId])
+  @@index([isDefault])
+  @@index([isActive])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+
+  actorPassengerAccountId String?
+  actorPassengerAccount   PassengerAccount? @relation("AuditLogPassenger", fields: [actorPassengerAccountId], references: [id])
+
+  actorStaffAccountId String?
+  actorStaffAccount   StaffAccount? @relation("AuditLogStaff", fields: [actorStaffAccountId], references: [id])
+
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([actorPassengerAccountId])
+  @@index([actorStaffAccountId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model FiscalDocument {
+  id String @id @default(cuid())
+
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  operatorId String?
+  operator   Operator? @relation(fields: [operatorId], references: [id])
+
+  documentType FiscalDocumentType
+  status       FiscalDocumentStatus @default(MOCKED)
+
+  sellerName String
+  sellerTin  String
+  buyerName  String?
+  buyerPhone String?
+  buyerTin   String?
+
+  itemName       String
+  grossAmountRwf Int
+  vatAmountRwf   Int         @default(0)
+  taxCategory    TaxCategory @default(EXEMPT)
+
+  platformCommissionRwf Int?
+  operatorPayoutRwf     Int?
+
+  mockInvoiceNumber String @unique
+  verificationCode  String @unique
+
+  officialReceiptNumber String?
+  externalFiscalRef     String?
+  fiscalQrCode          String?
+  verificationUrl       String?
+  issuedAt              DateTime?
+  failureReason         String?
+
+  rawRequest  Json?
+  rawResponse Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bookingId])
+  @@index([operatorId])
+  @@index([documentType])
+}
+
+model PublicCounter {
+  id        String   @id @default(cuid())
+  scope     String   @unique
+  value     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model NotificationLog {
+  id         String   @id @default(cuid())
+  channel    String
+  provider   String
+  recipient  String
+  subject    String?
+  message    String
+  status     String   @default("PENDING")
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([channel])
+  @@index([recipient])
+  @@index([status])
+  @@index([entityType, entityId])
+}
+
+model VerificationCode {
+  id String @id @default(cuid())
+
+  phoneNumber String
+  codeHash    String
+
+  purpose VerificationPurpose
+
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([phoneNumber])
+  @@index([purpose])
+  @@index([expiresAt])
+  @@index([used])
+}
+
+model StaffPasswordResetToken {
+  id             String   @id @default(cuid())
+
+  staffAccountId String
+  staffAccount   StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([staffAccountId])
+  @@index([expiresAt])
+  @@index([used])
+}

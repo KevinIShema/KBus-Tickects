@@ -2078,9 +2078,7 @@ const filteredFiscalDocuments = useMemo(() => {
 
             </div>
 
-            <p className="mt-4 text-center text-xs text-zinc-500">
-              Test admin: admin@example.test / password123
-            </p>
+          
           </div>
         </section>
       </main>

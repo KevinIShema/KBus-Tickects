@@ -14,7 +14,7 @@ import {
   SelectField,
   TabButton
 } from "../components/ui";
-// import { RWANDA_DISTRICTS } from "../constants/rwandaDistricts";
+
 
 import {
   StopSearchField,
