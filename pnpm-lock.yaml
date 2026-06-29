@@ -212,7 +212,7 @@ importers:
         version: 10.6.0(jiti@2.7.0)
       prettier:
         specifier: latest
-        version: 3.8.5
+        version: 3.9.1
       tsx:
         specifier: ^4.22.4
         version: 4.22.4
@@ -293,8 +293,8 @@ importers:
         specifier: ^6.1.3
         version: 6.1.3(@nestjs/common@11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.21)
       '@nestjs/swagger':
-        specifier: github:nestjs/swagger
-        version: https://codeload.github.com/nestjs/swagger/tar.gz/e165435ed13518e7dae28e883bd896e8703e0897(@nestjs/common@11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.21)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)
+        specifier: 11.4.4
+        version: 11.4.4(@nestjs/common@11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.21)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)
       '@nestjs/throttler':
         specifier: ^6.5.0
         version: 6.5.0(@nestjs/common@11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.21)(reflect-metadata@0.2.2)
@@ -2302,9 +2302,8 @@ packages:
       prettier:
         optional: true
 
-  '@nestjs/swagger@https://codeload.github.com/nestjs/swagger/tar.gz/e165435ed13518e7dae28e883bd896e8703e0897':
-    resolution: {gitHosted: true, integrity: sha512-pXJ33Z3oOEnSLD39+cJHo6E3b5WtHTlDOdx6CM4rZqN0t08Wt2/YYrUy0RGGCevy9O9LYfcKJNSovNEYTgCkrw==, tarball: https://codeload.github.com/nestjs/swagger/tar.gz/e165435ed13518e7dae28e883bd896e8703e0897}
-    version: 11.4.4
+  '@nestjs/swagger@11.4.4':
+    resolution: {integrity: sha512-VaIo1ruV2G7b+f2zPzkBSUNy9a/WQ9sg8TLKhWlrTfg4O6U10M/PA7Xi6XMXadOVhwOqoesijba8jH3i/3adrA==}
     peerDependencies:
       '@fastify/static': ^8.0.0 || ^9.0.0
       '@nestjs/common': ^11.0.1
@@ -6784,8 +6783,8 @@ packages:
     engines: {node: '>=14'}
     hasBin: true
 
-  prettier@3.8.5:
-    resolution: {integrity: sha512-zxcTTCedNGJM4R8sj/Cq/F0W/c4iE0afWBcBwMTRtw4WHYP9TWkYjdiH3npPRUYsXQCPR0hTU9yjovOu+E6EQA==}
+  prettier@3.9.1:
+    resolution: {integrity: sha512-ppiDo2CSwexck1eyZUwJHg/N3nf1+6IRCv7W/VJ5vaLnVCmB7+3CdRfMwoCHBBX6xTrREDTksZ4OZl5SSf4zXA==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -10252,7 +10251,7 @@ snapshots:
     transitivePeerDependencies:
       - chokidar
 
-  '@nestjs/swagger@https://codeload.github.com/nestjs/swagger/tar.gz/e165435ed13518e7dae28e883bd896e8703e0897(@nestjs/common@11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.21)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)':
+  '@nestjs/swagger@11.4.4(@nestjs/common@11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.21)(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)':
     dependencies:
       '@microsoft/tsdoc': 0.16.0
       '@nestjs/common': 11.1.21(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -15952,7 +15951,7 @@ snapshots:
 
   prettier@3.8.3: {}
 
-  prettier@3.8.5: {}
+  prettier@3.9.1: {}
 
   pretty-format@29.7.0:
     dependencies:
